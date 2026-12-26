@@ -811,3 +811,52 @@ export interface InsiderOverviewOut {
   }>;
 }
 
+export interface CorrelationOverview {
+  unified_signals: number;
+  dependency_groups: number;
+  correlation_rules: number;
+  correlation_matches: number;
+  total_investigations: number;
+  open_critical_investigations: number;
+  duplicate_alerts_consolidated: number;
+  estimated_exposure_paise: number;
+  checkpoint_status: string;
+  last_watermark_at: string | null;
+  metrics_recorded: number;
+}
+
+export interface InvestigationListItem {
+  id: string;
+  investigation_code: string;
+  title: string;
+  category: string;
+  severity: string;
+  unified_risk_score: number;
+  risk_confidence: number;
+  confidence_tier: string;
+  status: string;
+  classification: string | null;
+  primary_entity_type: string;
+  primary_entity_id: string;
+  priority_score: number;
+  estimated_exposure_paise: number;
+  independent_groups_count: number;
+  duplicate_alerts_consolidated: number;
+  hard_control_decision: string;
+  created_at: string;
+}
+
+export interface UnifiedRiskPolicyOut {
+  id: string;
+  policy_code: string;
+  name: string;
+  status: string;
+  active_version: number;
+  weights: Record<string, number>;
+  thresholds: Record<string, number>;
+  shadow_eval: Record<string, unknown>;
+  author_user_id: string | null;
+  reviewer_user_id: string | null;
+}
+
+

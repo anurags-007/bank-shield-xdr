@@ -2,6 +2,7 @@
 
 import ipaddress
 import json
+import socket
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -71,29 +72,69 @@ OWASP_API_TOP_10_2023: dict[str, dict[str, str]] = {
 }
 
 
-def validate_external_url_safe(url: str) -> tuple[bool, str]:
-    """Preventive SSRF guard blocking private, loopback, link-local, and metadata endpoints."""
+def _is_non_public_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Return True for private, loopback, link-local, unspecified, or IPv4-mapped non-public IPs."""
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        if _is_non_public_ip(ip_obj.ipv4_mapped):
+            return True
+    return bool(
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    )
+
+
+def validate_external_url_safe(
+    url: str,
+    *,
+    allowed_hosts: set[str] | None = None,
+    resolve_dns: bool = True,
+) -> tuple[bool, str]:
+    """Preventive SSRF guard blocking private/mapped IPs, DNS rebinding, and restricted hosts."""
     try:
         parsed = urlparse(url.strip())
     except Exception:
         return False, "Malformed URL"
-    if parsed.scheme not in {"https", "http"} or not parsed.hostname:
+    if parsed.scheme.lower() not in {"https", "http"} or not parsed.hostname:
         return False, "Only http/https URLs with explicit hostnames are permitted."
-    host = parsed.hostname.lower()
-    if host in {"localhost", "metadata.google.internal"}:
-        return False, f"Blocked restricted hostname '{host}' (SSRF guard)."
+    if parsed.username or parsed.password:
+        return False, "URLs containing embedded userinfo credentials are rejected."
+    host = parsed.hostname.lower().strip(".")
+    if host in {"localhost", "metadata.google.internal"} or host.endswith(
+        (".local", ".internal", ".localhost")
+    ):
+        # Allow reserved RFC 2606 .invalid test hostnames only for offline fixture simulation
+        if not host.endswith(".invalid"):
+            return False, f"Blocked restricted hostname '{host}' (SSRF guard)."
+    if allowed_hosts is not None and host not in {h.lower() for h in allowed_hosts}:
+        return False, f"Destination host '{host}' is not in configured allowlist."
+
+    # Direct IP literal check (IPv4, IPv6, IPv4-mapped IPv6)
     try:
-        ip_obj = ipaddress.ip_address(host)
-        if (
-            ip_obj.is_private
-            or ip_obj.is_loopback
-            or ip_obj.is_link_local
-            or ip_obj.is_multicast
-            or ip_obj.is_reserved
-        ):
+        ip_obj = ipaddress.ip_address(host.split("%", 1)[0])
+        if _is_non_public_ip(ip_obj):
             return False, f"Blocked non-public IP address '{host}' (SSRF guard)."
+        return True, "OK"
     except ValueError:
         pass
+
+    # DNS resolution check against internal IP rebinding (skip reserved .invalid test names)
+    if resolve_dns and not host.endswith(".invalid"):
+        try:
+            infos = socket.getaddrinfo(host, None)
+            for info in infos:
+                addr = str(info[4][0]).split("%", 1)[0]
+                resolved_ip = ipaddress.ip_address(addr)
+                if _is_non_public_ip(resolved_ip):
+                    return (
+                        False,
+                        f"Blocked DNS resolution of '{host}' to non-public IP '{addr}' (SSRF).",
+                    )
+        except OSError:
+            pass
     return True, "OK"
 
 

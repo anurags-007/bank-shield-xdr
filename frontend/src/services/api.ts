@@ -11,6 +11,7 @@ import type {
   BankAccountOut,
   BankingOverview,
   BeneficiaryOut,
+  CorrelationOverview,
   CustomerOut,
   DeepHealthResponse,
   DetectionRuleOut,
@@ -27,6 +28,7 @@ import type {
   GraphPolicyOut,
   InsiderOverviewOut,
   IntegrationHealthOut,
+  InvestigationListItem,
   LedgerEntryOut,
   MfaSetupResponse,
   MitreCoverageOut,
@@ -51,6 +53,7 @@ import type {
   TokenResponse,
   TransactionDetailOut,
   TransactionOut,
+  UnifiedRiskPolicyOut,
   UserSummary,
 } from "../types/api";
 
@@ -770,5 +773,179 @@ export const api = {
     apiFetch<Record<string, unknown>>("/api/v1/security-analytics/synthetic-telemetry/generate", {
       method: "POST",
       body: JSON.stringify({ profile, seed }),
+    }),
+  // Phase 7 Unified Cyber-Fraud Correlation, Risk & Investigations
+  getCorrelationOverview: () =>
+    apiFetch<CorrelationOverview>("/api/v1/correlation/overview"),
+  listCorrelationRules: () =>
+    apiFetch<
+      Array<{
+        id: string;
+        rule_code: string;
+        family: string;
+        name: string;
+        severity: string;
+        window_seconds: number;
+        min_independent_evidence: number;
+        sequence_ordered: boolean;
+        required_sources: string[];
+        financial_crime_context: string;
+      }>
+    >("/api/v1/correlation/rules"),
+  listCorrelationMatches: () =>
+    apiFetch<
+      Array<{
+        id: string;
+        match_code: string;
+        rule_code: string;
+        primary_entity_type: string;
+        primary_entity_id: string;
+        severity: string;
+        confidence: number;
+        independent_groups_count: number;
+        late_events_included: number;
+        summary: string;
+      }>
+    >("/api/v1/correlation/matches"),
+  runCorrelationJob: (job_type: "INCREMENTAL" | "REPLAY" = "INCREMENTAL", window_hours = 168) =>
+    apiFetch<Record<string, unknown>>("/api/v1/correlation/jobs", {
+      method: "POST",
+      body: JSON.stringify({ job_type, window_hours, simulate_crash: false }),
+    }),
+  runCorrelationEval: (profile: "micro" | "small" = "small") =>
+    apiFetch<Record<string, unknown>>("/api/v1/correlation/evaluate", {
+      method: "POST",
+      body: JSON.stringify({ profile, seeds: [20261226, 20261227] }),
+    }),
+  getCorrelationHealth: () =>
+    apiFetch<{
+      checkpoint: { status: string; signals_processed_total: number; last_job_code: string | null };
+      recent_jobs: Array<Record<string, unknown>>;
+      ablation_metrics: Array<{
+        variant: string;
+        seed: number;
+        precision: number;
+        recall: number;
+        f1_score: number;
+        fpr: number;
+        consolidation_ratio: number;
+        p95_latency_ms: number;
+      }>;
+    }>("/api/v1/correlation/health"),
+  listInvestigations: () => apiFetch<InvestigationListItem[]>("/api/v1/investigations"),
+  getInvestigationDetail: (id: string) =>
+    apiFetch<{
+      investigation: {
+        id: string;
+        investigation_code: string;
+        title: string;
+        severity: string;
+        unified_risk_score: number;
+        risk_confidence: number;
+        confidence_tier: string;
+        status: string;
+        classification: string | null;
+        hard_control_decision: string;
+        soar_recommendations: Array<{
+          action: string;
+          rationale: string;
+          approval_required: boolean;
+          required_authorization: string;
+        }>;
+      };
+      exposure: {
+        total_suspicious_paise: number;
+        executed_paise: number;
+        pending_paise: number;
+        held_paise: number;
+        reversed_paise: number;
+        related_balance_paise: number;
+        unique_account_count: number;
+        unique_txn_count: number;
+      };
+      timeline: Array<{
+        occurred_at: string;
+        source_module: string;
+        stage_label: string;
+        observed_activity: string;
+        confidence: number;
+        mitre_technique: string | null;
+      }>;
+      evidence: Array<{ type: string; reference_id: string; root_event_id: string; summary: string }>;
+      notes: Array<{ author: string; note: string; at: string }>;
+    }>(`/api/v1/investigations/${id}`),
+  getInvestigationGraph: (id: string) =>
+    apiFetch<{
+      elements: {
+        nodes: Array<{ data: Record<string, unknown> }>;
+        edges: Array<{ data: Record<string, unknown> }>;
+      };
+      node_count: number;
+      edge_count: number;
+      disclaimer: string;
+    }>(`/api/v1/investigations/${id}/graph`),
+  addInvestigationNote: (id: string, note: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/investigations/${id}/notes`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+  classifyInvestigation: (id: string, status: string, classification: string, reason: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/investigations/${id}/classify`, {
+      method: "POST",
+      body: JSON.stringify({ status, classification, reason }),
+    }),
+  submitInvestigationFeedback: (id: string, decision: string, reason: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/investigations/${id}/feedback`, {
+      method: "POST",
+      body: JSON.stringify({ decision, reason }),
+    }),
+  listUnifiedPolicies: () => apiFetch<UnifiedRiskPolicyOut[]>("/api/v1/unified-risk/policies"),
+  createUnifiedPolicyDraft: (payload: {
+    policy_code: string;
+    name: string;
+    weights: Record<string, number>;
+    thresholds: Record<string, number>;
+    change_reason: string;
+  }) =>
+    apiFetch<Record<string, unknown>>("/api/v1/unified-risk/policies", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  shadowEvalUnifiedPolicy: (id: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/unified-risk/policies/${id}/evaluate`, {
+      method: "POST",
+    }),
+  activateUnifiedPolicy: (id: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/unified-risk/policies/${id}/activate`, {
+      method: "POST",
+    }),
+  searchThreatHunting: (payload: {
+    entity_query?: string;
+    source_module?: string;
+    severity?: string;
+    min_risk_score?: number;
+  }) =>
+    apiFetch<{
+      signals_matched: Array<{
+        id: string;
+        signal_code: string;
+        source_module: string;
+        category: string;
+        severity: string;
+        source_risk_score: number;
+        root_event_id: string;
+        occurred_at: string;
+      }>;
+      related_investigations: Array<{
+        id: string;
+        investigation_code: string;
+        title: string;
+        severity: string;
+        unified_risk_score: number;
+        status: string;
+      }>;
+    }>("/api/v1/threat-hunting/search", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
 };

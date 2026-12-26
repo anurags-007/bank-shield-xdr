@@ -97,6 +97,21 @@ const NetworkThreatIntelView = lazy(() =>
 const EndpointVulnView = lazy(() =>
   import("./features/analytics/EndpointVulnView").then((m) => ({ default: m.EndpointVulnView })),
 );
+const UnifiedCorrelationView = lazy(() =>
+  import("./features/correlation/UnifiedCorrelationView").then((m) => ({
+    default: m.UnifiedCorrelationView,
+  })),
+);
+const InvestigationsHubView = lazy(() =>
+  import("./features/correlation/InvestigationsHubView").then((m) => ({
+    default: m.InvestigationsHubView,
+  })),
+);
+const ThreatHuntingPolicyView = lazy(() =>
+  import("./features/correlation/ThreatHuntingPolicyView").then((m) => ({
+    default: m.ThreatHuntingPolicyView,
+  })),
+);
 
 const queryClient = new QueryClient();
 
@@ -202,6 +217,12 @@ function AppShell() {
         return <NetworkThreatIntelView currentUser={user} />;
       case "endpoint-security":
         return <EndpointVulnView />;
+      case "unified-correlation":
+        return <UnifiedCorrelationView currentUser={user} />;
+      case "investigations-hub":
+        return <InvestigationsHubView currentUser={user} />;
+      case "threat-hunting":
+        return <ThreatHuntingPolicyView currentUser={user} />;
       case "siem-events":
         return <SecurityEventsView />;
       case "administration":

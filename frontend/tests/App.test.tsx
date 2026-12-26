@@ -142,4 +142,34 @@ describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
     expect(screen.getByText("Network Security")).toBeInTheDocument();
     expect(screen.getByText("Endpoint Security")).toBeInTheDocument();
   });
+
+  it("renders Phase 7 Cyber-Fraud Correlation, Investigations & Threat Hunting modules", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <SocLayout
+          user={{
+            id: "u5",
+            email: "soc.manager@bankshield.local",
+            full_name: "Priya Nair (Synthetic SOC Manager)",
+            is_active: true,
+            is_locked: false,
+            mfa_enabled: false,
+            is_synthetic: true,
+            roles: ["soc_manager"],
+            permissions: ["correlation:read", "investigation:read", "threat_hunting:read"],
+            created_at: "2026-12-25T12:00:00Z",
+          }}
+          activeModule="unified-correlation"
+          onSelectModule={vi.fn()}
+          onLogout={vi.fn()}
+        >
+          <div>Unified Correlation Content</div>
+        </SocLayout>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Cyber-Fraud Correlation")).toBeInTheDocument();
+    expect(screen.getByText("Unified Investigations")).toBeInTheDocument();
+    expect(screen.getByText("Threat Hunting & Policy")).toBeInTheDocument();
+  });
 });

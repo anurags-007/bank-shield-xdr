@@ -69,5 +69,6 @@ docker compose up -d --build
 - [Phase 4 Fraud ML, Model Cards, XAI & Benchmark Report](docs/09-fraud-ml-xai-and-model-cards.md)
 - [Phase 5 Graph Mule Intelligence, AML & Neo4j Guide](docs/10-graph-mule-aml-and-neo4j.md)
 - [Phase 6 Advanced Security Analytics, UEBA, ATO, Insider, API, Network & TI](docs/11-security-analytics-ueba-ato-insider-ti.md)
+- [Phase 7 Unified Cyber-Fraud Correlation, Evidence Graphs & Unified Risk](docs/12-phase7-unified-correlation-risk.md)
 - [Third-Party Licenses](THIRD_PARTY_LICENSES.md)
 - [Security Policy](SECURITY.md)

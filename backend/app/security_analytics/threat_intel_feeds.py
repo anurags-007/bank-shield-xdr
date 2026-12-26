@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from typing import Any
+from urllib.parse import urljoin
 
 import httpx
 from sqlalchemy import func, select
@@ -206,15 +207,45 @@ def import_stix21_bundle(
     return {"imported_indicators": imported, "source": source_code}
 
 
-def fetch_optional_feed_with_ssrf_guard(url: str) -> dict[str, Any]:
-    """Optional external feed probe guarded against SSRF and never sending internal banking data."""
-    ok, reason = validate_external_url_safe(url)
-    if not ok:
-        return {"status": "BLOCKED_SSRF_GUARD", "error": reason}
+MAX_EXTERNAL_FEED_BYTES = 2 * 1024 * 1024  # 2 MB cap against oversized responses
+
+
+def fetch_optional_feed_with_ssrf_guard(
+    url: str,
+    *,
+    allowed_hosts: set[str] | None = None,
+    max_bytes: int = MAX_EXTERNAL_FEED_BYTES,
+) -> dict[str, Any]:
+    """External TI feed probe enforcing SSRF checks, redirect validation, and byte limits."""
+    current_url = url
     try:
-        with httpx.Client(verify=True, timeout=3.0) as client:
-            resp = client.get(url)
-        return {"status": f"HTTP_{resp.status_code}", "bytes": len(resp.content)}
+        with httpx.Client(verify=True, timeout=3.0, follow_redirects=False) as client:
+            for _hop in range(3):
+                ok, reason = validate_external_url_safe(
+                    current_url, allowed_hosts=allowed_hosts
+                )
+                if not ok:
+                    return {"status": "BLOCKED_SSRF_GUARD", "error": reason}
+                with client.stream("GET", current_url) as resp:
+                    if resp.status_code in {301, 302, 303, 307, 308}:
+                        loc = resp.headers.get("location")
+                        if not loc:
+                            return {
+                                "status": "BLOCKED_SSRF_GUARD",
+                                "error": "Redirect missing Location header.",
+                            }
+                        current_url = urljoin(current_url, loc)
+                        continue
+                    total = 0
+                    for chunk in resp.iter_bytes():
+                        total += len(chunk)
+                        if total > max_bytes:
+                            return {
+                                "status": "BLOCKED_OVERSIZED_RESPONSE",
+                                "error": f"Response exceeded max cap ({max_bytes} bytes).",
+                            }
+                    return {"status": f"HTTP_{resp.status_code}", "bytes": total}
+        return {"status": "BLOCKED_SSRF_GUARD", "error": "Too many redirects."}
     except Exception as exc:
         return {"status": "LIVE_UNAVAILABLE", "error": str(exc)[:200]}
 

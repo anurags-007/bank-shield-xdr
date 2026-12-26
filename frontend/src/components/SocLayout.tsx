@@ -57,6 +57,9 @@ export const SOC_NAV_MODULES: NavModule[] = [
   { id: "api-security", label: "API Security", phase: 6, icon: Globe },
   { id: "network-security", label: "Network Security", phase: 6, icon: Activity },
   { id: "endpoint-security", label: "Endpoint Security", phase: 6, icon: Server },
+  { id: "unified-correlation", label: "Cyber-Fraud Correlation", phase: 7, icon: Network },
+  { id: "investigations-hub", label: "Unified Investigations", phase: 7, icon: FileSearch },
+  { id: "threat-hunting", label: "Threat Hunting & Policy", phase: 7, icon: Shield },
   { id: "incidents", label: "Incident Management", phase: 8, icon: AlertTriangle },
   { id: "soar-playbooks", label: "SOAR Playbooks", phase: 8, icon: Workflow },
   { id: "digital-forensics", label: "Digital Forensics", phase: 1, icon: FileSearch },
@@ -98,7 +101,7 @@ export function SocLayout({
           <div>
             <div className="text-sm font-bold tracking-tight">BANK-SHIELD XDR</div>
             <div className="text-[10px] uppercase tracking-wider text-amber-400">
-              Simulation Mode · Phase 6
+              Simulation Mode · Phase 7
             </div>
           </div>
         </div>
@@ -107,7 +110,7 @@ export function SocLayout({
           {SOC_NAV_MODULES.map((mod) => {
             const Icon = mod.icon;
             const active = activeModule === mod.id;
-            const ready = mod.phase <= 6;
+            const ready = mod.phase <= 7;
             return (
               <button
                 key={mod.id}

@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.v1.accounts import router as accounts_router
 from app.api.v1.alerts import router as alerts_router
 from app.api.v1.beneficiaries import router as beneficiaries_router
+from app.api.v1.correlation_api import router as correlation_router
 from app.api.v1.customers import router as customers_router
 from app.api.v1.detection_rules import router as detection_rules_router
 from app.api.v1.fraud_api import router as fraud_router
@@ -37,4 +38,5 @@ api_v1_router.include_router(siem_ops_router)
 api_v1_router.include_router(fraud_router)
 api_v1_router.include_router(graph_router)
 api_v1_router.include_router(security_analytics_router)
+api_v1_router.include_router(correlation_router)
 api_v1_router.include_router(simulation_router)

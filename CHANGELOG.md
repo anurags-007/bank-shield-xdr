@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0] - 2026-12-26 (Phase 7: Unified Cyber-Fraud Correlation, Evidence Graphs & Enterprise Risk)
+### Added
+- **Phase 6 Remediation Gate:** Reduced graph false-positive rates via corporate/merchant hub context and topology sensitivity (`network_ml.py`), removed transitive `matplotlib`/`pillow` (`CVE-2026-137940` eliminated -> `0` `pip-audit` advisories), and hardened SSRF checks (`api_security.py`, `threat_intel_feeds.py`) against IPv4-mapped IPv6, DNS rebinding, userinfo `@`, unsafe redirects, and >2 MiB feeds.
+- **Alembic Migration `20261225_0007`:** Added 29 Phase 7 tables (`app/models/correlation.py`) for unified signals, evidence dependency lineage, cross-domain links, dead-letter records, 28 `CORR7-*` rules & checkpoints, dual-control unified risk policies/assessments, consolidated investigations, exact integer-paise financial exposure, threat hunting, and correlation benchmarks.
+- **Unified Signal Normalization & Anti-Double-Counting Lineage (`app/correlation/signals_and_lineage.py`):** Ingests Phase 2–6 outputs, blocks circular derived inputs (`FORBIDDEN_CIRCULAR_SOURCES`), groups derived alerts by `root_event_id`, and tracks confirmed vs suggested cross-domain links without auto-merging identities.
+- **Event-Time Temporal Correlation (`app/correlation/correlation_engine.py`):** 28 cross-domain rules across 6 families (`ATO`, `MULE`, `INSIDER`, `API`, `NETWORK`, `INTEGRITY`), watermark tracking, bounded late-event reprocessing without duplicate cases, and fail-safe crash recovery checkpoints.
+- **Unified Risk Scoring & Consolidated Investigations (`unified_risk_engine.py`, `investigations_engine.py`, `evaluation_engine.py`):** 0–100 configurable weights with separate confidence score/tier, deterministic Maker-Checker/ledger `BLOCK_BY_EXISTING_POLICY` precedence, dual-control policy activation, Phase 8 `soar_recommendations` hand-off contract, exact integer-paise transaction exposure, merge/split workflows, bounded Cytoscape evidence graphs, and multi-seed ablation benchmarking.
+- **Lazy-Loaded Phase 7 UI & RBAC (`app/core/rbac.py`, `features/correlation/*`):** 13 granular Phase 7 permissions and 3 React workspaces (`UnifiedCorrelationView`, `InvestigationsHubView`, `ThreatHuntingPolicyView`).
+
 ## [0.6.0] - 2026-12-26 (Phase 6: Advanced Security Analytics, UEBA, ATO, Insider, API, Network & TI)
 ### Added
 - Phase 5 Remediation Gate: eliminated `cycle_participation` label leakage and added noisy overlapping cohorts in `app/graph/network_ml.py`; added corporate/merchant hub context & multi-evidence corroboration in `app/graph/analytics.py` (legitimate hub FPR dropped `0.9130 -> 0.0652`); resolved all 8 frontend `npm audit` dev advisories (`vitest@4.1.12`, `jsdom@31.3.0`) and 50/51 Python `pip-audit` CVEs (`fastapi@0.168.5`, `PyJWT@2.15.1`, `python-multipart@0.0.37`).

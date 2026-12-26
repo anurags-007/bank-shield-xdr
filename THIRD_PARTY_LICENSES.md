@@ -38,7 +38,7 @@ All dependencies are selected to ensure compatibility with free, open-source, of
 | XGBoost (`2.1.3`) | Gradient-boosted fraud classifier | Apache-2.0 | Permissive (pinned) |
 | SHAP (`0.46.0`) | Explainable AI attributions | MIT | Permissive (pinned) |
 | Joblib (`1.4.2`) | SHA-256 verified local artifact serialization | BSD-3-Clause | Permissive (pinned) |
-| Matplotlib (`3.10.0`) | SHAP / MLflow visualization dependency | PSF-based / Matplotlib | Permissive (pinned) |
+| Matplotlib (`3.10.0`) *(Removed in Phase 7)* | Removed optional plotting dependency to eliminate transitive `Pillow` CVE-2026-137940 (`shap` runs with `have_matplotlib=False`) | PSF-based / Matplotlib | Removed from `backend/requirements.txt` |
 | NetworkX (`3.4.2`) | Lightweight graph analytics & community detection (Profile A) | BSD-3-Clause | Permissive (pinned) |
 | Neo4j Python Driver (`5.27.0`) | Optional Profile B Neo4j Community Edition connectivity | Apache-2.0 | Permissive (pinned) |
 | MLflow (`mlflow-skinny==2.19.0`) | Local model lifecycle & experiment tracking | Apache-2.0 | Permissive (pinned) |

@@ -96,6 +96,7 @@ def generate_synthetic_financial_network(
     hard_legit_comms = set(normal_comms[::5])
 
     acct_is_mule = np.zeros(n_accts, dtype=int)
+    acct_is_stealth = np.zeros(n_accts, dtype=int)
     acct_archetype = np.array(["RETAIL_NORMAL"] * n_accts, dtype=object)
     shared_device_cnt = rng.uniform(1.0, 1.8, size=n_accts)
     auth_anom_rate = rng.uniform(0.0, 0.08, size=n_accts)
@@ -113,10 +114,12 @@ def generate_synthetic_financial_network(
         [0.0, 1.0], size=noisy_normal_mask.sum(), p=[0.75, 0.25]
     )
 
-    for c in hard_legit_comms:
+    for idx_hl, c in enumerate(sorted(hard_legit_comms)):
         members = np.where(acct_comm == c)[0]
         if len(members) > 0:
-            acct_archetype[members] = "LEGIT_SHARED_OR_MERCHANT"
+            acct_archetype[members] = (
+                "LEGIT_CORPORATE_TREASURY" if idx_hl % 2 == 0 else "LEGIT_MERCHANT_HUB"
+            )
             is_merchant_or_corp[members] = 1.0
             # Family/corporate shared device or merchant high fan-in
             shared_device_cnt[members] = rng.uniform(1.8, 4.2, size=len(members))
@@ -135,6 +138,7 @@ def generate_synthetic_financial_network(
         acct_archetype[mules] = "SYNTHETIC_MULE_COHORT"
         # Overlapping distributions: ~25% of mules are stealthy with older accounts/fewer alerts
         stealth_mask = rng.random(len(mules)) < 0.25
+        acct_is_stealth[mules] = stealth_mask.astype(int)
         shared_device_cnt[mules] = np.where(
             stealth_mask,
             rng.uniform(1.2, 2.8, size=len(mules)),
@@ -275,6 +279,7 @@ def generate_synthetic_financial_network(
                     "community_id": int(acct_comm[a]),
                     "is_holdout": int(is_holdout_acct[a]),
                     "archetype": str(acct_archetype[a]),
+                    "is_stealth_mule": int(acct_is_stealth[a]),
                     # Transaction-only proxy features
                     "avg_txn_amount_log": round(math.log1p(avg_amt), 4),
                     "max_txn_amount_log": round(math.log1p(max_amt), 4),
@@ -346,13 +351,21 @@ def evaluate_graph_ml_experiment(
     y_train = train_df["is_mule"].to_numpy(dtype=int)
     y_test = test_df["is_mule"].to_numpy(dtype=int)
 
-    hard_legit_mask = (test_df["archetype"] == "LEGIT_SHARED_OR_MERCHANT").to_numpy(dtype=bool)
+    hard_legit_mask = (
+        test_df["archetype"].isin(["LEGIT_MERCHANT_HUB", "LEGIT_CORPORATE_TREASURY"])
+    ).to_numpy(dtype=bool)
+    merchant_mask = (test_df["archetype"] == "LEGIT_MERCHANT_HUB").to_numpy(dtype=bool)
+    corp_mask = (test_df["archetype"] == "LEGIT_CORPORATE_TREASURY").to_numpy(dtype=bool)
+    stealth_mask = (test_df["is_stealth_mule"] == 1).to_numpy(dtype=bool)
 
     def _eval_preds(name: str, probs: np.ndarray, thresh: float = 0.5) -> dict[str, Any]:
         preds = (probs >= thresh).astype(int)
         tn, fp, fn, tp = confusion_matrix(y_test, preds, labels=[0, 1]).ravel()
         fpr = float(fp / max(1, fp + tn))
         legit_hub_fpr = float(preds[hard_legit_mask].mean()) if hard_legit_mask.sum() > 0 else 0.0
+        merch_fpr = float(preds[merchant_mask].mean()) if merchant_mask.sum() > 0 else 0.0
+        corp_fpr = float(preds[corp_mask].mean()) if corp_mask.sum() > 0 else 0.0
+        stealth_rec = float(preds[stealth_mask].mean()) if stealth_mask.sum() > 0 else 0.0
         return {
             "variant": name,
             "precision": round(float(precision_score(y_test, preds, zero_division=0)), 4),
@@ -364,6 +377,9 @@ def evaluate_graph_ml_experiment(
             "fpr": round(fpr, 4),
             "fnr": round(float(fn / max(1, fn + tp)), 4),
             "legitimate_hub_fpr": round(legit_hub_fpr, 4),
+            "merchant_hub_fpr": round(merch_fpr, 4),
+            "corporate_account_fpr": round(corp_fpr, 4),
+            "stealth_mule_recall": round(stealth_rec, 4),
             "confusion_matrix": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
         }
 
@@ -399,17 +415,25 @@ def evaluate_graph_ml_experiment(
         & (al == 0.0)
         & (auth_sig < 0.60)
     )
+    cd = np.minimum(1.0, test_df["community_density"].to_numpy() / 0.45)
+    cyc = test_df["cycle_participation"].to_numpy()
     ctx_raw = (
-        0.24 * pt + 0.20 * sd + 0.22 * al + 0.16 * auth_sig + 0.10 * dev_sig + 0.08 * new_acct_sig
+        0.22 * pt
+        + 0.18 * sd
+        + 0.20 * al
+        + 0.14 * auth_sig
+        + 0.10 * dev_sig
+        + 0.08 * new_acct_sig
+        + 0.08 * np.maximum(cd, cyc)
     )
-    # Require >= 2 independent signals and apply merchant/corporate hub context factor
+    # Suppress legitimate aged merchant/corporate hubs; preserve stealthy mule topology sensitivity
     ctx_probs = np.where(
         is_corp_or_aged_hub,
         ctx_raw * 0.45,
-        np.where(independent_evidence >= 2, ctx_raw, ctx_raw * 0.60),
+        np.where(independent_evidence >= 2, ctx_raw, ctx_raw * 0.78),
     )
     ctx_probs = np.clip(ctx_probs, 0.0, 1.0)
-    ctx_res = _eval_preds("deterministic_graph_rules", ctx_probs, 0.42)
+    ctx_res = _eval_preds("deterministic_graph_rules", ctx_probs, 0.40)
     experiments.append(ctx_res)
 
     # 2. Transaction-only Random Forest (Phase 4 style baseline on same accounts)

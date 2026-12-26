@@ -11,6 +11,8 @@ from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.rbac import PERMISSIONS, ROLE_DEFINITIONS
 from app.core.security import hash_password, utc_now
+from app.correlation.correlation_engine import ensure_default_correlation_rules
+from app.correlation.unified_risk_engine import ensure_default_unified_risk_policy
 from app.fraud.model_lifecycle import ensure_feature_schema_version
 from app.fraud.risk_engine import ensure_default_fraud_policy_and_rules
 from app.graph.analytics import ensure_default_graph_rules_and_policy
@@ -227,6 +229,12 @@ def seed_rbac_and_users(db: Session, *, demo_password: str | None = None) -> dic
             3,
             '{"phase": "phase-6", "modules": "ato,ueba,insider,api,network,endpoint,vuln,ti"}',
         ),
+        (
+            "unified_correlation_engine",
+            "HEALTHY",
+            4,
+            '{"phase": "phase-7", "corr_rules": 28, "lineage": "enabled", "exposure": "paise"}',
+        ),
     ]
     for comp, comp_status, latency_ms, details in components:
         row = db.execute(
@@ -247,12 +255,13 @@ def seed_rbac_and_users(db: Session, *, demo_password: str | None = None) -> dic
             "fraud_ml_engine",
             "graph_intel_engine",
             "security_analytics_engine",
+            "unified_correlation_engine",
         }:
             row.status = comp_status
             row.latency_ms = latency_ms
             row.details_json = details
 
-    # 6. Phase 3 SIEM, Phase 4 Fraud, Phase 5 Graph & Phase 6 Security Analytics Defaults
+    # 6. Phase 3-7 Defaults
     ensure_default_indicators(db)
     ensure_default_rules(db)
     ensure_default_integrations(db)
@@ -264,6 +273,8 @@ def seed_rbac_and_users(db: Session, *, demo_password: str | None = None) -> dic
     ensure_default_ti_sources_and_indicators(db)
     ensure_default_vulnerabilities_and_endpoints(db)
     ensure_phase6_mitre_and_rules(db)
+    ensure_default_correlation_rules(db)
+    ensure_default_unified_risk_policy(db)
 
     if created_users:
         record_audit_log(

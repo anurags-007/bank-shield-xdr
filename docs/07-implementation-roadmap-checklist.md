@@ -36,9 +36,10 @@
   - [x] Account takeover engine (18 indicators), UEBA baselines & 10 role-aware peer cohorts, privacy-minimized insider threat workflow with dual-control closure
   - [x] OWASP API Top 10 (2023) inventory + SSRF guard, Suricata/Zeek & Windows/Linux/Wazuh/CVE-KEV fixtures, STIX 2.1/open TI adapters, 42 additional SIEM rules (84 total), and lazy-loaded Phase 6 React UI
 
-- [ ] **Phase 7: Unified Cyber-Fraud Correlation & Risk Scoring**
-  - [ ] Time-window, entity, and sequence correlation rules
-  - [ ] 0–100 configurable weighted risk engine with deterministic safety overrides
+- [x] **Phase 7: Unified Cyber-Fraud Correlation & Risk Scoring** *(Completed & Verified Locally)*
+  - [x] Phase 6 Remediation Gate (contextual graph FPR drop, Pillow `CVE-2026-137940` removal -> `0` `pip-audit` CVEs, hardened SSRF IPv4-mapped/DNS/redirect guards)
+  - [x] Evidence lineage & anti-double-counting (`root_event_id` dependency groups, circular dead-lettering), 28 `CORR7-*` cross-domain event-time rules with watermarks & crash recovery
+  - [x] 0–100 configurable unified risk + separate confidence + Maker-Checker/ledger hard overrides + dual-control policy governance, exact integer-paise financial exposure, Cytoscape evidence graphs, merge/split, threat hunting & Phase 8 SOAR hand-off contract
 
 - [ ] **Phase 8: Incident Response, SOAR & Digital Forensics**
   - [ ] Full incident lifecycle & classifications, simulation-mode playbooks with human approval gates
