@@ -1,8 +1,20 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, FileSearch, MessageSquare, ShieldAlert, XCircle } from "lucide-react";
+import {
+  DashboardPanel,
+  DataTable,
+  EmptyState,
+  PageHeader,
+  PermissionGuard,
+  RiskIndicator,
+  SeverityBadge,
+  SimulationIndicator,
+  type DataColumn,
+} from "../../components/soc";
+import { useSocWorkspace } from "../../contexts/SocWorkspaceContext";
 import { api } from "../../services/api";
-import type { UserSummary } from "../../types/api";
+import type { PendingFraudReview, UserSummary } from "../../types/api";
 import { formatInrFromPaise } from "../../utils/currency";
 import { formatTimestamp } from "../../utils/time";
 
@@ -13,6 +25,7 @@ interface Props {
 
 export function FraudInvestigationView({ currentUser, initialTxnId = "" }: Props) {
   const qc = useQueryClient();
+  const { timezone } = useSocWorkspace();
   const [txnId, setTxnId] = useState(initialTxnId);
   const [decisionReason, setDecisionReason] = useState("");
   const [fbClass, setFbClass] = useState("CONFIRMED_SYNTHETIC_FRAUD");
@@ -89,9 +102,9 @@ export function FraudInvestigationView({ currentUser, initialTxnId = "" }: Props
 
   if (!canRead) {
     return (
-      <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-300">
-        Access denied: <code>fraud:read</code> required.
-      </div>
+      <PermissionGuard user={currentUser} required="fraud:read">
+        <></>
+      </PermissionGuard>
     );
   }
 
@@ -100,51 +113,110 @@ export function FraudInvestigationView({ currentUser, initialTxnId = "" }: Props
   const shapVals = detail?.explanation?.shap_values || [];
   const maxAbsShap = Math.max(0.001, ...shapVals.map((s) => Math.abs(s.shap_value)));
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
-          <FileSearch className="w-5 h-5 text-sky-400" />
-          Explainable AI Workspace & Fraud Review Queue
-        </h1>
-        <p className="text-xs text-slate-400">
-          Inspect SHAP feature contributions, deterministic rule matches, correlated SIEM alerts, and adjudicate held or high-risk transactions.
-        </p>
-      </div>
-
-      {actionMsg && (
-        <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-2 text-xs text-sky-200">
-          {actionMsg}
+  const reviewCols: DataColumn<PendingFraudReview>[] = [
+    { key: "ref", header: "Transaction Ref", mono: true, render: (r) => r.txn_reference },
+    { key: "ch", header: "Channel", mono: true, render: (r) => r.channel },
+    {
+      key: "amt",
+      header: "Amount",
+      align: "right",
+      mono: true,
+      sortValue: (r) => r.amount_paise,
+      render: (r) => formatInrFromPaise(r.amount_paise),
+    },
+    {
+      key: "risk",
+      header: "Composite Risk",
+      sortValue: (r) => r.composite_score,
+      render: (r) => <RiskIndicator score={r.composite_score} />,
+    },
+    { key: "lvl", header: "Severity", render: (r) => <SeverityBadge severity={r.risk_level} /> },
+    {
+      key: "created",
+      header: "Created",
+      mono: true,
+      render: (r) => formatTimestamp(r.created_at, timezone),
+    },
+    {
+      key: "act",
+      header: "Adjudicate",
+      align: "right",
+      render: (rev) => (
+        <div className="inline-flex gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setTxnId(rev.transaction_id);
+              setSelectedReviewId(rev.review_id);
+            }}
+            className="rounded border border-bs-accent/40 bg-bs-accent/10 px-2 py-0.5 text-[11px] font-medium text-bs-accent hover:bg-bs-accent/20"
+          >
+            Investigate XAI
+          </button>
+          {canReview && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  reviewMut.mutate({
+                    reviewId: rev.review_id,
+                    decision: "approve",
+                    reason: decisionReason || "Verified legitimate after SHAP & SIEM review",
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded bg-bs-success px-2 py-0.5 text-[11px] font-semibold text-white"
+              >
+                <CheckCircle2 className="w-3 h-3" /> Clear
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  reviewMut.mutate({
+                    reviewId: rev.review_id,
+                    decision: "reject",
+                    reason: decisionReason || "Blocked as suspected synthetic fraud",
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded bg-bs-critical px-2 py-0.5 text-[11px] font-semibold text-white"
+              >
+                <XCircle className="w-3 h-3" /> Reject
+              </button>
+            </>
+          )}
         </div>
-      )}
+      ),
+    },
+  ];
 
-      {/* Pending Fraud Analyst Review Queue */}
-      <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold flex items-center gap-1.5">
-            <ShieldAlert className="w-4 h-4 text-rose-400" />
-            Fraud Analyst Review Queue ({pendingReviews.length} Pending)
-          </h2>
-          <div className="flex gap-2">
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Explainable AI Workspace & Fraud Review Queue"
+        subtitle="Inspect SHAP feature attributions, deterministic rule matches, correlated SIEM signals, and adjudicate held transactions."
+        badge={<SimulationIndicator />}
+        actions={
+          <div className="flex flex-wrap gap-2">
             <input
               type="text"
               value={txnId}
               onChange={(e) => setTxnId(e.target.value)}
-              placeholder="Enter Transaction UUID..."
-              className="rounded-lg border border-slate-300 dark:border-soc-border bg-transparent px-2.5 py-1 text-xs font-mono w-64"
+              placeholder="Transaction UUID..."
+              className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1 text-xs font-mono text-bs-primary w-60"
             />
             {txnId.trim() && (
               <>
                 <button
+                  type="button"
                   onClick={() => scoreMut.mutate({ id: txnId.trim(), simulateFail: false })}
-                  className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium"
+                  className="rounded bg-bs-accent hover:opacity-90 px-2.5 py-1 text-xs font-semibold text-white"
                 >
                   Run Real-Time Score
                 </button>
                 {currentUser.permissions.includes("models:admin") && (
                   <button
+                    type="button"
                     onClick={() => scoreMut.mutate({ id: txnId.trim(), simulateFail: true })}
-                    className="px-2.5 py-1 rounded border border-amber-500/40 text-amber-400 hover:bg-amber-500/10 text-xs"
+                    className="rounded border border-bs-medium/40 bg-bs-medium/10 px-2.5 py-1 text-xs font-medium text-bs-medium"
                   >
                     Test Fail-Safe
                   </button>
@@ -152,148 +224,80 @@ export function FraudInvestigationView({ currentUser, initialTxnId = "" }: Props
               </>
             )}
           </div>
-        </div>
+        }
+      />
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="border-b border-slate-200 dark:border-soc-border text-slate-400">
-              <tr>
-                <th className="py-2 pr-3">Reference</th>
-                <th className="py-2 pr-3">Channel</th>
-                <th className="py-2 pr-3">Amount</th>
-                <th className="py-2 pr-3">Composite Risk</th>
-                <th className="py-2 pr-3">Level</th>
-                <th className="py-2 pr-3">Created</th>
-                <th className="py-2 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200/60 dark:divide-soc-border/60">
-              {pendingReviews.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-4 text-center text-slate-400">
-                    No transactions currently awaiting fraud analyst review.
-                  </td>
-                </tr>
-              ) : (
-                pendingReviews.map((rev) => (
-                  <tr key={rev.review_id} className="hover:bg-slate-50 dark:hover:bg-soc-panel/40">
-                    <td className="py-2 pr-3 font-mono">{rev.txn_reference}</td>
-                    <td className="py-2 pr-3 font-mono">{rev.channel}</td>
-                    <td className="py-2 pr-3 font-mono">{formatInrFromPaise(rev.amount_paise)}</td>
-                    <td className="py-2 pr-3 font-mono font-bold">{rev.composite_score.toFixed(1)}/100</td>
-                    <td className="py-2 pr-3 font-semibold text-rose-400">{rev.risk_level}</td>
-                    <td className="py-2 pr-3 text-slate-400">{formatTimestamp(rev.created_at)}</td>
-                    <td className="py-2 text-right space-x-2">
-                      <button
-                        onClick={() => {
-                          setTxnId(rev.transaction_id);
-                          setSelectedReviewId(rev.review_id);
-                        }}
-                        className="px-2 py-1 rounded bg-sky-500/15 text-sky-400 text-[11px]"
-                      >
-                        Investigate XAI
-                      </button>
-                      {canReview && (
-                        <>
-                          <button
-                            onClick={() =>
-                              reviewMut.mutate({
-                                reviewId: rev.review_id,
-                                decision: "approve",
-                                reason: decisionReason || "Verified legitimate after SHAP & SIEM review",
-                              })
-                            }
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px]"
-                          >
-                            <CheckCircle2 className="w-3 h-3" /> Clear
-                          </button>
-                          <button
-                            onClick={() =>
-                              reviewMut.mutate({
-                                reviewId: rev.review_id,
-                                decision: "reject",
-                                reason: decisionReason || "Blocked as suspected synthetic fraud",
-                              })
-                            }
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white text-[11px]"
-                          >
-                            <XCircle className="w-3 h-3" /> Reject
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      {actionMsg && (
+        <div className="rounded border border-bs-accent/40 bg-bs-accent/10 px-3 py-2 text-xs text-bs-accent">
+          {actionMsg}
         </div>
+      )}
 
+      <DashboardPanel
+        title={`Fraud Analyst Review Queue (${pendingReviews.length} Pending)`}
+        headerActions={<ShieldAlert className="w-4 h-4 text-bs-critical" />}
+        noPadding
+      >
+        <DataTable
+          rows={pendingReviews}
+          columns={reviewCols}
+          rowKey={(r) => r.review_id}
+          emptyTitle="Review Queue Clear"
+          emptyDescription="No transactions are currently awaiting manual fraud analyst adjudication."
+        />
         {canReview && pendingReviews.length > 0 && (
-          <div className="flex items-center gap-2 pt-1">
+          <div className="p-3 border-t border-bs-border bg-bs-elevated/30">
             <input
               type="text"
               value={decisionReason}
               onChange={(e) => setDecisionReason(e.target.value)}
-              placeholder="Optional analyst decision justification (applied to Clear/Reject buttons)..."
-              className="flex-1 rounded-lg border border-slate-300 dark:border-soc-border bg-transparent px-3 py-1.5 text-xs"
+              placeholder="Analyst decision justification applied to Clear/Reject actions..."
+              className="w-full rounded border border-bs-border bg-bs-panel px-3 py-1.5 text-xs text-bs-primary"
             />
           </div>
         )}
-      </div>
+      </DashboardPanel>
 
-      {/* SHAP Explainable AI & Evidence Workspace */}
-      {detail && (
+      {detail ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-soc-border pb-3">
-              <div>
-                <h2 className="text-sm font-semibold">
-                  SHAP Feature Attribution · {detail.explanation?.model_name || "Rule/Anomaly Fallback"} v
-                  {detail.explanation?.model_version || "N/A"}
-                </h2>
-                <div className="text-[11px] text-slate-400">
-                  Payload Hash: <code className="font-mono">{detail.risk_score.payload_hash_bound.slice(0, 16)}...</code> ·{" "}
-                  Confidence: {(detail.risk_score.confidence * 100).toFixed(0)}%
-                </div>
+          <DashboardPanel
+            className="lg:col-span-2"
+            title={`SHAP Feature Attribution · ${detail.explanation?.model_name || "Rule/Anomaly Fallback"} v${detail.explanation?.model_version || "N/A"}`}
+            subtitle={`Payload Hash: ${detail.risk_score.payload_hash_bound.slice(0, 16)}... · Confidence ${(detail.risk_score.confidence * 100).toFixed(0)}%`}
+            headerActions={
+              <div className="flex items-center gap-2">
+                <RiskIndicator score={detail.risk_score.composite_score} />
+                <SeverityBadge severity={detail.risk_score.risk_level} />
               </div>
-              <div className="text-right">
-                <div className="text-lg font-bold font-mono text-rose-400">
-                  {detail.risk_score.composite_score.toFixed(1)}/100 ({detail.risk_score.risk_level})
-                </div>
-                <div className="text-[11px] text-slate-400">
-                  ML Fraud Prob:{" "}
-                  {detail.prediction?.fraud_probability !== null && detail.prediction?.fraud_probability !== undefined
-                    ? detail.prediction.fraud_probability.toFixed(4)
-                    : "UNAVAILABLE"}
-                </div>
-              </div>
-            </div>
-
+            }
+          >
             {shapVals.length === 0 ? (
-              <div className="text-xs text-slate-400">
-                SHAP vector unavailable for this scoring mode (rule-only / model failure safe state).
-              </div>
+              <EmptyState
+                title="SHAP Vector Unavailable"
+                description="Transaction scored in rule-only or model-failure fail-safe mode."
+              />
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2 text-xs">
                 {shapVals.slice(0, 10).map((s) => {
                   const pct = Math.min(100, Math.round((Math.abs(s.shap_value) / maxAbsShap) * 100));
                   const pos = s.shap_value >= 0;
                   return (
-                    <div key={s.feature} className="grid grid-cols-12 items-center gap-2 text-xs">
-                      <div className="col-span-4 truncate" title={s.feature}>
-                        <span className="font-medium">{s.label}</span>
-                        <span className="ml-1 font-mono text-[10px] text-slate-400">({s.value.toFixed(2)})</span>
+                    <div key={s.feature} className="grid grid-cols-12 items-center gap-2">
+                      <div className="col-span-5 truncate" title={s.feature}>
+                        <span className="font-medium text-bs-primary">{s.label}</span>
+                        <span className="ml-1 font-mono text-[10px] text-bs-muted">
+                          ({s.value.toFixed(2)})
+                        </span>
                       </div>
-                      <div className="col-span-6 h-3 rounded bg-slate-200 dark:bg-soc-bg overflow-hidden flex items-center">
+                      <div className="col-span-5 h-2.5 rounded-sm bg-bs-elevated border border-bs-border/50 overflow-hidden flex items-center">
                         <div
-                          className={`h-full ${pos ? "bg-rose-500" : "bg-emerald-500"}`}
+                          className={`h-full ${pos ? "bg-bs-critical" : "bg-bs-success"}`}
                           style={{ width: `${pct}%` }}
                         />
                       </div>
                       <div
                         className={`col-span-2 text-right font-mono text-[11px] ${
-                          pos ? "text-rose-400" : "text-emerald-400"
+                          pos ? "text-bs-critical" : "text-bs-success"
                         }`}
                       >
                         {pos ? "+" : ""}
@@ -304,91 +308,94 @@ export function FraudInvestigationView({ currentUser, initialTxnId = "" }: Props
                 })}
               </div>
             )}
-
             {detail.explanation?.causation_disclaimer && (
-              <div className="rounded bg-amber-500/10 border border-amber-500/30 p-2.5 text-[11px] text-amber-200">
+              <div className="mt-4 rounded border border-bs-medium/40 bg-bs-medium/10 p-2.5 text-[11px] text-bs-medium">
                 {detail.explanation.causation_disclaimer}
               </div>
             )}
-          </div>
+          </DashboardPanel>
 
-          {/* Right Column: Rules, SIEM Refs & Analyst Feedback */}
           <div className="space-y-4">
-            <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3 text-xs">
-              <h3 className="font-semibold text-sm">Matched Rules & SIEM Evidence</h3>
+            <DashboardPanel
+              title="Matched Rules & Recommended Actions"
+              headerActions={<FileSearch className="w-4 h-4 text-bs-accent" />}
+            >
               {detail.rule_matches.length === 0 ? (
-                <div className="text-slate-400">No deterministic fraud rules triggered.</div>
+                <div className="text-xs text-bs-muted">No deterministic fraud rules triggered.</div>
               ) : (
-                <ul className="space-y-1">
+                <ul className="space-y-1.5 text-xs">
                   {detail.rule_matches.map((m) => (
-                    <li key={m.rule_code} className="flex justify-between font-mono text-[11px]">
-                      <span className="text-amber-400">{m.rule_code}</span>
-                      <span>+{m.points_awarded} pts</span>
+                    <li
+                      key={m.rule_code}
+                      className="flex justify-between font-mono text-[11px] rounded border border-bs-border bg-bs-elevated px-2 py-1"
+                    >
+                      <span className="text-bs-high">{m.rule_code}</span>
+                      <span className="text-bs-primary">+{m.points_awarded} pts</span>
                     </li>
                   ))}
                 </ul>
               )}
               {detail.explanation?.recommended_actions && (
-                <div className="pt-2 border-t border-slate-200 dark:border-soc-border">
-                  <div className="text-slate-400 font-semibold mb-1">Recommended Actions</div>
-                  <ul className="list-disc pl-4 space-y-1 text-slate-300">
+                <div className="mt-3 pt-3 border-t border-bs-border text-xs">
+                  <div className="text-[11px] font-semibold uppercase text-bs-secondary mb-1">
+                    Recommended Actions
+                  </div>
+                  <ul className="list-disc pl-4 space-y-1 text-bs-primary">
                     {detail.explanation.recommended_actions.map((a, idx) => (
                       <li key={idx}>{a}</li>
                     ))}
                   </ul>
                 </div>
               )}
-            </div>
+            </DashboardPanel>
 
             {canReview && selectedReviewId && (
-              <form
-                onSubmit={(e) => feedbackMut.mutate(e)}
-                className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2.5 text-xs"
+              <DashboardPanel
+                title="Analyst Feedback (Isolated from Ground Truth)"
+                headerActions={<MessageSquare className="w-4 h-4 text-bs-accent" />}
               >
-                <h3 className="font-semibold text-sm flex items-center gap-1.5">
-                  <MessageSquare className="w-4 h-4 text-sky-400" />
-                  Submit Analyst Feedback
-                </h3>
-                <select
-                  aria-label="Feedback classification"
-                  value={fbClass}
-                  onChange={(e) => setFbClass(e.target.value)}
-                  className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent px-2 py-1.5"
-                >
-                  <option value="CONFIRMED_SYNTHETIC_FRAUD">Confirmed Synthetic Fraud</option>
-                  <option value="LEGITIMATE">Legitimate Transaction</option>
-                  <option value="SUSPICIOUS_UNCONFIRMED">Suspicious but Unconfirmed</option>
-                  <option value="FALSE_POSITIVE">False Positive</option>
-                  <option value="INCONCLUSIVE">Inconclusive</option>
-                </select>
-                <textarea
-                  rows={2}
-                  required
-                  value={fbComment}
-                  onChange={(e) => setFbComment(e.target.value)}
-                  placeholder="Investigation findings..."
-                  className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent px-2 py-1.5"
-                />
-                <label className="flex items-center gap-2 text-[11px] text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={fbApproved}
-                    onChange={(e) => setFbApproved(e.target.checked)}
+                <form onSubmit={(e) => feedbackMut.mutate(e)} className="space-y-2.5 text-xs">
+                  <select
+                    aria-label="Feedback classification"
+                    value={fbClass}
+                    onChange={(e) => setFbClass(e.target.value)}
+                    className="w-full rounded border border-bs-border bg-bs-elevated px-2 py-1.5 text-bs-primary"
+                  >
+                    <option value="CONFIRMED_SYNTHETIC_FRAUD">Confirmed Synthetic Fraud</option>
+                    <option value="LEGITIMATE">Legitimate Transaction</option>
+                    <option value="SUSPICIOUS_UNCONFIRMED">Suspicious but Unconfirmed</option>
+                    <option value="FALSE_POSITIVE">False Positive</option>
+                    <option value="INCONCLUSIVE">Inconclusive</option>
+                  </select>
+                  <textarea
+                    rows={2}
+                    required
+                    value={fbComment}
+                    onChange={(e) => setFbComment(e.target.value)}
+                    placeholder="Investigation findings..."
+                    className="w-full rounded border border-bs-border bg-bs-elevated px-2 py-1.5 text-bs-primary"
                   />
-                  Approve label for future governed retraining
-                </label>
-                <button
-                  type="submit"
-                  disabled={feedbackMut.isPending}
-                  className="w-full rounded bg-sky-600 hover:bg-sky-500 text-white py-1.5 font-medium"
-                >
-                  Record Analyst Feedback
-                </button>
-              </form>
+                  <label className="flex items-center gap-2 text-[11px] text-bs-secondary">
+                    <input
+                      type="checkbox"
+                      checked={fbApproved}
+                      onChange={(e) => setFbApproved(e.target.checked)}
+                    />
+                    Approve label for future governed retraining
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={feedbackMut.isPending}
+                    className="w-full rounded bg-bs-accent hover:opacity-90 text-white py-1.5 font-semibold"
+                  >
+                    Record Analyst Feedback
+                  </button>
+                </form>
+              </DashboardPanel>
             )}
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

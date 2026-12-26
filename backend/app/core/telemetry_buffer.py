@@ -21,9 +21,11 @@ from app.security_analytics.api_security import redact_sensitive_dict
 logger = get_logger("bankshield.telemetry_buffer")
 
 _MAX_BUFFER_SIZE = 4096
+_HIGH_WATERMARK = int(_MAX_BUFFER_SIZE * 0.90)
 _buffer_lock = threading.Lock()
 _telemetry_queue: deque[dict[str, Any]] = deque(maxlen=_MAX_BUFFER_SIZE)
 _dropped_count = 0
+_high_watermark_hits = 0
 _flushed_total = 0
 _inv_id_cache: dict[tuple[str, str], str] = {}
 _inv_cache_ts = 0.0
@@ -45,7 +47,7 @@ def enqueue_api_telemetry(
     query_params: dict[str, Any] | None = None,
 ) -> None:
     """Enqueue redacted API telemetry in O(1) memory without opening a DB transaction."""
-    global _dropped_count
+    global _dropped_count, _high_watermark_hits
     redacted = redact_sensitive_dict(query_params or {})
     item = {
         "method": method[:12],
@@ -60,10 +62,22 @@ def enqueue_api_telemetry(
         "redacted_params_json": json.dumps(redacted, default=str)[:1000],
         "recorded_at": utc_now(),
     }
+    warn_watermark = False
     with _buffer_lock:
-        if len(_telemetry_queue) >= _MAX_BUFFER_SIZE:
+        qlen = len(_telemetry_queue)
+        if qlen >= _MAX_BUFFER_SIZE:
             _dropped_count += 1
+        elif qlen >= _HIGH_WATERMARK:
+            _high_watermark_hits += 1
+            warn_watermark = _high_watermark_hits == 1 or _high_watermark_hits % 100 == 0
         _telemetry_queue.append(item)
+    if warn_watermark:
+        logger.warning(
+            "telemetry_buffer_high_watermark",
+            queued=qlen,
+            max_size=_MAX_BUFFER_SIZE,
+            dropped=_dropped_count,
+        )
 
 
 def flush_telemetry_batch(db: Session, *, max_items: int = 256) -> int:
@@ -145,9 +159,12 @@ def ensure_telemetry_worker(session_factory) -> None:
 
 def get_telemetry_buffer_stats() -> dict[str, Any]:
     with _buffer_lock:
+        qlen = len(_telemetry_queue)
         return {
-            "queued_items": len(_telemetry_queue),
+            "queued_items": qlen,
             "max_buffer_size": _MAX_BUFFER_SIZE,
+            "buffer_utilization_pct": round((qlen / _MAX_BUFFER_SIZE) * 100.0, 2),
+            "high_watermark_hits": _high_watermark_hits,
             "flushed_total": _flushed_total,
             "dropped_overflow": _dropped_count,
             "worker_started": _worker_started,

@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import App from "../src/App";
 import { SocLayout } from "../src/components/SocLayout";
+import { DataTable, RiskIndicator, SeverityBadge } from "../src/components/soc";
+import { SocWorkspaceProvider } from "../src/contexts/SocWorkspaceContext";
 import { formatInrFromPaise } from "../src/utils/currency";
 
 describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
@@ -233,6 +235,56 @@ describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
     expect(screen.getByText("Compliance & Controls")).toBeInTheDocument();
     expect(screen.getByText("Zero Trust, Vault & DPDP")).toBeInTheDocument();
     expect(screen.getByText("Observability, DR & SBOM")).toBeInTheDocument();
-    expect(screen.getByText(/Simulation Mode · v1\.0 Lab/i)).toBeInTheDocument();
+    expect(screen.getByText(/Simulation Mode · v1\.2 Lab/i)).toBeInTheDocument();
+  });
+
+  it("supports dark/light theme persistence and enterprise DataTable expandable inspection", () => {
+    const qc = new QueryClient();
+    localStorage.clear();
+    render(
+      <QueryClientProvider client={qc}>
+        <SocWorkspaceProvider>
+          <SocLayout
+            user={{
+              id: "u8",
+              email: "soc.admin@bankshield.local",
+              full_name: "Aarav Sharma (Synthetic Admin)",
+              is_active: true,
+              is_locked: false,
+              mfa_enabled: true,
+              is_synthetic: true,
+              roles: ["super_admin"],
+              permissions: [],
+              created_at: "2026-12-25T12:00:00Z",
+            }}
+            activeModule="command-center"
+            onSelectModule={vi.fn()}
+            onLogout={vi.fn()}
+          >
+            <div>
+              <SeverityBadge severity="CRITICAL" />
+              <RiskIndicator score={88} />
+              <DataTable
+                rows={[{ id: "ev1", code: "EVT-101", msg: "Synthetic login anomaly" }]}
+                columns={[
+                  { key: "code", header: "Code", mono: true, render: (r) => r.code },
+                  { key: "msg", header: "Summary", render: (r) => r.msg },
+                ]}
+                rowKey={(r) => r.id}
+                renderExpandedRow={(r) => <div>Expanded Raw: {r.code}</div>}
+              />
+            </div>
+          </SocLayout>
+        </SocWorkspaceProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Toggle theme/i }));
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(localStorage.getItem("bankshield_theme")).toBe("light");
+
+    fireEvent.click(screen.getByRole("button", { name: /Expand row details/i }));
+    expect(screen.getByText("Expanded Raw: EVT-101")).toBeInTheDocument();
   });
 });

@@ -2,12 +2,24 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import cytoscape from "cytoscape";
 import { FileSearch } from "lucide-react";
+import {
+  DashboardPanel,
+  EmptyState,
+  MetricCard,
+  PageHeader,
+  RiskIndicator,
+  SimulationIndicator,
+  StatusBadge,
+  Timeline,
+} from "../../components/soc";
+import { useSocWorkspace } from "../../contexts/SocWorkspaceContext";
 import { api } from "../../services/api";
 import type { UserSummary } from "../../types/api";
 import { formatInrFromPaise } from "../../utils/currency";
 
 export function InvestigationsHubView({ currentUser }: { currentUser: UserSummary }) {
   const qc = useQueryClient();
+  const { theme } = useSocWorkspace();
   const [selectedId, setSelectedId] = useState("");
   const [noteText, setNoteText] = useState("");
   const [clsValue, setClsValue] = useState("CONFIRMED_SYNTHETIC_FRAUD");
@@ -29,38 +41,43 @@ export function InvestigationsHubView({ currentUser }: { currentUser: UserSummar
 
   useEffect(() => {
     if (!graphRef.current || !graphQ.data) return;
-    const cy = cytoscape({
-      container: graphRef.current,
-      elements: [...graphQ.data.elements.nodes, ...graphQ.data.elements.edges],
-      style: [
-        {
-          selector: "node",
-          style: {
-            label: "data(label)",
-            "font-size": "9px",
-            color: "#e2e8f0",
-            "background-color": "#0284c7",
+    const isDark = theme === "dark";
+    try {
+      const cy = cytoscape({
+        container: graphRef.current,
+        elements: [...graphQ.data.elements.nodes, ...graphQ.data.elements.edges],
+        style: [
+          {
+            selector: "node",
+            style: {
+              label: "data(label)",
+              "font-size": "9px",
+              color: isDark ? "#E6EDF3" : "#1F2937",
+              "background-color": "#00A9E5",
+            },
           },
-        },
-        {
-          selector: 'node[node_type = "INVESTIGATION"]',
-          style: { "background-color": "#e11d48", width: 34, height: 34 },
-        },
-        {
-          selector: "edge",
-          style: {
-            width: 1.5,
-            "line-color": "#64748b",
-            "target-arrow-color": "#64748b",
-            "target-arrow-shape": "triangle",
-            "curve-style": "bezier",
+          {
+            selector: 'node[node_type = "INVESTIGATION"]',
+            style: { "background-color": "#E53935", width: 32, height: 32 },
           },
-        },
-      ],
-      layout: { name: "cose", animate: false },
-    });
-    return () => cy.destroy();
-  }, [graphQ.data]);
+          {
+            selector: "edge",
+            style: {
+              width: 1.5,
+              "line-color": isDark ? "#4B5B70" : "#94A3B8",
+              "target-arrow-color": isDark ? "#00A9E5" : "#007CA8",
+              "target-arrow-shape": "triangle",
+              "curve-style": "bezier",
+            },
+          },
+        ],
+        layout: { name: "cose", animate: false },
+      });
+      return () => cy.destroy();
+    } catch {
+      // Headless fallback
+    }
+  }, [graphQ.data, theme]);
 
   const noteMut = useMutation({
     mutationFn: () => api.addInvestigationNote(activeId, noteText),
@@ -85,159 +102,166 @@ export function InvestigationsHubView({ currentUser }: { currentUser: UserSummar
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold flex items-center gap-2">
-          <FileSearch className="w-5 h-5 text-sky-400" />
-          Consolidated Cyber-Fraud Investigations & Evidence Graph
-        </h1>
-        <p className="text-xs text-slate-400">
-          Priority queue, explainable risk & confidence separation, exact INR exposure, timeline
-          reconstruction, interactive evidence graph, and Phase 8 SOAR action proposals.
-        </p>
-      </div>
+      <PageHeader
+        title="Unified Cyber-Fraud Investigations & Evidence Graph"
+        subtitle="Consolidated cases unifying SIEM alerts, Fraud ML, ATO, UEBA, Mule Graph, timeline reconstruction, and governed Phase 8 SOAR hooks."
+        badge={<SimulationIndicator />}
+        actions={<FileSearch className="w-4 h-4 text-bs-accent" />}
+      />
 
       <div className="grid lg:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-3 space-y-2 text-xs">
-          <div className="font-semibold">Priority Queue ({(invListQ.data ?? []).length})</div>
-          {(invListQ.data ?? []).map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setSelectedId(item.id)}
-              className={`w-full text-left rounded-lg p-2.5 border transition ${
-                activeId === item.id
-                  ? "bg-sky-500/15 border-sky-500/40"
-                  : "border-slate-200 dark:border-soc-border/60"
-              }`}
-            >
-              <div className="flex justify-between font-semibold">
-                <span>{item.investigation_code}</span>
-                <span className="text-rose-400">{item.unified_risk_score}/100</span>
-              </div>
-              <div className="text-slate-400 truncate">{item.title}</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                Conf {item.risk_confidence} ({item.confidence_tier}) · {item.status}
-              </div>
-            </button>
-          ))}
-        </div>
+        <DashboardPanel title={`Priority Queue (${(invListQ.data ?? []).length})`}>
+          {(invListQ.data ?? []).length === 0 ? (
+            <EmptyState title="No Consolidated Cases" description="Run Cross-Domain Correlation to populate cases." />
+          ) : (
+            <div className="space-y-2 text-xs">
+              {(invListQ.data ?? []).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSelectedId(item.id)}
+                  className={`w-full text-left rounded p-2.5 border transition ${
+                    activeId === item.id
+                      ? "bg-bs-navSelected border-bs-accent"
+                      : "border-bs-border bg-bs-elevated hover:bg-bs-hover"
+                  }`}
+                >
+                  <div className="flex justify-between items-center font-semibold text-bs-primary">
+                    <span className="font-mono">{item.investigation_code}</span>
+                    <RiskIndicator score={item.unified_risk_score} />
+                  </div>
+                  <div className="text-bs-secondary truncate mt-0.5">{item.title}</div>
+                  <div className="text-[10px] font-mono text-bs-muted mt-1">
+                    Conf {item.risk_confidence} ({item.confidence_tier}) · {item.status}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </DashboardPanel>
 
-        <div className="lg:col-span-2 space-y-4 text-xs">
+        <div className="lg:col-span-2 space-y-4">
           {det ? (
             <>
-              <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <div className="font-bold text-sm">{det.investigation.title}</div>
-                  <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">
-                    Policy Action: {det.investigation.hard_control_decision}
-                  </span>
+              <DashboardPanel
+                title={det.investigation.title}
+                headerActions={
+                  <div className="flex items-center gap-2">
+                    <StatusBadge status={det.investigation.status} />
+                    <StatusBadge status={det.investigation.hard_control_decision} />
+                  </div>
+                }
+              >
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <MetricCard
+                    label="Suspicious Exposure"
+                    value={formatInrFromPaise(det.exposure.total_suspicious_paise)}
+                    tone="high"
+                  />
+                  <MetricCard
+                    label="Executed Volume"
+                    value={formatInrFromPaise(det.exposure.executed_paise)}
+                  />
+                  <MetricCard
+                    label="Held Volume"
+                    value={formatInrFromPaise(det.exposure.held_paise)}
+                    tone="accent"
+                  />
+                  <MetricCard
+                    label="Accts / Txns"
+                    value={`${det.exposure.unique_account_count} / ${det.exposure.unique_txn_count}`}
+                  />
                 </div>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2">
-                  <div>
-                    <span className="text-slate-400">Suspicious Exposure:</span>{" "}
-                    <strong>{formatInrFromPaise(det.exposure.total_suspicious_paise)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400">Executed / Held:</span>{" "}
-                    <strong>
-                      {formatInrFromPaise(det.exposure.executed_paise)} /{" "}
-                      {formatInrFromPaise(det.exposure.held_paise)}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400">Unique Accts/Txns:</span>{" "}
-                    <strong>
-                      {det.exposure.unique_account_count} / {det.exposure.unique_txn_count}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400">Status:</span>{" "}
-                    <strong>{det.investigation.status}</strong>
-                  </div>
-                </div>
-              </div>
+              </DashboardPanel>
 
-              <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2">
-                <div className="font-semibold">
-                  Interactive Evidence Graph ({graphQ.data?.node_count ?? 0} nodes,{" "}
-                  {graphQ.data?.edge_count ?? 0} edges)
-                </div>
+              <DashboardPanel
+                title={`Evidence Lineage Graph (${graphQ.data?.node_count ?? 0} nodes · ${graphQ.data?.edge_count ?? 0} edges)`}
+                subtitle={graphQ.data?.disclaimer}
+              >
                 <div
                   ref={graphRef}
-                  className="h-64 w-full rounded-lg border border-slate-300 dark:border-soc-border bg-slate-950"
+                  className="h-64 w-full rounded border border-bs-border bg-bs-app"
                 />
-                <div className="text-[11px] text-slate-400">{graphQ.data?.disclaimer}</div>
-              </div>
+              </DashboardPanel>
 
-              <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2">
-                <div className="font-semibold">Chronological Activity Sequence & Phase 8 SOAR Hooks</div>
-                {det.timeline.map((t, i) => (
-                  <div key={i} className="border-l-2 border-sky-500 pl-3 py-0.5">
-                    <span className="font-mono text-slate-400">{t.occurred_at}</span> ·{" "}
-                    <strong>{t.stage_label}</strong>: {t.observed_activity}
-                  </div>
-                ))}
+              <DashboardPanel title="Chronological Timeline & Phase 8 SOAR Recommendations">
+                <Timeline
+                  items={det.timeline.map((t, i) => ({
+                    id: `${i}-${t.occurred_at}`,
+                    timestamp: t.occurred_at,
+                    title: `${t.stage_label}: ${t.observed_activity}`,
+                    source: t.source_module,
+                    mitre: t.mitre_technique,
+                  }))}
+                />
                 {det.investigation.soar_recommendations.length > 0 && (
-                  <div className="pt-2 border-t border-slate-200/40 dark:border-soc-border/40">
-                    <div className="font-semibold text-amber-400">
+                  <div className="mt-3 pt-3 border-t border-bs-border text-xs space-y-1">
+                    <div className="font-semibold text-bs-medium">
                       Phase 8 SOAR Recommendations (Human Approval Mandatory):
                     </div>
                     {det.investigation.soar_recommendations.map((rec, i) => (
-                      <div key={i} className="text-slate-300">
-                        • <strong>{rec.action}</strong> ({rec.required_authorization}): {rec.rationale}
+                      <div key={i} className="text-bs-primary">
+                        • <strong className="font-mono text-bs-accent">{rec.action}</strong> (
+                        {rec.required_authorization}): {rec.rationale}
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
+              </DashboardPanel>
 
               {(canWrite || canReview) && (
-                <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 flex flex-wrap gap-2">
-                  {canWrite && (
-                    <>
-                      <input
-                        value={noteText}
-                        onChange={(e) => setNoteText(e.target.value)}
-                        placeholder="Add analyst investigation note..."
-                        className="flex-1 rounded border border-slate-300 dark:border-soc-border bg-transparent px-2.5 py-1.5"
-                      />
-                      <button
-                        disabled={!noteText.trim() || noteMut.isPending}
-                        onClick={() => noteMut.mutate()}
-                        className="rounded bg-sky-600 text-white px-3 py-1.5"
-                      >
-                        Add Note
-                      </button>
-                    </>
-                  )}
-                  {canReview && (
-                    <>
-                      <select
-                        value={clsValue}
-                        onChange={(e) => setClsValue(e.target.value)}
-                        className="rounded border border-slate-300 dark:border-soc-border bg-transparent px-2 py-1.5"
-                      >
-                        <option value="CONFIRMED_SYNTHETIC_FRAUD">CONFIRMED_SYNTHETIC_FRAUD</option>
-                        <option value="CONFIRMED_SYNTHETIC_SECURITY_INCIDENT">
-                          CONFIRMED_SYNTHETIC_SECURITY_INCIDENT
-                        </option>
-                        <option value="FALSE_POSITIVE">FALSE_POSITIVE</option>
-                        <option value="BENIGN_POSITIVE">BENIGN_POSITIVE</option>
-                      </select>
-                      <button
-                        onClick={() => classifyMut.mutate()}
-                        className="rounded bg-emerald-600 text-white px-3 py-1.5"
-                      >
-                        Resolve & Classify
-                      </button>
-                    </>
-                  )}
-                </div>
+                <DashboardPanel title="Analyst Notes & Case Classification">
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    {canWrite && (
+                      <>
+                        <input
+                          value={noteText}
+                          onChange={(e) => setNoteText(e.target.value)}
+                          placeholder="Add analyst investigation note..."
+                          className="flex-1 rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-bs-primary"
+                        />
+                        <button
+                          type="button"
+                          disabled={!noteText.trim() || noteMut.isPending}
+                          onClick={() => noteMut.mutate()}
+                          className="rounded bg-bs-accent text-white px-3 py-1.5 font-semibold"
+                        >
+                          Add Note
+                        </button>
+                      </>
+                    )}
+                    {canReview && (
+                      <>
+                        <select
+                          value={clsValue}
+                          onChange={(e) => setClsValue(e.target.value)}
+                          className="rounded border border-bs-border bg-bs-elevated px-2 py-1.5 text-bs-primary"
+                        >
+                          <option value="CONFIRMED_SYNTHETIC_FRAUD">CONFIRMED_SYNTHETIC_FRAUD</option>
+                          <option value="CONFIRMED_SYNTHETIC_SECURITY_INCIDENT">
+                            CONFIRMED_SYNTHETIC_SECURITY_INCIDENT
+                          </option>
+                          <option value="FALSE_POSITIVE">FALSE_POSITIVE</option>
+                          <option value="BENIGN_POSITIVE">BENIGN_POSITIVE</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => classifyMut.mutate()}
+                          className="rounded bg-bs-success text-white px-3 py-1.5 font-semibold"
+                        >
+                          Resolve & Classify
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </DashboardPanel>
               )}
             </>
           ) : (
-            <div className="p-6 text-slate-400">
-              Run Cross-Domain Correlation on the Cyber-Fraud Correlation page to populate cases.
-            </div>
+            <EmptyState
+              title="No Investigation Selected"
+              description="Run Cross-Domain Correlation on Cyber-Fraud Correlation to populate consolidated cases."
+            />
           )}
         </div>
       </div>

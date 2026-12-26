@@ -194,6 +194,9 @@ def lock_user(
         correlation_id=getattr(request.state, "correlation_id", "unknown"),
     )
     db.commit()
+    from app.core.rbac import invalidate_rbac_cache
+
+    invalidate_rbac_cache(user.id)
     return _to_summary(db, user)
 
 
@@ -222,4 +225,7 @@ def unlock_user(
         correlation_id=getattr(request.state, "correlation_id", "unknown"),
     )
     db.commit()
+    from app.core.rbac import invalidate_rbac_cache
+
+    invalidate_rbac_cache(user.id)
     return _to_summary(db, user)

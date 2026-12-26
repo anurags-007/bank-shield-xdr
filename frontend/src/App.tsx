@@ -1,6 +1,8 @@
 import { Suspense, lazy, useState } from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { SOC_NAV_MODULES, SocLayout } from "./components/SocLayout";
+import { LoadingSkeleton } from "./components/soc";
+import { SocWorkspaceProvider, useSocWorkspace } from "./contexts/SocWorkspaceContext";
 import { LoginView } from "./features/auth/LoginView";
 import { CommandCenterView } from "./features/system/CommandCenterView";
 import { api, clearStoredTokens, getStoredTokens } from "./services/api";
@@ -157,6 +159,7 @@ const queryClient = new QueryClient({
 });
 
 function AppShell() {
+  const { resetTransientState } = useSocWorkspace();
   const [hasToken, setHasToken] = useState<boolean>(() => Boolean(getStoredTokens().access));
   const [activeModule, setActiveModule] = useState("command-center");
   const [selectedFraudTxnId, setSelectedFraudTxnId] = useState("");
@@ -176,6 +179,7 @@ function AppShell() {
     }
     clearStoredTokens();
     queryClient.clear();
+    resetTransientState();
     setActiveModule("command-center");
     setHasToken(false);
   }
@@ -193,8 +197,10 @@ function AppShell() {
 
   if (meQuery.isLoading || !meQuery.data) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-soc-bg text-slate-300 text-sm">
-        Verifying operator session...
+      <div className="min-h-screen flex items-center justify-center bg-bs-app p-6">
+        <div className="w-full max-w-md">
+          <LoadingSkeleton rows={4} />
+        </div>
       </div>
     );
   }
@@ -206,9 +212,9 @@ function AppShell() {
     switch (activeModule) {
       case "command-center":
       case "system-health":
-        return <CommandCenterView />;
+        return <CommandCenterView onNavigate={setActiveModule} />;
       case "soc-overview":
-        return <SocOverviewView currentUser={user} />;
+        return <SocOverviewView currentUser={user} onNavigate={setActiveModule} />;
       case "security-alerts":
         return <AlertsWorkspaceView currentUser={user} />;
       case "detection-rules":
@@ -279,9 +285,9 @@ function AppShell() {
       case "reports":
         return <ForensicsReportsView currentUser={user} />;
       case "ciso-overview":
-        return <EnterpriseOverviewGrcView currentUser={user} initialTab="ciso" />;
+        return <EnterpriseOverviewGrcView key="ciso" currentUser={user} initialTab="ciso" />;
       case "compliance":
-        return <EnterpriseOverviewGrcView currentUser={user} initialTab="controls" />;
+        return <EnterpriseOverviewGrcView key="controls" currentUser={user} initialTab="controls" />;
       case "zero-trust-crypto":
         return <ZeroTrustCryptoPrivacyView currentUser={user} />;
       case "observability-dr":
@@ -295,12 +301,9 @@ function AppShell() {
         );
       default:
         return (
-          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-6 space-y-2">
-            <h2 className="text-lg font-semibold">{currentMeta?.label}</h2>
-            <p className="text-xs text-slate-400">
-              Scheduled for <strong>Phase {currentMeta?.phase}</strong> per the incremental
-              implementation roadmap.
-            </p>
+          <div className="soc-panel p-6 space-y-2">
+            <h2 className="text-base font-semibold text-bs-primary">{currentMeta?.label}</h2>
+            <p className="text-xs text-bs-secondary">Workspace module not registered.</p>
           </div>
         );
     }
@@ -313,9 +316,7 @@ function AppShell() {
       onSelectModule={setActiveModule}
       onLogout={handleLogout}
     >
-      <Suspense fallback={<div className="p-6 text-xs text-slate-400">Loading module...</div>}>
-        {renderActiveView()}
-      </Suspense>
+      <Suspense fallback={<LoadingSkeleton rows={6} />}>{renderActiveView()}</Suspense>
     </SocLayout>
   );
 }
@@ -323,7 +324,9 @@ function AppShell() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AppShell />
+      <SocWorkspaceProvider>
+        <AppShell />
+      </SocWorkspaceProvider>
     </QueryClientProvider>
   );
 }

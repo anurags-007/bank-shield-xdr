@@ -146,9 +146,12 @@ class FeedbackRequest(StrictSchema):
 
 class HuntSearchRequest(StrictSchema):
     entity_query: str | None = Field(default=None, max_length=128)
+    structured_query: str | None = Field(default=None, max_length=512)
     source_module: str | None = None
     severity: str | None = None
     min_risk_score: float | None = Field(default=None, ge=0.0, le=100.0)
+    from_iso: str | None = None
+    to_iso: str | None = None
     limit: int = Field(default=50, ge=1, le=100)
 
 
@@ -1141,14 +1144,20 @@ def search_threat_hunting(
     ],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
-    return execute_threat_hunting_search(
-        db,
-        entity_query=payload.entity_query,
-        source_module=payload.source_module,
-        severity=payload.severity,
-        min_risk_score=payload.min_risk_score,
-        limit=payload.limit,
-    )
+    try:
+        return execute_threat_hunting_search(
+            db,
+            entity_query=payload.entity_query,
+            structured_query=payload.structured_query,
+            source_module=payload.source_module,
+            severity=payload.severity,
+            min_risk_score=payload.min_risk_score,
+            from_iso=payload.from_iso,
+            to_iso=payload.to_iso,
+            limit=payload.limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/threat-hunting/saved-queries")

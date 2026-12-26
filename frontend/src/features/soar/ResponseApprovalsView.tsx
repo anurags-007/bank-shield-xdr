@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckSquare, RotateCcw, ShieldCheck } from "lucide-react";
+import {
+  DashboardPanel,
+  DataTable,
+  PageHeader,
+  SimulationIndicator,
+  StatusBadge,
+  type DataColumn,
+} from "../../components/soc";
 import { api } from "../../services/api";
 import type { UserSummary } from "../../types/api";
 
@@ -61,121 +69,125 @@ export function ResponseApprovalsView({ currentUser }: { currentUser: UserSummar
     onError: (e: Error) => setMsg(e.message),
   });
 
+  const reqCols: DataColumn<NonNullable<typeof reqsQ.data>[number]>[] = [
+    { key: "code", header: "Request ID", mono: true, render: (r) => r.request_code },
+    {
+      key: "act",
+      header: "Action (Simulated Only)",
+      mono: true,
+      render: (r) => <span className="text-bs-high font-semibold">{r.action_type}</span>,
+    },
+    {
+      key: "tgt",
+      header: "Target Entity",
+      mono: true,
+      render: (r) => `${r.target_entity_type}:${r.target_entity_id}`,
+    },
+    { key: "pol", header: "Policy", mono: true, render: (r) => r.policy_decision },
+    { key: "stat", header: "Status", render: (r) => <StatusBadge status={r.status} /> },
+    {
+      key: "ctrl",
+      header: "Dual-Control Actions",
+      align: "right",
+      render: (r) => (
+        <div className="inline-flex gap-1.5">
+          {r.status === "PENDING_APPROVAL" && (
+            <button
+              type="button"
+              onClick={() => approveMut.mutate(r.id)}
+              disabled={!currentUser.permissions.includes("response:approve")}
+              className="inline-flex items-center gap-1 rounded bg-bs-success disabled:opacity-40 px-2 py-0.5 text-[11px] font-semibold text-white"
+            >
+              <ShieldCheck className="w-3 h-3" /> Approve
+            </button>
+          )}
+          {r.status === "APPROVED" && (
+            <button
+              type="button"
+              onClick={() => execMut.mutate(r.id)}
+              disabled={!currentUser.permissions.includes("response:execute")}
+              className="rounded bg-bs-accent disabled:opacity-40 px-2 py-0.5 text-[11px] font-semibold text-white"
+            >
+              Execute & Verify
+            </button>
+          )}
+          {r.status === "EXECUTED" && r.reversibility !== "IRREVERSIBLE" && (
+            <button
+              type="button"
+              onClick={() => compMut.mutate(r.id)}
+              disabled={!currentUser.permissions.includes("response:compensate")}
+              className="inline-flex items-center gap-1 rounded bg-bs-high disabled:opacity-40 px-2 py-0.5 text-[11px] font-semibold text-white"
+            >
+              <RotateCcw className="w-3 h-3" /> Recover / Compensate
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold flex items-center gap-2">
-          <CheckSquare className="w-5 h-5 text-emerald-400" />
-          Dual-Control Response Approvals, Containment & Recovery
-        </h1>
-        <p className="text-xs text-slate-400">
-          Simulated containment queue enforcing requester != approver separation, TOTP MFA step-up, post-action state verification, and reversible compensation.
-        </p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Dual-Control Response Approvals, Containment & Recovery"
+        subtitle="Simulated containment queue enforcing requester != approver separation, monotonic TOTP MFA step-up, post-action state verification, and reversible compensation."
+        badge={<SimulationIndicator label="SIMULATED ACTIONS ONLY · NO REAL HOST ISOLATION" />}
+        actions={<CheckSquare className="w-4 h-4 text-bs-success" />}
+      />
 
       {msg && (
-        <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 p-3 text-xs text-sky-200">
+        <div className="rounded border border-bs-accent/40 bg-bs-accent/10 px-3 py-2 text-xs text-bs-accent">
           {msg}
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 flex flex-wrap items-end gap-3">
-        <div>
-          <label className="block text-[11px] text-slate-400 mb-1">Simulated Action Type</label>
-          <select
-            value={actionType}
-            onChange={(e) => setActionType(e.target.value)}
-            className="rounded border border-slate-300 dark:border-soc-border bg-transparent px-2.5 py-1.5 text-xs"
+      <DashboardPanel title="Submit Simulated Containment Request">
+        <div className="flex flex-wrap items-end gap-3 text-xs">
+          <div>
+            <label className="block text-[11px] text-bs-muted mb-1">Simulated Action Type</label>
+            <select
+              value={actionType}
+              onChange={(e) => setActionType(e.target.value)}
+              className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-bs-primary"
+            >
+              <option value="REVOKE_SIMULATED_SESSION">REVOKE_SIMULATED_SESSION</option>
+              <option value="HOLD_SYNTHETIC_TXN">HOLD_SYNTHETIC_TXN</option>
+              <option value="SIMULATE_ENDPOINT_ISOLATION">SIMULATE_ENDPOINT_ISOLATION</option>
+              <option value="RESTRICT_SYNTHETIC_ACCOUNT">RESTRICT_SYNTHETIC_ACCOUNT</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] text-bs-muted mb-1">Target Entity ID</label>
+            <input
+              value={targetId}
+              onChange={(e) => setTargetId(e.target.value)}
+              className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono text-bs-primary"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => submitMut.mutate()}
+            disabled={!currentUser.permissions.includes("response:request")}
+            className="rounded bg-bs-accent hover:opacity-90 disabled:opacity-40 px-3 py-1.5 font-semibold text-white"
           >
-            <option value="REVOKE_SIMULATED_SESSION">REVOKE_SIMULATED_SESSION</option>
-            <option value="HOLD_SYNTHETIC_TXN">HOLD_SYNTHETIC_TXN</option>
-            <option value="SIMULATE_ENDPOINT_ISOLATION">SIMULATE_ENDPOINT_ISOLATION</option>
-            <option value="RESTRICT_SYNTHETIC_ACCOUNT">RESTRICT_SYNTHETIC_ACCOUNT</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-[11px] text-slate-400 mb-1">Target Entity ID</label>
-          <input
-            value={targetId}
-            onChange={(e) => setTargetId(e.target.value)}
-            className="rounded border border-slate-300 dark:border-soc-border bg-transparent px-2.5 py-1.5 text-xs font-mono"
-          />
-        </div>
-        <button
-          onClick={() => submitMut.mutate()}
-          disabled={!currentUser.permissions.includes("response:request")}
-          className="rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-40 px-3 py-1.5 text-xs font-semibold text-white"
-        >
-          Request Containment
-        </button>
+            Request Containment
+          </button>
 
-        <div className="ml-auto">
-          <label className="block text-[11px] text-slate-400 mb-1">Approver Step-Up TOTP Code</label>
-          <input
-            value={mfaCode}
-            onChange={(e) => setMfaCode(e.target.value)}
-            placeholder="6-digit TOTP"
-            className="rounded border border-slate-300 dark:border-soc-border bg-transparent px-2.5 py-1.5 text-xs font-mono w-32"
-          />
+          <div className="ml-auto">
+            <label className="block text-[11px] text-bs-muted mb-1">Approver Step-Up TOTP Code</label>
+            <input
+              value={mfaCode}
+              onChange={(e) => setMfaCode(e.target.value)}
+              placeholder="6-digit TOTP"
+              className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono w-32 text-bs-primary"
+            />
+          </div>
         </div>
-      </div>
+      </DashboardPanel>
 
-      <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="text-left text-slate-400 border-b border-slate-200 dark:border-soc-border">
-              <th className="py-2">Code</th>
-              <th>Action (Simulated)</th>
-              <th>Target</th>
-              <th>Policy</th>
-              <th>Status</th>
-              <th className="text-right">Controls</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(reqsQ.data || []).map((r) => (
-              <tr key={r.id} className="border-b border-slate-100 dark:border-soc-border/50">
-                <td className="py-2 font-mono">{r.request_code}</td>
-                <td className="font-mono text-amber-400">{r.action_type}</td>
-                <td className="font-mono">
-                  {r.target_entity_type}:{r.target_entity_id}
-                </td>
-                <td>{r.policy_decision}</td>
-                <td>{r.status}</td>
-                <td className="text-right space-x-1.5 py-1.5">
-                  {r.status === "PENDING_APPROVAL" && (
-                    <button
-                      onClick={() => approveMut.mutate(r.id)}
-                      disabled={!currentUser.permissions.includes("response:approve")}
-                      className="inline-flex items-center gap-1 rounded bg-emerald-600 disabled:opacity-40 px-2 py-0.5 text-[11px] text-white"
-                    >
-                      <ShieldCheck className="w-3 h-3" /> Approve
-                    </button>
-                  )}
-                  {r.status === "APPROVED" && (
-                    <button
-                      onClick={() => execMut.mutate(r.id)}
-                      disabled={!currentUser.permissions.includes("response:execute")}
-                      className="rounded bg-sky-600 disabled:opacity-40 px-2 py-0.5 text-[11px] text-white"
-                    >
-                      Execute & Verify
-                    </button>
-                  )}
-                  {r.status === "EXECUTED" && r.reversibility !== "IRREVERSIBLE" && (
-                    <button
-                      onClick={() => compMut.mutate(r.id)}
-                      disabled={!currentUser.permissions.includes("response:compensate")}
-                      className="inline-flex items-center gap-1 rounded bg-amber-600 disabled:opacity-40 px-2 py-0.5 text-[11px] text-white"
-                    >
-                      <RotateCcw className="w-3 h-3" /> Recover / Compensate
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DashboardPanel title="Containment Approval & Execution Queue" noPadding>
+        <DataTable rows={reqsQ.data || []} columns={reqCols} rowKey={(r) => r.id} />
+      </DashboardPanel>
     </div>
   );
 }

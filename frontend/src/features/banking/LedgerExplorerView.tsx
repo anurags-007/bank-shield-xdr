@@ -1,8 +1,18 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Scale, ShieldAlert } from "lucide-react";
+import {
+  DataTable,
+  FilterBar,
+  PageHeader,
+  PermissionGuard,
+  SimulationIndicator,
+  StatusBadge,
+  type DataColumn,
+} from "../../components/soc";
+import { useSocWorkspace } from "../../contexts/SocWorkspaceContext";
 import { api } from "../../services/api";
-import type { UserSummary } from "../../types/api";
+import type { LedgerEntryOut, UserSummary } from "../../types/api";
 import { formatInrFromPaise } from "../../utils/currency";
 import { formatTimestamp } from "../../utils/time";
 
@@ -11,6 +21,7 @@ interface Props {
 }
 
 export function LedgerExplorerView({ currentUser }: Props) {
+  const { timezone } = useSocWorkspace();
   const [page, setPage] = useState(1);
   const [entryType, setEntryType] = useState("");
   const canRead = currentUser.permissions.includes("ledger:read");
@@ -28,39 +39,70 @@ export function LedgerExplorerView({ currentUser }: Props) {
 
   if (!canRead) {
     return (
-      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 text-xs text-amber-300">
-        Access Restricted: <code className="mx-1">ledger:read</code> permission required.
-      </div>
+      <PermissionGuard user={currentUser} required="ledger:read">
+        <></>
+      </PermissionGuard>
     );
   }
 
+  const cols: DataColumn<LedgerEntryOut>[] = [
+    {
+      key: "time",
+      header: `Timestamp (${timezone === "Asia/Kolkata" ? "IST" : "UTC"})`,
+      mono: true,
+      render: (e) => formatTimestamp(e.created_at, timezone),
+    },
+    { key: "type", header: "Entry Type", render: (e) => <StatusBadge status={e.entry_type} /> },
+    {
+      key: "amt",
+      header: "Amount",
+      align: "right",
+      mono: true,
+      render: (e) => formatInrFromPaise(e.amount_paise),
+    },
+    {
+      key: "run",
+      header: "Running Balance",
+      align: "right",
+      mono: true,
+      render: (e) => formatInrFromPaise(e.running_balance_paise),
+    },
+    {
+      key: "batch",
+      header: "Batch ID",
+      mono: true,
+      render: (e) => (e.journal_batch_id ? `${e.journal_batch_id.slice(0, 12)}...` : "—"),
+    },
+    { key: "desc", header: "Narration", render: (e) => e.description },
+  ];
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">Double-Entry Ledger & Reconciliation</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Immutable integer-paise journal postings with real-time DEBIT = CREDIT parity checks.
-          </p>
-        </div>
-        {canReconcile && (
-          <button
-            onClick={() => reconcileMut.mutate()}
-            disabled={reconcileMut.isPending}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white"
-          >
-            <Scale className="w-4 h-4" />
-            {reconcileMut.isPending ? "Reconciling..." : "Run Ledger Reconciliation"}
-          </button>
-        )}
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Double-Entry Financial Ledger & Reconciliation"
+        subtitle="Immutable integer-paise journal postings with real-time DEBIT = CREDIT parity verification."
+        badge={<SimulationIndicator />}
+        actions={
+          canReconcile && (
+            <button
+              type="button"
+              onClick={() => reconcileMut.mutate()}
+              disabled={reconcileMut.isPending}
+              className="inline-flex items-center gap-1.5 rounded bg-bs-success hover:opacity-90 px-3.5 py-1.5 text-xs font-semibold text-white"
+            >
+              <Scale className="w-4 h-4" />
+              {reconcileMut.isPending ? "Reconciling..." : "Run Ledger Reconciliation"}
+            </button>
+          )
+        }
+      />
 
       {reconcileMut.data && (
         <div
-          className={`rounded-xl border p-4 text-xs flex items-center gap-3 ${
+          className={`rounded border p-3.5 text-xs flex items-center gap-3 ${
             reconcileMut.data.balanced
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-              : "border-rose-500/40 bg-rose-500/10 text-rose-300"
+              ? "border-bs-success/40 bg-bs-success/10 text-bs-success"
+              : "border-bs-critical/40 bg-bs-critical/10 text-bs-critical"
           }`}
         >
           {reconcileMut.data.balanced ? (
@@ -74,7 +116,7 @@ export function LedgerExplorerView({ currentUser }: Props) {
                 ? "LEDGER BALANCED (DEBITS == CREDITS)"
                 : "RECONCILIATION MISMATCH DETECTED"}
             </div>
-            <div>
+            <div className="font-mono text-[11px]">
               Debits: {formatInrFromPaise(reconcileMut.data.total_debits_paise)} · Credits:{" "}
               {formatInrFromPaise(reconcileMut.data.total_credits_paise)} · Batches:{" "}
               {reconcileMut.data.batches_checked} · Accounts: {reconcileMut.data.accounts_checked}
@@ -83,49 +125,37 @@ export function LedgerExplorerView({ currentUser }: Props) {
         </div>
       )}
 
-      <select
-        value={entryType}
-        onChange={(e) => {
-          setPage(1);
-          setEntryType(e.target.value);
-        }}
-        className="rounded-lg border border-slate-300 dark:border-soc-border bg-white dark:bg-soc-surface px-3 py-1.5 text-xs"
-      >
-        <option value="">All Entry Types (DEBIT & CREDIT)</option>
-        <option value="DEBIT">DEBIT Only</option>
-        <option value="CREDIT">CREDIT Only</option>
-      </select>
+      <FilterBar densityToggle>
+        <select
+          aria-label="Filter entry type"
+          value={entryType}
+          onChange={(e) => {
+            setPage(1);
+            setEntryType(e.target.value);
+          }}
+          className="rounded border border-bs-border bg-bs-elevated px-3 py-1.5 text-xs text-bs-primary"
+        >
+          <option value="">All Entry Types (DEBIT & CREDIT)</option>
+          <option value="DEBIT">DEBIT Only</option>
+          <option value="CREDIT">CREDIT Only</option>
+        </select>
+      </FilterBar>
 
-      <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-200 dark:border-soc-border text-slate-400">
-            <tr>
-              <th className="py-2 pr-3">Timestamp (IST)</th>
-              <th className="py-2 pr-3">Type</th>
-              <th className="py-2 pr-3">Amount</th>
-              <th className="py-2 pr-3">Running Balance</th>
-              <th className="py-2 pr-3">Batch</th>
-              <th className="py-2">Description</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200/60 dark:divide-soc-border">
-            {(entriesQ.data?.items || []).map((e) => (
-              <tr key={e.id}>
-                <td className="py-2 pr-3 whitespace-nowrap">{formatTimestamp(e.created_at)}</td>
-                <td className="py-2 pr-3 font-mono font-semibold">{e.entry_type}</td>
-                <td className="py-2 pr-3 font-mono">{formatInrFromPaise(e.amount_paise)}</td>
-                <td className="py-2 pr-3 font-mono">
-                  {formatInrFromPaise(e.running_balance_paise)}
-                </td>
-                <td className="py-2 pr-3 font-mono text-[11px] text-slate-400">
-                  {e.journal_batch_id.slice(0, 8)}
-                </td>
-                <td className="py-2">{e.description}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={entriesQ.data?.items || []}
+        columns={cols}
+        rowKey={(e) => e.id}
+        pagination={
+          entriesQ.data
+            ? {
+                page,
+                total: entriesQ.data.total,
+                pageSize: 20,
+                onPageChange: setPage,
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

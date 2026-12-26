@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileSearch, Lock, PackageCheck, ShieldCheck } from "lucide-react";
+import {
+  DashboardPanel,
+  EmptyState,
+  PageHeader,
+  SimulationIndicator,
+  StatusBadge,
+  Timeline,
+} from "../../components/soc";
 import { api } from "../../services/api";
 import type { UserSummary } from "../../types/api";
 import { AuditLogView } from "../forensics/AuditLogView";
@@ -79,187 +87,206 @@ export function ForensicsReportsView({ currentUser }: { currentUser: UserSummary
   });
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            <FileSearch className="w-5 h-5 text-sky-400" />
-            Digital Forensics Vault, Custody Chain & Incident Reports
-          </h1>
-          <p className="text-xs text-slate-400">
-            SHA-256 evidence integrity, hash-chained custody records, legal holds, safe static analysis, and verified export bundles.
-          </p>
-        </div>
-        <div className="flex gap-1.5 text-xs">
-          <button
-            onClick={() => setTab("vault")}
-            className={`rounded-lg px-3 py-1.5 font-medium ${tab === "vault" ? "bg-sky-600 text-white" : "border border-slate-300 dark:border-soc-border"}`}
-          >
-            Forensics Vault & Reports
-          </button>
-          <button
-            onClick={() => setTab("audit")}
-            className={`rounded-lg px-3 py-1.5 font-medium ${tab === "audit" ? "bg-sky-600 text-white" : "border border-slate-300 dark:border-soc-border"}`}
-          >
-            Immutable Audit Chain
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Digital Forensics Vault, Custody Chain & Incident Reports"
+        subtitle="AES-256-GCM encrypted evidence storage, SHA-256 verification, hash-chained custody timelines, legal holds, and verified export packages."
+        badge={<SimulationIndicator />}
+        actions={
+          <div className="flex gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setTab("vault")}
+              className={`rounded px-3 py-1.5 font-medium border ${
+                tab === "vault"
+                  ? "bg-bs-navSelected border-bs-accent text-bs-primary"
+                  : "border-bs-border bg-bs-elevated text-bs-secondary hover:bg-bs-hover"
+              }`}
+            >
+              Forensics Vault & Reports
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("audit")}
+              className={`rounded px-3 py-1.5 font-medium border ${
+                tab === "audit"
+                  ? "bg-bs-navSelected border-bs-accent text-bs-primary"
+                  : "border-bs-border bg-bs-elevated text-bs-secondary hover:bg-bs-hover"
+              }`}
+            >
+              Immutable Audit Chain
+            </button>
+          </div>
+        }
+      />
 
       {tab === "audit" ? (
         <AuditLogView currentUser={currentUser} />
       ) : (
         <>
           {statusMsg && (
-            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+            <div className="rounded border border-bs-success/40 bg-bs-success/10 px-3 py-2 text-xs text-bs-success">
               {statusMsg}
             </div>
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2.5">
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Acquire Synthetic Evidence
-              </div>
-              <select
-                value={activeIncId}
-                onChange={(e) => setIncId(e.target.value)}
-                className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent px-2 py-1.5 text-xs"
-              >
-                {(incQ.data || []).map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.incident_code} — {i.title.slice(0, 32)}
-                  </option>
-                ))}
-              </select>
-              <input
-                value={fileName}
-                onChange={(e) => setFileName(e.target.value)}
-                className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent px-2 py-1.5 text-xs font-mono"
-              />
-              <textarea
-                value={contentText}
-                onChange={(e) => setContentText(e.target.value)}
-                rows={3}
-                className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent p-2 text-xs font-mono"
-              />
-              <button
-                onClick={() => regMut.mutate()}
-                disabled={!currentUser.permissions.includes("forensics:collect")}
-                className="w-full rounded bg-sky-600 disabled:opacity-40 py-1.5 text-xs font-semibold text-white"
-              >
-                Hash & Store Evidence
-              </button>
-
-              <div className="pt-2 border-t border-slate-200 dark:border-soc-border space-y-1.5">
-                <div className="text-xs font-semibold text-slate-400">Reports & Export Package</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {["PDF", "JSON", "CSV", "HTML"].map((fmt) => (
-                    <button
-                      key={fmt}
-                      onClick={() => rptMut.mutate(fmt)}
-                      disabled={!activeIncId || !currentUser.permissions.includes("report:generate")}
-                      className="rounded bg-slate-700 disabled:opacity-40 px-2.5 py-1 text-[11px] text-white"
-                    >
-                      {fmt}
-                    </button>
+            <DashboardPanel
+              title="Acquire Synthetic Evidence"
+              headerActions={<FileSearch className="w-4 h-4 text-bs-accent" />}
+            >
+              <div className="space-y-2.5 text-xs">
+                <select
+                  value={activeIncId}
+                  onChange={(e) => setIncId(e.target.value)}
+                  className="w-full rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-bs-primary"
+                >
+                  {(incQ.data || []).map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.incident_code} — {i.title.slice(0, 32)}
+                    </option>
                   ))}
-                  <button
-                    onClick={() => pkgMut.mutate()}
-                    disabled={!activeIncId || !currentUser.permissions.includes("forensics:export")}
-                    className="inline-flex items-center gap-1 rounded bg-indigo-600 disabled:opacity-40 px-2.5 py-1 text-[11px] text-white"
-                  >
-                    <PackageCheck className="w-3 h-3" /> Export ZIP
-                  </button>
+                </select>
+                <input
+                  value={fileName}
+                  onChange={(e) => setFileName(e.target.value)}
+                  className="w-full rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono text-bs-primary"
+                />
+                <textarea
+                  value={contentText}
+                  onChange={(e) => setContentText(e.target.value)}
+                  rows={3}
+                  className="w-full rounded border border-bs-border bg-bs-elevated p-2 font-mono text-bs-primary"
+                />
+                <button
+                  type="button"
+                  onClick={() => regMut.mutate()}
+                  disabled={!currentUser.permissions.includes("forensics:collect")}
+                  className="w-full rounded bg-bs-accent hover:opacity-90 disabled:opacity-40 py-1.5 font-semibold text-white"
+                >
+                  Hash & Store Evidence
+                </button>
+
+                <div className="pt-2 border-t border-bs-border space-y-1.5">
+                  <div className="text-[11px] font-semibold uppercase text-bs-secondary">
+                    Reports & Export Package
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {["PDF", "JSON", "CSV", "HTML"].map((fmt) => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => rptMut.mutate(fmt)}
+                        disabled={!activeIncId || !currentUser.permissions.includes("report:generate")}
+                        className="rounded border border-bs-border bg-bs-elevated hover:bg-bs-hover disabled:opacity-40 px-2.5 py-1 text-[11px] font-mono text-bs-primary"
+                      >
+                        {fmt}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => pkgMut.mutate()}
+                      disabled={!activeIncId || !currentUser.permissions.includes("forensics:export")}
+                      className="inline-flex items-center gap-1 rounded bg-bs-accent hover:opacity-90 disabled:opacity-40 px-2.5 py-1 text-[11px] font-semibold text-white"
+                    >
+                      <PackageCheck className="w-3 h-3" /> Export ZIP
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
+            </DashboardPanel>
 
             <div className="lg:col-span-2 space-y-4">
-              <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2">
-                <div className="text-xs font-semibold text-slate-400">
-                  Vault Inventory ({evQ.data?.length ?? 0})
-                </div>
-                <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                  {(evQ.data || []).map((ev) => (
-                    <div
-                      key={ev.id}
-                      onClick={() => setSelectedEvId(ev.id)}
-                      className={`flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-xs cursor-pointer ${
-                        activeEv?.id === ev.id
-                          ? "border-sky-500 bg-sky-500/10"
-                          : "border-slate-200 dark:border-soc-border"
-                      }`}
-                    >
-                      <div>
-                        <span className="font-mono font-bold">{ev.evidence_code}</span> · {ev.file_name}
-                        <div className="font-mono text-[10px] text-slate-400">
-                          SHA-256: {ev.sha256_hash.slice(0, 24)}... ({ev.integrity_status})
-                          {ev.legal_hold ? " · LEGAL_HOLD" : ""}
+              <DashboardPanel title={`Vault Inventory (${evQ.data?.length ?? 0})`}>
+                {(evQ.data || []).length === 0 ? (
+                  <EmptyState title="Forensics Vault Empty" />
+                ) : (
+                  <div className="space-y-1.5 max-h-56 overflow-y-auto text-xs">
+                    {(evQ.data || []).map((ev) => (
+                      <div
+                        key={ev.id}
+                        onClick={() => setSelectedEvId(ev.id)}
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded border p-2.5 cursor-pointer ${
+                          activeEv?.id === ev.id
+                            ? "border-bs-accent bg-bs-navSelected"
+                            : "border-bs-border bg-bs-elevated hover:bg-bs-hover"
+                        }`}
+                      >
+                        <div>
+                          <span className="font-mono font-bold text-bs-primary">
+                            {ev.evidence_code}
+                          </span>{" "}
+                          · <span className="text-bs-primary">{ev.file_name}</span>
+                          <div className="font-mono text-[10px] text-bs-muted mt-0.5">
+                            SHA-256: {ev.sha256_hash.slice(0, 24)}...
+                          </div>
                         </div>
-                      </div>
-                      <div className="flex gap-1.5">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            verifyMut.mutate(ev.id);
-                          }}
-                          className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-0.5 text-[11px] text-white"
-                        >
-                          <ShieldCheck className="w-3 h-3" /> Verify
-                        </button>
-                        {!ev.legal_hold && (
+                        <div className="flex items-center gap-1.5">
+                          <StatusBadge status={ev.integrity_status} />
+                          {ev.legal_hold && <StatusBadge status="ON_HOLD" />}
                           <button
+                            type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              holdMut.mutate(ev.id);
+                              verifyMut.mutate(ev.id);
                             }}
-                            disabled={!currentUser.permissions.includes("forensics:retention_admin")}
-                            className="inline-flex items-center gap-1 rounded bg-amber-600 disabled:opacity-40 px-2 py-0.5 text-[11px] text-white"
+                            className="inline-flex items-center gap-1 rounded bg-bs-success px-2 py-0.5 text-[11px] font-semibold text-white"
                           >
-                            <Lock className="w-3 h-3" /> Hold
+                            <ShieldCheck className="w-3 h-3" /> Verify
                           </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2">
-                  <div className="text-xs font-semibold text-slate-400">
-                    Chain of Custody ({activeEv?.evidence_code || "Select item"})
-                  </div>
-                  <div className="space-y-1 max-h-40 overflow-y-auto text-[11px] font-mono">
-                    {(custodyQ.data || []).map((c) => (
-                      <div key={String(c.sequence_no)} className="border-b border-slate-800 pb-1">
-                        #{String(c.sequence_no)} {String(c.action)} by {String(c.actor_identity)}
-                        <div className="text-[10px] text-slate-400">
-                          Hash: {String(c.current_record_hash).slice(0, 20)}...
+                          {!ev.legal_hold && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                holdMut.mutate(ev.id);
+                              }}
+                              disabled={!currentUser.permissions.includes("forensics:retention_admin")}
+                              className="inline-flex items-center gap-1 rounded bg-bs-high disabled:opacity-40 px-2 py-0.5 text-[11px] font-semibold text-white"
+                            >
+                              <Lock className="w-3 h-3" /> Hold
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
                   </div>
-                </div>
+                )}
+              </DashboardPanel>
 
-                <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2">
-                  <div className="text-xs font-semibold text-slate-400">
-                    Generated Incident Reports ({rptQ.data?.length ?? 0})
-                  </div>
-                  <div className="space-y-1 max-h-40 overflow-y-auto text-[11px] font-mono">
-                    {(rptQ.data || []).map((r) => (
-                      <div key={r.id} className="flex justify-between border-b border-slate-800 pb-1">
-                        <span>
-                          {r.report_code} ({r.report_format})
-                        </span>
-                        <span className="text-emerald-400">
-                          SHA {r.report_sha256.slice(0, 10)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <DashboardPanel
+                  title={`Chain of Custody (${activeEv?.evidence_code || "Select item"})`}
+                >
+                  <Timeline
+                    items={(custodyQ.data || []).map((c) => ({
+                      id: String(c.sequence_no),
+                      timestamp: String(c.created_at || new Date().toISOString()),
+                      title: `#${String(c.sequence_no)} ${String(c.action)} by ${String(c.actor_identity)}`,
+                      detail: `Record Hash: ${String(c.current_record_hash).slice(0, 24)}...`,
+                    }))}
+                  />
+                </DashboardPanel>
+
+                <DashboardPanel title={`Generated Incident Reports (${rptQ.data?.length ?? 0})`}>
+                  {(rptQ.data || []).length === 0 ? (
+                    <EmptyState title="No Reports Generated" />
+                  ) : (
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto text-[11px] font-mono">
+                      {(rptQ.data || []).map((r) => (
+                        <div
+                          key={r.id}
+                          className="soc-panel-elevated flex justify-between px-2.5 py-1.5"
+                        >
+                          <span className="text-bs-primary">
+                            {r.report_code} ({r.report_format})
+                          </span>
+                          <span className="text-bs-success">SHA {r.report_sha256.slice(0, 10)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </DashboardPanel>
               </div>
             </div>
           </div>

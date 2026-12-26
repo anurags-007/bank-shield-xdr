@@ -1,8 +1,20 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Landmark, PlusCircle, Users } from "lucide-react";
+import {
+  DashboardPanel,
+  DataTable,
+  ErrorState,
+  FilterBar,
+  PageHeader,
+  SearchBar,
+  SimulationIndicator,
+  StatusBadge,
+  type DataColumn,
+} from "../../components/soc";
+import { useSocWorkspace } from "../../contexts/SocWorkspaceContext";
 import { api } from "../../services/api";
-import type { UserSummary } from "../../types/api";
+import type { BankAccountOut, BeneficiaryOut, CustomerOut, UserSummary } from "../../types/api";
 import { formatInrFromPaise } from "../../utils/currency";
 import { formatTimestamp } from "../../utils/time";
 
@@ -13,22 +25,20 @@ interface Props {
 
 export function CustomersAccountsView({ currentUser, initialTab = "customers" }: Props) {
   const qc = useQueryClient();
+  const { timezone } = useSocWorkspace();
   const [tab, setTab] = useState<"customers" | "accounts" | "beneficiaries">(initialTab);
   const [search, setSearch] = useState("");
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
-  // Customer form
   const [cName, setCName] = useState("");
   const [cEmail, setCEmail] = useState("");
   const [cSegment, setCSegment] = useState("RETAIL");
   const [cCity, setCCity] = useState("Mumbai");
 
-  // Account form
   const [aCustomerId, setACustomerId] = useState("");
   const [aType, setAType] = useState("SAVINGS");
   const [aInitialRs, setAInitialRs] = useState("50000");
 
-  // Beneficiary form
   const [bCustomerId, setBCustomerId] = useState("");
   const [bName, setBName] = useState("");
   const [bAcctNum, setBAcctNum] = useState("SIM990000000101");
@@ -137,310 +147,293 @@ export function CustomersAccountsView({ currentUser, initialTab = "customers" }:
     });
   }
 
+  const custCols: DataColumn<CustomerOut>[] = [
+    { key: "code", header: "Customer ID", mono: true, render: (c) => c.customer_code },
+    { key: "name", header: "Full Name", render: (c) => c.full_name },
+    { key: "email", header: "Email", mono: true, render: (c) => c.email },
+    { key: "seg", header: "Segment", mono: true, render: (c) => c.segment },
+    { key: "kyc", header: "KYC", render: (c) => <StatusBadge status={c.kyc_status} /> },
+    { key: "tier", header: "KYC Risk", render: (c) => <StatusBadge status={c.kyc_risk_tier} /> },
+  ];
+
+  const acctCols: DataColumn<BankAccountOut>[] = [
+    { key: "num", header: "Account Number", mono: true, render: (a) => a.account_number },
+    { key: "type", header: "Type", mono: true, render: (a) => a.account_type },
+    { key: "stat", header: "Status", render: (a) => <StatusBadge status={a.status} /> },
+    {
+      key: "bal",
+      header: "Balance (INR)",
+      align: "right",
+      mono: true,
+      sortValue: (a) => a.balance_paise,
+      render: (a) => <strong>{formatInrFromPaise(a.balance_paise)}</strong>,
+    },
+    {
+      key: "lim",
+      header: "Daily Limit",
+      align: "right",
+      mono: true,
+      render: (a) => formatInrFromPaise(a.daily_limit_paise),
+    },
+    ...(canWriteAcct
+      ? [
+          {
+            key: "act",
+            header: "Actions",
+            align: "right" as const,
+            render: (a: BankAccountOut) =>
+              a.account_type !== "INTERNAL_SYSTEM" ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    statusMut.mutate({
+                      id: a.id,
+                      status: a.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE",
+                    })
+                  }
+                  className="rounded border border-bs-border bg-bs-elevated px-2 py-0.5 text-[11px] hover:bg-bs-hover"
+                >
+                  {a.status === "ACTIVE" ? "Suspend" : "Activate"}
+                </button>
+              ) : null,
+          },
+        ]
+      : []),
+  ];
+
+  const benCols: DataColumn<BeneficiaryOut>[] = [
+    { key: "name", header: "Beneficiary Name", render: (b) => b.beneficiary_name },
+    { key: "acct", header: "Account Number", mono: true, render: (b) => b.account_number },
+    { key: "stat", header: "Status", render: (b) => <StatusBadge status={b.status} /> },
+    {
+      key: "cool",
+      header: "Cooling Until",
+      mono: true,
+      render: (b) => formatTimestamp(b.cooling_until, timezone),
+    },
+    ...(canApproveBen
+      ? [
+          {
+            key: "act",
+            header: "Action",
+            align: "right" as const,
+            render: (b: BeneficiaryOut) =>
+              b.status !== "ACTIVE" ? (
+                <button
+                  type="button"
+                  onClick={() => approveBenMut.mutate(b.id)}
+                  className="inline-flex items-center gap-1 rounded bg-bs-success px-2 py-0.5 text-[11px] font-semibold text-white"
+                >
+                  <CheckCircle2 className="w-3 h-3" /> Approve Now
+                </button>
+              ) : null,
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">Customers, Accounts & Beneficiaries</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Non-routable synthetic Indian banking records (`SIM...`) backed by double-entry ledger accounts.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {(["customers", "accounts", "beneficiaries"] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize ${
-                tab === t
-                  ? "bg-sky-600 text-white"
-                  : "border border-slate-300 dark:border-soc-border hover:bg-slate-100 dark:hover:bg-soc-panel"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {errMsg && (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-400">
-          {errMsg}
-        </div>
-      )}
-
-      <input
-        type="text"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search by customer code, name, email, or account number..."
-        className="w-full max-w-md rounded-lg border border-slate-300 dark:border-soc-border bg-white dark:bg-soc-surface px-3 py-2 text-xs"
+    <div className="space-y-4">
+      <PageHeader
+        title="Customers, Accounts & Beneficiaries"
+        subtitle="Non-routable synthetic Indian banking identities (SIM...) backed by immutable double-entry accounts."
+        badge={<SimulationIndicator />}
+        actions={
+          <div className="flex gap-1.5">
+            {(["customers", "accounts", "beneficiaries"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className={`rounded px-3 py-1.5 text-xs font-medium capitalize border ${
+                  tab === t
+                    ? "bg-bs-navSelected border-bs-accent text-bs-primary"
+                    : "border-bs-border bg-bs-elevated text-bs-secondary hover:bg-bs-hover"
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        }
       />
+
+      {errMsg && <ErrorState error={errMsg} />}
+
+      <FilterBar densityToggle>
+        <SearchBar
+          value={search}
+          onChange={setSearch}
+          placeholder="Search customer code, name, email, or account number..."
+          className="w-72"
+        />
+      </FilterBar>
 
       {tab === "customers" && (
         <div className="space-y-4">
           {canWriteCust && (
-            <form
-              onSubmit={onCreateCustomer}
-              className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3"
+            <DashboardPanel
+              title="Register Synthetic Customer"
+              headerActions={<Users className="w-4 h-4 text-bs-accent" />}
             >
-              <div className="text-xs font-semibold flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-sky-400" /> Register Synthetic Customer
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-                <input
-                  required
-                  placeholder="Full Name"
-                  value={cName}
-                  onChange={(e) => setCName(e.target.value)}
-                  className="rounded border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-2.5 py-1.5 text-xs"
-                />
-                <input
-                  required
-                  type="email"
-                  placeholder="synthetic@bankshield.local"
-                  value={cEmail}
-                  onChange={(e) => setCEmail(e.target.value)}
-                  className="rounded border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-2.5 py-1.5 text-xs"
-                />
-                <select
-                  value={cSegment}
-                  onChange={(e) => setCSegment(e.target.value)}
-                  className="rounded border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-2.5 py-1.5 text-xs"
+              <form onSubmit={onCreateCustomer} className="space-y-2.5 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                  <input
+                    required
+                    placeholder="Full Name"
+                    value={cName}
+                    onChange={(e) => setCName(e.target.value)}
+                    className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-bs-primary"
+                  />
+                  <input
+                    required
+                    type="email"
+                    placeholder="synthetic@bankshield.local"
+                    value={cEmail}
+                    onChange={(e) => setCEmail(e.target.value)}
+                    className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono text-bs-primary"
+                  />
+                  <select
+                    value={cSegment}
+                    onChange={(e) => setCSegment(e.target.value)}
+                    className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-bs-primary"
+                  >
+                    <option value="RETAIL">RETAIL</option>
+                    <option value="CORPORATE">CORPORATE</option>
+                  </select>
+                  <input
+                    required
+                    placeholder="City"
+                    value={cCity}
+                    onChange={(e) => setCCity(e.target.value)}
+                    className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-bs-primary"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 rounded bg-bs-accent hover:opacity-90 px-3 py-1.5 font-semibold text-white"
                 >
-                  <option value="RETAIL">RETAIL</option>
-                  <option value="CORPORATE">CORPORATE</option>
-                </select>
-                <input
-                  required
-                  placeholder="City"
-                  value={cCity}
-                  onChange={(e) => setCCity(e.target.value)}
-                  className="rounded border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-2.5 py-1.5 text-xs"
-                />
-              </div>
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1 rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white"
-              >
-                <PlusCircle className="w-3.5 h-3.5" /> Create Customer
-              </button>
-            </form>
+                  <PlusCircle className="w-3.5 h-3.5" /> Create Customer
+                </button>
+              </form>
+            </DashboardPanel>
           )}
-
-          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 dark:border-soc-border text-slate-400">
-                <tr>
-                  <th className="py-2 pr-3">Code</th>
-                  <th className="py-2 pr-3">Name</th>
-                  <th className="py-2 pr-3">Email</th>
-                  <th className="py-2 pr-3">Segment</th>
-                  <th className="py-2 pr-3">KYC</th>
-                  <th className="py-2">Risk Tier</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/60 dark:divide-soc-border">
-                {(customersQ.data?.items || []).map((c) => (
-                  <tr key={c.id}>
-                    <td className="py-2 pr-3 font-mono">{c.customer_code}</td>
-                    <td className="py-2 pr-3">{c.full_name}</td>
-                    <td className="py-2 pr-3 font-mono">{c.email}</td>
-                    <td className="py-2 pr-3">{c.segment}</td>
-                    <td className="py-2 pr-3">{c.kyc_status}</td>
-                    <td className="py-2">{c.kyc_risk_tier}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            rows={customersQ.data?.items || []}
+            columns={custCols}
+            rowKey={(c) => c.id}
+            columnSelector
+          />
         </div>
       )}
 
       {tab === "accounts" && (
         <div className="space-y-4">
           {canWriteAcct && (
-            <form
-              onSubmit={onCreateAccount}
-              className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3"
+            <DashboardPanel
+              title="Open Synthetic Bank Account"
+              headerActions={<Landmark className="w-4 h-4 text-bs-accent" />}
             >
-              <div className="text-xs font-semibold flex items-center gap-1.5">
-                <Landmark className="w-4 h-4 text-sky-400" /> Open Synthetic Bank Account
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                <select
-                  value={aCustomerId || customersQ.data?.items[0]?.id || ""}
-                  onChange={(e) => setACustomerId(e.target.value)}
-                  className="rounded border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-2.5 py-1.5 text-xs"
+              <form onSubmit={onCreateAccount} className="space-y-2.5 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                  <select
+                    value={aCustomerId || customersQ.data?.items[0]?.id || ""}
+                    onChange={(e) => setACustomerId(e.target.value)}
+                    className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-bs-primary"
+                  >
+                    {(customersQ.data?.items || []).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.customer_code} — {c.full_name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={aType}
+                    onChange={(e) => setAType(e.target.value)}
+                    className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-bs-primary"
+                  >
+                    <option value="SAVINGS">SAVINGS</option>
+                    <option value="CURRENT">CURRENT</option>
+                    <option value="CORPORATE">CORPORATE</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={aInitialRs}
+                    onChange={(e) => setAInitialRs(e.target.value)}
+                    placeholder="Initial Deposit (INR)"
+                    className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono text-bs-primary"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded bg-bs-accent hover:opacity-90 px-3 py-1.5 font-semibold text-white"
                 >
-                  {(customersQ.data?.items || []).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.customer_code} — {c.full_name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={aType}
-                  onChange={(e) => setAType(e.target.value)}
-                  className="rounded border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-2.5 py-1.5 text-xs"
-                >
-                  <option value="SAVINGS">SAVINGS</option>
-                  <option value="CURRENT">CURRENT</option>
-                  <option value="CORPORATE">CORPORATE</option>
-                </select>
-                <input
-                  type="number"
-                  min={0}
-                  step="1"
-                  value={aInitialRs}
-                  onChange={(e) => setAInitialRs(e.target.value)}
-                  placeholder="Initial Deposit (INR)"
-                  className="rounded border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-2.5 py-1.5 text-xs"
-                />
-              </div>
-              <button
-                type="submit"
-                className="rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white"
-              >
-                Open & Fund via Treasury Ledger
-              </button>
-            </form>
+                  Open & Fund via Treasury Ledger
+                </button>
+              </form>
+            </DashboardPanel>
           )}
-
-          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 dark:border-soc-border text-slate-400">
-                <tr>
-                  <th className="py-2 pr-3">Account Number</th>
-                  <th className="py-2 pr-3">Type</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2 pr-3">Balance (INR)</th>
-                  <th className="py-2 pr-3">Daily Limit</th>
-                  {canWriteAcct && <th className="py-2">Actions</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/60 dark:divide-soc-border">
-                {(accountsQ.data?.items || []).map((a) => (
-                  <tr key={a.id}>
-                    <td className="py-2 pr-3 font-mono">{a.account_number}</td>
-                    <td className="py-2 pr-3">{a.account_type}</td>
-                    <td className="py-2 pr-3">{a.status}</td>
-                    <td className="py-2 pr-3 font-mono font-semibold">
-                      {formatInrFromPaise(a.balance_paise)}
-                    </td>
-                    <td className="py-2 pr-3 font-mono">{formatInrFromPaise(a.daily_limit_paise)}</td>
-                    {canWriteAcct && (
-                      <td className="py-2">
-                        {a.account_type !== "INTERNAL_SYSTEM" && (
-                          <button
-                            onClick={() =>
-                              statusMut.mutate({
-                                id: a.id,
-                                status: a.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE",
-                              })
-                            }
-                            className="rounded border border-slate-300 dark:border-soc-border px-2 py-1 text-[11px] hover:bg-slate-100 dark:hover:bg-soc-panel"
-                          >
-                            {a.status === "ACTIVE" ? "Suspend" : "Activate"}
-                          </button>
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            rows={accountsQ.data?.items || []}
+            columns={acctCols}
+            rowKey={(a) => a.id}
+            columnSelector
+          />
         </div>
       )}
 
       {tab === "beneficiaries" && (
         <div className="space-y-4">
           {canWriteBen && (
-            <form
-              onSubmit={onCreateBeneficiary}
-              className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3"
-            >
-              <div className="text-xs font-semibold">Register Synthetic Beneficiary</div>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-                <select
-                  value={bCustomerId || customersQ.data?.items[0]?.id || ""}
-                  onChange={(e) => setBCustomerId(e.target.value)}
-                  className="rounded border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-2.5 py-1.5 text-xs"
+            <DashboardPanel title="Register Synthetic Beneficiary">
+              <form onSubmit={onCreateBeneficiary} className="space-y-2.5 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                  <select
+                    value={bCustomerId || customersQ.data?.items[0]?.id || ""}
+                    onChange={(e) => setBCustomerId(e.target.value)}
+                    className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-bs-primary"
+                  >
+                    {(customersQ.data?.items || []).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.customer_code}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    required
+                    placeholder="Beneficiary Name"
+                    value={bName}
+                    onChange={(e) => setBName(e.target.value)}
+                    className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-bs-primary"
+                  />
+                  <input
+                    required
+                    placeholder="SIM... Account Number"
+                    value={bAcctNum}
+                    onChange={(e) => setBAcctNum(e.target.value)}
+                    className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono text-bs-primary"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={bCooling}
+                    onChange={(e) => setBCooling(e.target.value)}
+                    placeholder="Cooling mins"
+                    className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono text-bs-primary"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded bg-bs-accent hover:opacity-90 px-3 py-1.5 font-semibold text-white"
                 >
-                  {(customersQ.data?.items || []).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.customer_code}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  required
-                  placeholder="Beneficiary Name"
-                  value={bName}
-                  onChange={(e) => setBName(e.target.value)}
-                  className="rounded border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-2.5 py-1.5 text-xs"
-                />
-                <input
-                  required
-                  placeholder="SIM... Account Number"
-                  value={bAcctNum}
-                  onChange={(e) => setBAcctNum(e.target.value)}
-                  className="rounded border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-2.5 py-1.5 text-xs"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  value={bCooling}
-                  onChange={(e) => setBCooling(e.target.value)}
-                  placeholder="Cooling mins"
-                  className="rounded border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-2.5 py-1.5 text-xs"
-                />
-              </div>
-              <button
-                type="submit"
-                className="rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white"
-              >
-                Register Beneficiary
-              </button>
-            </form>
+                  Register Beneficiary
+                </button>
+              </form>
+            </DashboardPanel>
           )}
-
-          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 dark:border-soc-border text-slate-400">
-                <tr>
-                  <th className="py-2 pr-3">Name</th>
-                  <th className="py-2 pr-3">Account</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2 pr-3">Cooling Until (IST)</th>
-                  {canApproveBen && <th className="py-2">Action</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/60 dark:divide-soc-border">
-                {(beneficiariesQ.data?.items || []).map((b) => (
-                  <tr key={b.id}>
-                    <td className="py-2 pr-3">{b.beneficiary_name}</td>
-                    <td className="py-2 pr-3 font-mono">{b.account_number}</td>
-                    <td className="py-2 pr-3">{b.status}</td>
-                    <td className="py-2 pr-3">{formatTimestamp(b.cooling_until)}</td>
-                    {canApproveBen && (
-                      <td className="py-2">
-                        {b.status !== "ACTIVE" && (
-                          <button
-                            onClick={() => approveBenMut.mutate(b.id)}
-                            className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] text-white"
-                          >
-                            <CheckCircle2 className="w-3 h-3" /> Approve Now
-                          </button>
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable rows={beneficiariesQ.data?.items || []} columns={benCols} rowKey={(b) => b.id} />
         </div>
       )}
     </div>

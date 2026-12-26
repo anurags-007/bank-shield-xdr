@@ -1,8 +1,11 @@
 """Phase 7 Consolidated Investigations, Evidence Graph, Exposure & Threat Hunting."""
 
 import json
+import re
+import time
 import uuid
-from datetime import UTC
+from collections import Counter
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -680,16 +683,163 @@ def split_investigation(
     return new_inv
 
 
+_ALLOWED_HUNT_FIELDS = frozenset(
+    {
+        "source",
+        "source_module",
+        "severity",
+        "category",
+        "entity",
+        "customer_id",
+        "account_id",
+        "transaction_id",
+        "employee_id",
+        "endpoint_id",
+        "rule",
+        "risk",
+        "risk_score",
+        "signal_code",
+    }
+)
+_CLAUSE_RE = re.compile(r'^([a-zA-Z_][a-zA-Z0-9_]*)\s*(!=|>=|<=|=|>|<)\s*"?([^"\s]+)"?$')
+
+
+def _parse_restricted_hunt_query(raw_query: str) -> tuple[str, list[dict[str, Any]]]:
+    """Parse restricted structured hunt grammar without SQL or arbitrary code execution."""
+    q = raw_query.strip()
+    if len(q) > 512:
+        raise ValueError("Search expression exceeds maximum length of 512 characters.")
+    if any(tok in q.lower() for tok in (";", "--", "/*", "*/", "eval(", "exec(", "union ")):
+        raise ValueError("Disallowed syntax token detected in restricted hunt expression.")
+
+    # Split top-level OR vs AND cleanly (no nested arbitrary expressions allowed)
+    if re.search(r"\s+OR\s+", q, re.IGNORECASE):
+        mode = "OR"
+        parts = re.split(r"\s+OR\s+", q, flags=re.IGNORECASE)
+    else:
+        mode = "AND"
+        parts = re.split(r"\s+AND\s+", q, flags=re.IGNORECASE)
+
+    tokens = [p.strip() for p in parts if p.strip()]
+    if len(tokens) > 12:
+        raise ValueError("Restricted hunt query exceeds maximum of 12 clauses.")
+
+    clauses: list[dict[str, Any]] = []
+    for tok in tokens:
+        m = _CLAUSE_RE.match(tok)
+        if m:
+            field = m.group(1).lower()
+            op = m.group(2)
+            val = m.group(3)
+            if field not in _ALLOWED_HUNT_FIELDS:
+                raise ValueError(f"Unsupported hunt field '{field}'.")
+            if field in {"risk", "risk_score"} or op in {">", "<", ">=", "<="}:
+                try:
+                    num = float(val)
+                except ValueError as exc:
+                    raise ValueError(f"Numeric value required for comparison '{tok}'.") from exc
+                clauses.append({"kind": "num", "field": field, "op": op, "val": num})
+            else:
+                clauses.append({"kind": "str", "field": field, "op": op, "val": val.lower()})
+        else:
+            if any(ch in tok for ch in ("(", ")", "{", "}", "$", "|")):
+                raise ValueError(f"Unsupported grammar token in '{tok}'.")
+            clauses.append({"kind": "text", "val": tok.strip('"').lower()})
+    return mode, clauses
+
+
+def _signal_matches_clause(s: UnifiedSecuritySignal, clause: dict[str, Any]) -> bool:
+    if clause["kind"] == "text":
+        hay = " ".join(
+            filter(
+                None,
+                [
+                    s.signal_code,
+                    s.source_module,
+                    s.signal_category,
+                    s.severity,
+                    s.customer_id,
+                    s.bank_account_id,
+                    s.transaction_id,
+                    s.employee_id,
+                    s.device_id,
+                    s.endpoint_id,
+                    s.api_client_ref,
+                    s.detection_rule_id,
+                ],
+            )
+        ).lower()
+        return clause["val"] in hay
+
+    field = clause["field"]
+    op = clause["op"]
+    if clause["kind"] == "num":
+        if field not in {"risk", "risk_score"}:
+            return False
+        lhs = float(s.source_risk_score or 0.0)
+        rhs = float(clause["val"])
+        if op == "=":
+            return lhs == rhs
+        if op == "!=":
+            return lhs != rhs
+        if op == ">=":
+            return lhs >= rhs
+        if op == "<=":
+            return lhs <= rhs
+        if op == ">":
+            return lhs > rhs
+        return lhs < rhs
+
+    mapping = {
+        "source": s.source_module,
+        "source_module": s.source_module,
+        "severity": s.severity,
+        "category": s.signal_category,
+        "customer_id": s.customer_id or "",
+        "account_id": s.bank_account_id or "",
+        "transaction_id": s.transaction_id or "",
+        "employee_id": s.employee_id or "",
+        "endpoint_id": s.endpoint_id or "",
+        "rule": s.detection_rule_id or "",
+        "signal_code": s.signal_code or "",
+        "entity": " ".join(
+            filter(
+                None,
+                [
+                    s.customer_id,
+                    s.bank_account_id,
+                    s.transaction_id,
+                    s.employee_id,
+                    s.endpoint_id,
+                ],
+            )
+        ),
+    }
+    lhs_str = str(mapping.get(field, "")).lower()
+    rhs_str = str(clause["val"]).lower()
+    if rhs_str.endswith("*"):
+        matched = lhs_str.startswith(rhs_str[:-1])
+    elif field == "entity":
+        matched = rhs_str in lhs_str
+    else:
+        matched = lhs_str == rhs_str
+    return (not matched) if op == "!=" else matched
+
+
 def execute_threat_hunting_search(
     db: Session,
     *,
     entity_query: str | None = None,
+    structured_query: str | None = None,
     source_module: str | None = None,
     severity: str | None = None,
     min_risk_score: float | None = None,
+    from_iso: str | None = None,
+    to_iso: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
     """Bounded cross-domain threat hunting search (no raw SQL or unbounded queries)."""
+    t0 = time.perf_counter()
     bounded_lim = max(1, min(100, limit))
     stmt = select(UnifiedSecuritySignal).order_by(UnifiedSecuritySignal.occurred_at.desc())
     if source_module:
@@ -698,8 +848,25 @@ def execute_threat_hunting_search(
         stmt = stmt.where(UnifiedSecuritySignal.severity == severity.upper())
     if min_risk_score is not None:
         stmt = stmt.where(UnifiedSecuritySignal.source_risk_score >= float(min_risk_score))
+    if from_iso:
+        try:
+            dt_from = datetime.fromisoformat(from_iso.replace("Z", "+00:00"))
+            stmt = stmt.where(UnifiedSecuritySignal.occurred_at >= dt_from)
+        except ValueError as exc:
+            raise ValueError("Invalid from_iso timestamp.") from exc
+    if to_iso:
+        try:
+            dt_to = datetime.fromisoformat(to_iso.replace("Z", "+00:00"))
+            stmt = stmt.where(UnifiedSecuritySignal.occurred_at <= dt_to)
+        except ValueError as exc:
+            raise ValueError("Invalid to_iso timestamp.") from exc
 
-    rows = db.execute(stmt.limit(300)).scalars().all()
+    parsed_mode = "AND"
+    parsed_clauses: list[dict[str, Any]] = []
+    if structured_query and structured_query.strip():
+        parsed_mode, parsed_clauses = _parse_restricted_hunt_query(structured_query)
+
+    rows = db.execute(stmt.limit(500)).scalars().all()
     if entity_query:
         q = entity_query.strip().lower()
         rows = [
@@ -710,6 +877,7 @@ def execute_threat_hunting_search(
                 filter(
                     None,
                     [
+                        s.signal_code,
                         s.customer_id,
                         s.bank_account_id,
                         s.transaction_id,
@@ -723,7 +891,27 @@ def execute_threat_hunting_search(
                 )
             ).lower()
         ]
+    if parsed_clauses:
+        if parsed_mode == "OR":
+            rows = [s for s in rows if any(_signal_matches_clause(s, c) for c in parsed_clauses)]
+        else:
+            rows = [s for s in rows if all(_signal_matches_clause(s, c) for c in parsed_clauses)]
+
+    total_matched = len(rows)
     hits = rows[:bounded_lim]
+
+    sev_counts = Counter(s.severity for s in rows)
+    mod_counts = Counter(s.source_module for s in rows)
+    cat_counts = Counter(s.signal_category for s in rows)
+    bucket_counts: Counter[str] = Counter()
+    for s in rows:
+        ts = s.occurred_at
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=UTC)
+        bucket_counts[ts.strftime("%m-%d %H:00")] += 1
+    histogram = [
+        {"label": lbl, "count": cnt} for lbl, cnt in sorted(bucket_counts.items())[-16:]
+    ]
 
     inv_rows = (
         db.execute(
@@ -734,9 +922,13 @@ def execute_threat_hunting_search(
         .scalars()
         .all()
     )
-    if entity_query:
-        q = entity_query.strip().lower()
-        inv_rows = [i for i in inv_rows if q in i.primary_entity_id.lower() or q in i.title.lower()]
+    inv_filter = (entity_query or structured_query or "").strip().lower()
+    if inv_filter and "=" not in inv_filter:
+        inv_rows = [
+            i
+            for i in inv_rows
+            if inv_filter in i.primary_entity_id.lower() or inv_filter in i.title.lower()
+        ]
 
     return {
         "signals_matched": [
@@ -768,6 +960,17 @@ def execute_threat_hunting_search(
             }
             for i in inv_rows[:20]
         ],
+        "total_matched": total_matched,
+        "query_time_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+        "grammar_notice": (
+            "Restricted BANK-SHIELD hunt grammar (field=val, !=, >=, <=, AND/OR; not Splunk SPL)."
+        ),
+        "histogram_buckets": histogram,
+        "field_stats": {
+            "by_severity": [{"label": k, "value": v} for k, v in sev_counts.most_common(6)],
+            "by_source_module": [{"label": k, "value": v} for k, v in mod_counts.most_common(6)],
+            "by_category": [{"label": k, "value": v} for k, v in cat_counts.most_common(6)],
+        },
         "saved_queries_count": int(
             db.execute(select(func.count()).select_from(SavedHuntQuery)).scalar_one()
         ),

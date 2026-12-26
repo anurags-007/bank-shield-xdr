@@ -24,9 +24,9 @@ if str(BACKEND_DIR) not in sys.path:
 os.environ.setdefault("APP_ENV", "testing")
 os.environ.setdefault("JWT_SECRET_KEY", "phase11-profile-signing-key-at-least-32-chars")
 
-import httpx  # noqa: E402
+import httpx  
 import uvicorn  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+from fastapi.testclient import TestClient  
 from sqlalchemy import create_engine, event, select, text  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 from sqlalchemy.pool import NullPool, QueuePool  # noqa: E402

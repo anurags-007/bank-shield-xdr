@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { AlertTriangle, Lock, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Lock, Moon, Shield, Sun } from "lucide-react";
+import { useSocWorkspace } from "../../contexts/SocWorkspaceContext";
 import { ApiError, api, setStoredTokens } from "../../services/api";
 
 interface LoginViewProps {
@@ -7,6 +8,7 @@ interface LoginViewProps {
 }
 
 export function LoginView({ onSuccess }: LoginViewProps) {
+  const { theme, toggleTheme } = useSocWorkspace();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
@@ -25,7 +27,9 @@ export function LoginView({ onSuccess }: LoginViewProps) {
     } catch (err) {
       if (err instanceof ApiError && err.message === "MFA_REQUIRED") {
         setMfaPrompt(true);
-        setError("Multi-factor authentication is enabled on this account. Enter your 6-digit TOTP code.");
+        setError(
+          "Multi-factor authentication is enabled on this account. Enter your 6-digit TOTP code.",
+        );
       } else if (err instanceof Error) {
         setError(err.message);
       } else {
@@ -37,31 +41,46 @@ export function LoginView({ onSuccess }: LoginViewProps) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 dark:bg-soc-bg px-4">
-      <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-8 shadow-2xl">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="p-2.5 rounded-lg bg-sky-500/15 text-sky-400 border border-sky-500/30">
-            <ShieldCheck className="w-7 h-7" />
+    <div className="min-h-screen flex flex-col justify-between bg-bs-app text-bs-primary px-4 py-6">
+      <div className="flex justify-end max-w-5xl w-full mx-auto">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label="Toggle theme"
+          className="inline-flex items-center gap-1.5 rounded border border-bs-border bg-bs-panel px-2.5 py-1 text-xs text-bs-primary hover:bg-bs-hover"
+        >
+          {theme === "dark" ? <Sun className="w-3.5 h-3.5 text-bs-medium" /> : <Moon className="w-3.5 h-3.5 text-bs-accent" />}
+          {theme === "dark" ? "Light Theme" : "Dark Theme"}
+        </button>
+      </div>
+
+      <div className="w-full max-w-md mx-auto soc-panel p-7">
+        <div className="flex items-center gap-3 pb-5 border-b border-bs-border">
+          <div className="p-2 rounded border border-bs-accent/40 bg-bs-accent/15 text-bs-accent">
+            <Shield className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight">BANK-SHIELD XDR</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Detect. Correlate. Investigate. Protect.
+            <h1 className="text-[19px] font-bold tracking-tight text-bs-primary">BANK-SHIELD XDR</h1>
+            <p className="text-[11px] font-mono text-bs-secondary">
+              Enterprise Banking Cyber Defense & Fraud Intelligence
             </p>
           </div>
         </div>
 
-        <div className="mb-5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300 flex gap-2">
+        <div className="my-4 rounded border border-bs-medium/40 bg-bs-medium/10 p-2.5 text-xs text-bs-medium flex gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            <strong>Synthetic Lab Environment:</strong> All banking identities and telemetry are
-            simulated. Not connected to live banking infrastructure.
+            <strong>Synthetic Lab Environment:</strong> All banking identities, accounts, and
+            security telemetry are simulated. Not connected to live banking infrastructure.
           </span>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label htmlFor="email" className="block text-xs font-medium uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="email"
+              className="block text-[11px] font-semibold uppercase tracking-wider text-bs-secondary mb-1"
+            >
               Analyst / Operator Email
             </label>
             <input
@@ -72,12 +91,15 @@ export function LoginView({ onSuccess }: LoginViewProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="soc.admin@bankshield.local"
-              className="w-full rounded-lg border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+              className="w-full rounded border border-bs-border bg-bs-elevated px-3 py-2 font-mono text-xs text-bs-primary placeholder:text-bs-muted focus:border-bs-accent focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-xs font-medium uppercase tracking-wider mb-1.5">
+            <label
+              htmlFor="password"
+              className="block text-[11px] font-semibold uppercase tracking-wider text-bs-secondary mb-1"
+            >
               Password
             </label>
             <input
@@ -87,13 +109,16 @@ export function LoginView({ onSuccess }: LoginViewProps) {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+              className="w-full rounded border border-bs-border bg-bs-elevated px-3 py-2 font-mono text-xs text-bs-primary focus:border-bs-accent focus:outline-none"
             />
           </div>
 
           {mfaPrompt && (
             <div>
-              <label htmlFor="totp" className="block text-xs font-medium uppercase tracking-wider mb-1.5">
+              <label
+                htmlFor="totp"
+                className="block text-[11px] font-semibold uppercase tracking-wider text-bs-secondary mb-1"
+              >
                 TOTP MFA Code (6 digits)
               </label>
               <input
@@ -105,16 +130,13 @@ export function LoginView({ onSuccess }: LoginViewProps) {
                 value={totpCode}
                 onChange={(e) => setTotpCode(e.target.value)}
                 placeholder="123456"
-                className="w-full rounded-lg border border-sky-500/50 bg-slate-50 dark:bg-soc-panel px-3 py-2 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-sky-500"
+                className="w-full rounded border border-bs-border bg-bs-elevated px-3 py-2 font-mono text-sm tracking-widest text-bs-primary focus:border-bs-accent focus:outline-none"
               />
             </div>
           )}
 
           {error && (
-            <div
-              role="alert"
-              className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-300"
-            >
+            <div className="rounded border border-bs-critical/50 bg-bs-critical/10 px-3 py-2 text-xs text-bs-critical">
               {error}
             </div>
           )}
@@ -122,12 +144,16 @@ export function LoginView({ onSuccess }: LoginViewProps) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 px-4 py-2.5 text-sm font-semibold text-white transition"
+            className="w-full inline-flex items-center justify-center gap-2 rounded bg-bs-accent hover:opacity-90 disabled:opacity-60 px-4 py-2 text-xs font-semibold text-white transition"
           >
-            <Lock className="w-4 h-4" />
-            {loading ? "Authenticating..." : mfaPrompt ? "Verify MFA & Sign In" : "Sign In"}
+            <Lock className="w-3.5 h-3.5" />
+            {loading ? "Authenticating..." : "Sign In to SOC Console"}
           </button>
         </form>
+      </div>
+
+      <div className="text-center text-[11px] font-mono text-bs-muted">
+        BANK-SHIELD XDR v1.2 · RBAC + TOTP MFA + Zero Trust Session Controls Active
       </div>
     </div>
   );

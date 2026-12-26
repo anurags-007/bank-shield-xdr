@@ -1,8 +1,12 @@
 # BANK-SHIELD XDR — Profile B Integrated Enterprise Lab (Hardened Reference / Not Live Executed on Windows Host)
 # Use Docker Compose profiles so heavy groups do not overload a 16 GB RAM host:
 #   docker compose -f docker-compose.enterprise-lab.yml --profile core-db up -d
-#   docker compose -f docker-compose.enterprise-lab.yml --profile observability up -d
+#   docker compose -f docker-compose.enterprise-lab.yml --profile siem up -d
+#   docker compose -f docker-compose.enterprise-lab.yml --profile graph up -d
+#   docker compose -f docker-compose.enterprise-lab.yml --profile network up -d
 #   docker compose -f docker-compose.enterprise-lab.yml --profile iam-kms up -d
+#   docker compose -f docker-compose.enterprise-lab.yml --profile observability up -d
+#   docker compose -f docker-compose.enterprise-lab.yml --profile threat-soar up -d
 name: bankshield-enterprise-lab
 
 networks:
@@ -20,12 +24,18 @@ networks:
   obs_net:
     driver: bridge
     internal: true
+  sec_net:
+    driver: bridge
+    internal: true
 
 volumes:
   pg_enterprise_data:
   valkey_enterprise_data:
   prometheus_data:
   grafana_data:
+  wazuh_indexer_data:
+  neo4j_data:
+  shuffle_data:
 
 services:
   nginx-gateway:
@@ -212,3 +222,122 @@ services:
       resources:
         limits:
           memory: 256M
+
+  # Group 2: SIEM (Wazuh + Wazuh Indexer / OpenSearch-compatible)
+  wazuh-indexer:
+    image: wazuh/wazuh-indexer:4.9.2
+    profiles: ["siem", "all"]
+    restart: unless-stopped
+    environment:
+      OPENSEARCH_JAVA_OPTS: "-Xms1024m -Xmx1024m"
+    volumes:
+      - wazuh_indexer_data:/var/lib/wazuh-indexer
+    ports:
+      - "127.0.0.1:9200:9200"
+    networks:
+      - sec_net
+      - app_net
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 2048M
+
+  wazuh-manager:
+    image: wazuh/wazuh-manager:4.9.2
+    profiles: ["siem", "all"]
+    restart: unless-stopped
+    depends_on:
+      - wazuh-indexer
+    ports:
+      - "127.0.0.1:55000:55000"
+    networks:
+      - sec_net
+      - app_net
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+
+  # Group 3: Graph Intelligence (Neo4j Community Edition)
+  neo4j-ce:
+    image: neo4j:5.26.0-community
+    profiles: ["graph", "all"]
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: ${NEO4J_AUTH:-neo4j/CHANGE_ME_LOCAL_ONLY}
+      NEO4J_server_memory_heap_initial__size: "512m"
+      NEO4J_server_memory_heap_max__size: "1024m"
+    volumes:
+      - neo4j_data:/data
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
+    networks:
+      - data_net
+      - app_net
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+
+  # Group 4: Network Security Monitoring (Suricata & Zeek Offline PCAP / Lab Sandbox)
+  suricata-sensor:
+    image: jasonish/suricata:7.0.8
+    profiles: ["network", "all"]
+    restart: "no"
+    command: ["-r", "/pcaps", "-l", "/var/log/suricata"]
+    volumes:
+      - ./benchmarks/sample-pcaps:/pcaps:ro
+    networks:
+      - sec_net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  zeek-sensor:
+    image: zeek/zeek:7.0.4
+    profiles: ["network", "all"]
+    restart: "no"
+    command: ["zeek", "-r", "/pcaps/lab.pcap", "LogAscii::use_json=T"]
+    volumes:
+      - ./benchmarks/sample-pcaps:/pcaps:ro
+    networks:
+      - sec_net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # Group 7: Threat Intelligence & External SOAR (MISP + Shuffle Community Edition)
+  shuffle-backend:
+    image: ghcr.io/shuffle/shuffle-backend:1.4.0
+    profiles: ["threat-soar", "all"]
+    restart: unless-stopped
+    volumes:
+      - shuffle_data:/shuffle-database
+    ports:
+      - "127.0.0.1:5001:5001"
+    networks:
+      - sec_net
+      - app_net
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 768M

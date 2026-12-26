@@ -9,7 +9,7 @@ Open-Source AI-Powered Banking Cybersecurity Defense, Financial Fraud Intelligen
 
 ---
 
-## Current Status: Phase 11 (`v1.1.0-profile-a-lab`) — Performance Engineering & Independent Validation
+## Current Status: Phase 12 (`v1.2.0-profile-a-lab`) — Enterprise SOC Frontend Redesign & Infrastructure Blueprint
 
 - [x] **Phase 1:** SRS, System Architecture, STRIDE Threat Model, Docker Profile A, FastAPI Core, Alembic, Argon2id + TOTP MFA + 12-role RBAC, SHA-256 Hash-Chained Audit Logs, SOC Shell
 - [x] **Phase 2:** Synthetic Indian Banking Simulator (UPI/IMPS/NEFT/RTGS/Corporate/ATM), Double-Entry Integer-Paise Ledger with Optimistic Concurrency & Reconciliation, Backend-Enforced Maker-Checker State Machine, Structured Security Events (`v1.0`), Reproducible Faker + NumPy Dataset Generator
@@ -22,6 +22,7 @@ Open-Source AI-Powered Banking Cybersecurity Defense, Financial Fraud Intelligen
 - [x] **Phase 9:** Enterprise Compliance & GRC (16 frameworks, 110 controls, 5×5 risk register, 16 policy templates, human-reviewed regulatory drafts), Deterministic Zero Trust & PAM break-glass, AES-256-GCM Vault & Key Rotation, Signed Merkle Audit Checkpoints, DPDP Privacy/Legal Hold Governance, Sanitized Prometheus Metrics, Encrypted SQLite Backups & Isolated Dual-Control DR Drills, CycloneDX 1.5 SBOM, and Profile B Lab Templates (`docker-compose.enterprise-lab.yml`)
 - [x] **Phase 10:** Ed25519 Asymmetric Audit Checkpoints + Offline Verifier (`scripts/verify_checkpoint.py`), OIDC JWKS/PKCE Verifier, Atomic TOTP Step Replay Lock, Live Runtime Zero Trust Guard, 5-Track Compliance Status Separation, 13-Stage Full DR Recovery Benchmark, SQLite-to-PostgreSQL Migration Script (`scripts/migrate_sqlite_to_postgres.py`), Operational Scripts (`scripts/setup|start|stop|healthcheck|backup|verify-release|run-demo`), Real Chrome Browser E2E, Soak/Failure-Injection Validation, 18 Mermaid Diagrams, Security Assessment, and Signed Profile A Lab Release Bundle (`release/`)
 - [x] **Phase 11:** Baseline Profiling (`cProfile`, SQL probe, `tracemalloc`, `EQP`), Composite SQL Indexes (`20261225_0011`), Global Monotonic TOTP Replay Lock (`20261225_0012`), Async Telemetry Buffer, Durable Background Worker Queue, Bounded TTL Caches, Playwright Chrome E2E, Locust HTTP Load Suite, 10-Minute Sustained Soak, and Clean-Room Install Verification (`scripts/verify_clean_install.py`)
+- [x] **Phase 12:** Wazuh/Splunk-Inspired Enterprise Frontend Redesign (Dark `#101419` default + Light `#F4F6F8` toggle, top utility bar, collapsible grouped sidebar, shared component library, compact/comfortable tables, 30+ views, 24 Playwright screenshots across 5 viewports), Pure ASGI Middleware, Composite Keyset SIEM Cursor, Restricted Threat Hunting Grammar & Saved Queries, RBAC Lock Cache Invalidation, and 7-Group Profile B Compose Blueprint (`docker-compose.enterprise-lab.yml`)
 
 ### Operations Scripts (`scripts/`)
 - Windows PowerShell: `.\scripts\setup.ps1`, `.\scripts\start.ps1`, `.\scripts\healthcheck.ps1`, `.\scripts\backup.ps1`, `.\scripts\run-demo.ps1`, `.\scripts\verify-release.ps1`, `.\scripts\stop.ps1`
@@ -87,6 +88,13 @@ docker compose up -d --build
 - [Phase 11 Performance Engineering & Benchmarks](docs/17-phase11-performance-engineering.md)
 - [Phase 11 Independent Security Validation](docs/18-independent-security-validation.md)
 - [Phase 11 Clean Installation Verification](docs/19-clean-installation-verification.md)
+- [Phase 12 Enterprise UI Design System](docs/20-enterprise-ui-design-system.md)
+- [Phase 12 Frontend Workspace Guide](docs/21-frontend-workspace-guide.md)
+- [Phase 12 Profile B Deployment Blueprint](docs/22-profile-b-deployment.md)
+- [Phase 12 Integration Verification Matrix](docs/23-live-integration-verification.md)
+- [Phase 12 PostgreSQL Parity & Concurrency](docs/24-postgresql-migration-and-concurrency.md)
+- [Phase 12 HTTP Performance & Soak Validation](docs/25-phase12-performance-validation.md)
+- [Phase 12 Frontend Visual & Browser Audit](docs/26-frontend-visual-audit.md)
 - [Release Acceptance Matrix](release/acceptance-matrix.md)
 - [Third-Party Licenses](THIRD_PARTY_LICENSES.md)
 - [Security Policy](SECURITY.md)

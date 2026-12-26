@@ -921,9 +921,13 @@ export const api = {
     }),
   searchThreatHunting: (payload: {
     entity_query?: string;
+    structured_query?: string;
     source_module?: string;
     severity?: string;
     min_risk_score?: number;
+    from_iso?: string;
+    to_iso?: string;
+    limit?: number;
   }) =>
     apiFetch<{
       signals_matched: Array<{
@@ -933,6 +937,11 @@ export const api = {
         category: string;
         severity: string;
         source_risk_score: number;
+        customer_id?: string | null;
+        bank_account_id?: string | null;
+        transaction_id?: string | null;
+        employee_id?: string | null;
+        endpoint_id?: string | null;
         root_event_id: string;
         occurred_at: string;
       }>;
@@ -944,9 +953,28 @@ export const api = {
         unified_risk_score: number;
         status: string;
       }>;
+      total_matched?: number;
+      query_time_ms?: number;
+      grammar_notice?: string;
+      histogram_buckets?: Array<{ label: string; count: number }>;
+      field_stats?: {
+        by_severity: Array<{ label: string; value: number }>;
+        by_source_module: Array<{ label: string; value: number }>;
+        by_category: Array<{ label: string; value: number }>;
+      };
+      saved_queries_count?: number;
     }>("/api/v1/threat-hunting/search", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  listSavedHuntQueries: () =>
+    apiFetch<Array<{ id: string; name: string; query_params: Record<string, unknown> }>>(
+      "/api/v1/threat-hunting/saved-queries",
+    ),
+  saveHuntQuery: (name: string, query_params: Record<string, unknown>) =>
+    apiFetch<{ id: string; name: string }>("/api/v1/threat-hunting/saved-queries", {
+      method: "POST",
+      body: JSON.stringify({ name, query_params }),
     }),
   // Phase 8 Incident Response, SOAR & Digital Forensics
   listIncidents: (statusFilter?: string) =>

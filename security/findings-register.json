@@ -1,7 +1,7 @@
 {
-  "schema_version": "1.1",
-  "last_updated_utc": "2026-12-26T16:40:00Z",
-  "scope": "Independent Application Security Review, Control Verification, and Runtime Hardening (Phases 10-11)",
+  "schema_version": "1.2",
+  "last_updated_utc": "2026-12-26T17:55:00Z",
+  "scope": "Independent Application Security Review, Control Verification, and Runtime Hardening (Phases 10-12)",
   "release_blockers_open": 0,
   "findings": [
     {
@@ -94,6 +94,42 @@
       "title": "External DAST/SAST CLIs (OWASP ZAP, Semgrep, Gitleaks, Trivy, Grype, PostgreSQL, Docker) absent on Windows host",
       "status": "BLOCKED_ON_HOST_ENV",
       "remediation": "Executed Bandit, Ruff, pip-audit, npm audit, regex secret scan, and passive HTTP header/auth confusion Playwright/TestClient checks locally; full ZAP/Semgrep/PostgreSQL checks remain pending Linux/Docker CI runner."
+    },
+    {
+      "finding_code": "FIND-P12-001",
+      "phase": 12,
+      "severity": "MEDIUM",
+      "cwe": "CWE-94",
+      "title": "Threat hunting search required strict field allowlisting and unsafe syntax rejection",
+      "status": "REMEDIATED_AND_RETESTED",
+      "remediation": "Implemented _parse_restricted_hunt_query in backend/app/correlation/investigations_engine.py rejecting SQL/code injection tokens (;, --, eval(, union) and unknown fields with HTTP 400. Verified in test_phase12_validation.py."
+    },
+    {
+      "finding_code": "FIND-P12-002",
+      "phase": 12,
+      "severity": "MEDIUM",
+      "cwe": "CWE-613",
+      "title": "User lock/unlock mutations needed immediate RBAC cache invalidation alongside role updates",
+      "status": "REMEDIATED_AND_RETESTED",
+      "remediation": "Added invalidate_rbac_cache(user.id) in lock_user and unlock_user handlers in backend/app/api/v1/users.py; verified immediate access revocation without waiting for 15s cache TTL."
+    },
+    {
+      "finding_code": "FIND-P12-003",
+      "phase": 12,
+      "severity": "LOW",
+      "cwe": "CWE-362",
+      "title": "SIEM watermark cursor using strict > occurred_at could skip equal-timestamp or late-arriving events",
+      "status": "REMEDIATED_AND_RETESTED",
+      "remediation": "Upgraded run_detection_pipeline to composite keyset pagination on (coalesce(ingestion_timestamp, occurred_at), id); verified 10,000 equal-timestamp events drained in 0.695s with zero skipped events."
+    },
+    {
+      "finding_code": "FIND-P12-004",
+      "phase": 12,
+      "severity": "INFO",
+      "cwe": "CWE-1059",
+      "title": "Profile B live containers (PostgreSQL, Valkey, Wazuh, OpenSearch, Neo4j, Suricata, Zeek, Keycloak, OpenBao, MISP, Shuffle) unexecuted on Windows host",
+      "status": "BLOCKED_ON_HOST_ENV",
+      "remediation": "Verified docker/psql/wsl absence honestly; defined 7 resource-capped groups in docker-compose.enterprise-lab.yml and marked containers BLOCKED or FIXTURE_VERIFIED in release/integration-verification-matrix.json."
     }
   ]
 }

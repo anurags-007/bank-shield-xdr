@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.2",
+  "checked_at_utc": "2026-12-26T17:40:00Z",
+  "host_environment": {
+    "os": "Windows 11 Home (10.0.26300)",
+    "ram_gb": 15.43,
+    "logical_cpus": 22,
+    "wsl2_installed": false,
+    "docker_available": false,
+    "psql_available": false,
+    "pg_isready_available": false
+  },
+  "policy_constraint": "No system software, WSL2 features, virtualization changes, or firewall edits performed without explicit user authorization.",
+  "profile_b_groups": [
+    {
+      "group": "Group 1 — core-db (PostgreSQL 16 + Valkey 8 + Backend + Frontend)",
+      "estimated_ram_mb": 3328,
+      "status": "BLOCKED",
+      "blocker": "docker and psql binaries unavailable on host"
+    },
+    {
+      "group": "Group 2 — siem (Wazuh Manager + Wazuh Indexer / OpenSearch)",
+      "estimated_ram_mb": 3584,
+      "status": "BLOCKED",
+      "blocker": "docker unavailable on host"
+    },
+    {
+      "group": "Group 3 — graph (Neo4j 5.26 Community Edition)",
+      "estimated_ram_mb": 1536,
+      "status": "BLOCKED",
+      "blocker": "docker unavailable on host; NetworkX Profile A verified live"
+    },
+    {
+      "group": "Group 4 — network (Suricata 7 + Zeek 7 offline sandbox)",
+      "estimated_ram_mb": 1024,
+      "status": "BLOCKED",
+      "blocker": "docker unavailable on host; JSON adapters fixture-verified in pytest"
+    },
+    {
+      "group": "Group 5 — iam-kms (Keycloak 26 + OpenBao 2)",
+      "estimated_ram_mb": 1280,
+      "status": "BLOCKED",
+      "blocker": "docker unavailable on host; OIDC JWKS RS256 + AES-256-GCM verified in pytest"
+    },
+    {
+      "group": "Group 6 — observability (Prometheus + Grafana + OpenTelemetry Collector)",
+      "estimated_ram_mb": 1280,
+      "status": "BLOCKED",
+      "blocker": "docker unavailable on host; FastAPI /metrics Prometheus exposition verified live"
+    },
+    {
+      "group": "Group 7 — threat-soar (Shuffle CE + MISP)",
+      "estimated_ram_mb": 1280,
+      "status": "BLOCKED",
+      "blocker": "docker unavailable on host; native Python DAG engine + STIX/TAXII adapter verified"
+    }
+  ]
+}

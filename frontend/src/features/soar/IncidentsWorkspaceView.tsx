@@ -1,8 +1,20 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, FileText, ShieldAlert } from "lucide-react";
+import {
+  DashboardPanel,
+  EmptyState,
+  ErrorState,
+  MetricCard,
+  PageHeader,
+  SeverityBadge,
+  SimulationIndicator,
+  StatusBadge,
+  Timeline,
+} from "../../components/soc";
 import { api } from "../../services/api";
 import type { IncidentItem, UserSummary } from "../../types/api";
+import { formatInrFromPaise } from "../../utils/currency";
 
 export function IncidentsWorkspaceView({ currentUser }: { currentUser: UserSummary }) {
   const qc = useQueryClient();
@@ -103,216 +115,223 @@ export function IncidentsWorkspaceView({ currentUser }: { currentUser: UserSumma
   const tasks = (detailQuery.data?.tasks as Array<Record<string, unknown>>) || [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-amber-400" />
-            Incident Management & Response Lifecycle
-          </h1>
-          <p className="text-xs text-slate-400">
-            NIST CSF 2.0 governed lifecycle, SLA tracking, financial impact (paise), RCA, and Post-Incident Review.
-          </p>
-        </div>
-        <div className="text-xs text-slate-400">
-          SLA Breaches:{" "}
-          <span className="font-mono font-bold text-rose-400">
-            {String(slaQuery.data?.total_breaches ?? 0)}
-          </span>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Incident Management & Response Lifecycle"
+        subtitle="NIST CSF 2.0 governed lifecycle, SLA tracking, integer-paise financial exposure, Root Cause Analysis, and Post-Incident Review."
+        badge={<SimulationIndicator />}
+        actions={
+          <div className="flex items-center gap-2 text-xs">
+            <AlertTriangle className="w-4 h-4 text-bs-high" />
+            <span className="text-bs-secondary">SLA Breaches:</span>
+            <span className="font-mono font-bold text-bs-critical">
+              {String(slaQuery.data?.total_breaches ?? 0)}
+            </span>
+          </div>
+        }
+      />
 
-      {errMsg && (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
-          {errMsg}
-        </div>
-      )}
+      {errMsg && <ErrorState error={errMsg} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3">
-          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Declare New Synthetic Incident
-          </div>
-          <input
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent px-2.5 py-1.5 text-xs"
-            placeholder="Incident title"
-          />
-          <input
-            value={entityId}
-            onChange={(e) => setEntityId(e.target.value)}
-            className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent px-2.5 py-1.5 text-xs font-mono"
-            placeholder="Primary entity ID"
-          />
-          <button
-            onClick={() => createMut.mutate()}
-            disabled={!currentUser.permissions.includes("incidents:write") || createMut.isPending}
-            className="w-full rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-40 py-1.5 text-xs font-semibold text-white"
-          >
-            Create Incident
-          </button>
+        <DashboardPanel title="Declare Incident & Active Queue">
+          <div className="space-y-3 text-xs">
+            <input
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              className="w-full rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-bs-primary"
+              placeholder="Incident title"
+            />
+            <input
+              value={entityId}
+              onChange={(e) => setEntityId(e.target.value)}
+              className="w-full rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono text-bs-primary"
+              placeholder="Primary entity ID"
+            />
+            <button
+              type="button"
+              onClick={() => createMut.mutate()}
+              disabled={!currentUser.permissions.includes("incidents:write") || createMut.isPending}
+              className="w-full rounded bg-bs-accent hover:opacity-90 disabled:opacity-40 py-1.5 font-semibold text-white"
+            >
+              Create Incident
+            </button>
 
-          <div className="pt-2 border-t border-slate-200 dark:border-soc-border text-xs font-semibold text-slate-400">
-            Incident Queue ({listQuery.data?.length ?? 0})
+            <div className="pt-2 border-t border-bs-border text-[11px] font-semibold uppercase text-bs-secondary">
+              Incident Queue ({listQuery.data?.length ?? 0})
+            </div>
+            <div className="space-y-1.5 max-h-96 overflow-y-auto">
+              {(listQuery.data || []).map((i) => (
+                <button
+                  key={i.id}
+                  type="button"
+                  onClick={() => setSelectedId(i.id)}
+                  className={`w-full text-left rounded border p-2.5 transition ${
+                    activeInc?.id === i.id
+                      ? "border-bs-accent bg-bs-navSelected"
+                      : "border-bs-border bg-bs-elevated hover:bg-bs-hover"
+                  }`}
+                >
+                  <div className="flex justify-between items-center font-mono text-[11px]">
+                    <span className="font-semibold text-bs-primary">{i.incident_code}</span>
+                    <SeverityBadge severity={i.severity} />
+                  </div>
+                  <div className="font-semibold text-bs-primary truncate mt-1">{i.title}</div>
+                  <div className="text-[10px] text-bs-muted flex justify-between items-center mt-1">
+                    <StatusBadge status={i.status} />
+                    <span className="font-mono">Risk {i.unified_risk_score}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="space-y-1.5 max-h-96 overflow-y-auto">
-            {(listQuery.data || []).map((i) => (
-              <button
-                key={i.id}
-                onClick={() => setSelectedId(i.id)}
-                className={`w-full text-left rounded-lg border p-2.5 text-xs transition ${
-                  activeInc?.id === i.id
-                    ? "border-sky-500 bg-sky-500/10"
-                    : "border-slate-200 dark:border-soc-border hover:bg-slate-50 dark:hover:bg-soc-panel"
-                }`}
-              >
-                <div className="flex justify-between font-mono text-[11px]">
-                  <span>{i.incident_code}</span>
-                  <span className="text-amber-400">{i.severity}</span>
-                </div>
-                <div className="font-semibold truncate mt-0.5">{i.title}</div>
-                <div className="text-[11px] text-slate-400 flex justify-between mt-1">
-                  <span>{i.status}</span>
-                  <span>Risk {i.unified_risk_score}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
+        </DashboardPanel>
 
         <div className="lg:col-span-2 space-y-4">
           {activeInc ? (
             <>
-              <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3">
-                <div className="flex flex-wrap justify-between items-start gap-2">
-                  <div>
-                    <div className="text-xs font-mono text-sky-400">
-                      {activeInc.incident_code} · NIST {activeInc.nist_csf_function} · {activeInc.disposition}
-                    </div>
-                    <h2 className="text-base font-bold">{activeInc.title}</h2>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
+              <DashboardPanel
+                title={activeInc.title}
+                subtitle={`${activeInc.incident_code} · NIST ${activeInc.nist_csf_function} · ${activeInc.disposition}`}
+                headerActions={
+                  <div className="flex flex-wrap gap-1">
                     {["TRIAGED", "DECLARED", "INVESTIGATING", "CONTAINED", "RECOVERY", "POST_INCIDENT_REVIEW"].map(
                       (st) => (
                         <button
                           key={st}
+                          type="button"
                           onClick={() => transitionMut.mutate(st)}
-                          className="rounded border border-slate-300 dark:border-soc-border px-2 py-1 text-[10px] hover:bg-sky-500/10"
+                          className={`rounded border px-2 py-0.5 font-mono text-[10px] ${
+                            activeInc.status === st
+                              ? "border-bs-accent bg-bs-navSelected text-bs-primary font-semibold"
+                              : "border-bs-border bg-bs-elevated text-bs-secondary hover:bg-bs-hover"
+                          }`}
                         >
                           {st}
                         </button>
                       ),
                     )}
                   </div>
-                </div>
+                }
+              >
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <MetricCard
+                      label="Attempted Exposure"
+                      value={formatInrFromPaise(activeInc.attempted_paise)}
+                    />
+                    <MetricCard
+                      label="Held (Simulated)"
+                      value={formatInrFromPaise(activeInc.held_paise)}
+                      tone="high"
+                    />
+                    <MetricCard
+                      label="Prevented (Simulated)"
+                      value={formatInrFromPaise(activeInc.simulated_prevented_loss_paise)}
+                      tone="success"
+                    />
+                    <MetricCard
+                      label="Confirmed Synth Loss"
+                      value={formatInrFromPaise(activeInc.confirmed_synthetic_loss_paise)}
+                      tone="critical"
+                    />
+                  </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  <div className="rounded border border-slate-200 dark:border-soc-border p-2">
-                    <div className="text-slate-400">Attempted Exposure</div>
-                    <div className="font-mono font-bold">{activeInc.attempted_paise} paise</div>
-                  </div>
-                  <div className="rounded border border-slate-200 dark:border-soc-border p-2">
-                    <div className="text-slate-400">Held (Simulated)</div>
-                    <div className="font-mono font-bold text-amber-400">{activeInc.held_paise} paise</div>
-                  </div>
-                  <div className="rounded border border-slate-200 dark:border-soc-border p-2">
-                    <div className="text-slate-400">Prevented (Simulated)</div>
-                    <div className="font-mono font-bold text-emerald-400">
-                      {activeInc.simulated_prevented_loss_paise} paise
+                  <div className="space-y-1.5 text-xs">
+                    <div className="text-[11px] font-semibold uppercase text-bs-secondary">
+                      Mandatory Response Tasks
                     </div>
-                  </div>
-                  <div className="rounded border border-slate-200 dark:border-soc-border p-2">
-                    <div className="text-slate-400">Confirmed Synth Loss</div>
-                    <div className="font-mono font-bold text-rose-400">
-                      {activeInc.confirmed_synthetic_loss_paise} paise
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="text-xs font-semibold text-slate-400">Mandatory Response Tasks</div>
-                  {tasks.map((t) => (
-                    <div
-                      key={String(t.id)}
-                      className="flex items-center justify-between rounded border border-slate-200 dark:border-soc-border px-2.5 py-1.5 text-xs"
-                    >
-                      <span>
-                        <span className="font-mono text-slate-400 mr-2">{String(t.task_code)}</span>
-                        {String(t.title)} ({String(t.status)})
-                      </span>
-                      {t.status !== "VERIFIED" && (
-                        <button
-                          onClick={() => taskDoneMut.mutate(String(t.id))}
-                          className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-0.5 text-[11px] text-white"
-                        >
-                          <CheckCircle2 className="w-3 h-3" /> Verify Task
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2">
-                  <div className="text-xs font-semibold flex items-center gap-1.5">
-                    <ShieldAlert className="w-4 h-4 text-sky-400" /> Root Cause Analysis & Post-Incident Review
-                  </div>
-                  <textarea
-                    value={rcaCause}
-                    onChange={(e) => setRcaCause(e.target.value)}
-                    rows={2}
-                    className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent p-2 text-xs"
-                  />
-                  <button
-                    onClick={() => rcaMut.mutate()}
-                    className="rounded bg-slate-700 hover:bg-slate-600 px-2.5 py-1 text-xs text-white"
-                  >
-                    Save RCA
-                  </button>
-                  <textarea
-                    value={pirSummary}
-                    onChange={(e) => setPirSummary(e.target.value)}
-                    rows={2}
-                    className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent p-2 text-xs mt-2"
-                  />
-                  <button
-                    onClick={() => pirMut.mutate()}
-                    disabled={!currentUser.permissions.includes("incidents:review")}
-                    className="rounded bg-indigo-600 disabled:opacity-40 px-2.5 py-1 text-xs text-white"
-                  >
-                    Submit Supervisor PIR
-                  </button>
-                </div>
-
-                <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2">
-                  <div className="text-xs font-semibold flex items-center gap-1.5">
-                    <FileText className="w-4 h-4 text-amber-400" /> Timeline & Compliance Communication Draft
-                  </div>
-                  <div className="text-[11px] font-mono bg-slate-950/50 rounded p-2 max-h-28 overflow-y-auto whitespace-pre-wrap">
-                    {String(commQuery.data?.body || "Loading draft...")}
-                  </div>
-                  <div className="text-[10px] text-amber-300">
-                    {String(commQuery.data?.regulatory_note || "")}
-                  </div>
-                  <div className="text-[11px] text-slate-400 pt-1">
-                    Timeline Events ({timelineQuery.data?.events.length ?? 0})
-                  </div>
-                  <div className="space-y-1 max-h-24 overflow-y-auto text-[11px]">
-                    {(timelineQuery.data?.events || []).map((ev, idx) => (
-                      <div key={idx} className="truncate font-mono text-slate-300">
-                        [{String(ev.source_module)}] {String(ev.stage)} — {String(ev.description)}
+                    {tasks.map((t) => (
+                      <div
+                        key={String(t.id)}
+                        className="soc-panel-elevated flex items-center justify-between px-3 py-1.5"
+                      >
+                        <span className="text-bs-primary">
+                          <span className="font-mono text-bs-muted mr-2">{String(t.task_code)}</span>
+                          {String(t.title)}{" "}
+                          <span className="ml-1">
+                            <StatusBadge status={String(t.status)} />
+                          </span>
+                        </span>
+                        {t.status !== "VERIFIED" && (
+                          <button
+                            type="button"
+                            onClick={() => taskDoneMut.mutate(String(t.id))}
+                            className="inline-flex items-center gap-1 rounded bg-bs-success px-2 py-0.5 text-[11px] font-semibold text-white"
+                          >
+                            <CheckCircle2 className="w-3 h-3" /> Verify Task
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
                 </div>
+              </DashboardPanel>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <DashboardPanel
+                  title="Root Cause Analysis & Post-Incident Review"
+                  headerActions={<ShieldAlert className="w-4 h-4 text-bs-accent" />}
+                >
+                  <div className="space-y-2.5 text-xs">
+                    <textarea
+                      value={rcaCause}
+                      onChange={(e) => setRcaCause(e.target.value)}
+                      rows={2}
+                      className="w-full rounded border border-bs-border bg-bs-elevated p-2 text-bs-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => rcaMut.mutate()}
+                      className="rounded border border-bs-border bg-bs-elevated hover:bg-bs-hover px-2.5 py-1 font-semibold text-bs-primary"
+                    >
+                      Save RCA
+                    </button>
+                    <textarea
+                      value={pirSummary}
+                      onChange={(e) => setPirSummary(e.target.value)}
+                      rows={2}
+                      className="w-full rounded border border-bs-border bg-bs-elevated p-2 text-bs-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => pirMut.mutate()}
+                      disabled={!currentUser.permissions.includes("incidents:review")}
+                      className="rounded bg-bs-accent hover:opacity-90 disabled:opacity-40 px-2.5 py-1 font-semibold text-white"
+                    >
+                      Submit Supervisor PIR
+                    </button>
+                  </div>
+                </DashboardPanel>
+
+                <DashboardPanel
+                  title="Timeline & Compliance Communication Draft"
+                  headerActions={<FileText className="w-4 h-4 text-bs-high" />}
+                >
+                  <div className="space-y-2.5 text-xs">
+                    <div className="font-mono bg-bs-app border border-bs-border rounded p-2.5 max-h-28 overflow-y-auto whitespace-pre-wrap text-[11px] text-bs-primary">
+                      {String(commQuery.data?.body || "Loading draft...")}
+                    </div>
+                    <div className="text-[11px] text-bs-medium">
+                      {String(commQuery.data?.regulatory_note || "")}
+                    </div>
+                    <Timeline
+                      items={(timelineQuery.data?.events || []).map((ev, idx) => ({
+                        id: `${idx}-${String(ev.occurred_at || idx)}`,
+                        timestamp: String(ev.occurred_at || new Date().toISOString()),
+                        title: `${String(ev.stage)} — ${String(ev.description)}`,
+                        source: String(ev.source_module || "IR"),
+                      }))}
+                    />
+                  </div>
+                </DashboardPanel>
               </div>
             </>
           ) : (
-            <div className="rounded-xl border border-slate-200 dark:border-soc-border p-8 text-center text-xs text-slate-400">
-              No incidents found yet. Create a synthetic incident to test the lifecycle.
-            </div>
+            <EmptyState
+              title="No Incidents Found"
+              description="Create a synthetic incident on the left to exercise the lifecycle workflow."
+            />
           )}
         </div>
       </div>

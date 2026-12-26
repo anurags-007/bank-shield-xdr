@@ -9,7 +9,7 @@ from datetime import timedelta
 from typing import Any
 
 import yaml
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.security import canonical_sha256, utc_now
@@ -534,11 +534,24 @@ def run_detection_pipeline(
                 EventProcessingCheckpoint.pipeline_name == "siem_detection"
             )
         ).scalar_one_or_none()
+        # Deterministic composite cursor across ingestion_timestamp (late-event safe) & event ID
+        sort_ts = func.coalesce(SecurityEvent.ingestion_timestamp, SecurityEvent.occurred_at)
         stmt = select(SecurityEvent)
         if cp and cp.last_processed_at:
-            stmt = stmt.where(SecurityEvent.occurred_at > cp.last_processed_at)
+            if cp.last_event_id:
+                stmt = stmt.where(
+                    or_(
+                        sort_ts > cp.last_processed_at,
+                        and_(
+                            sort_ts == cp.last_processed_at,
+                            SecurityEvent.id > cp.last_event_id,
+                        ),
+                    )
+                )
+            else:
+                stmt = stmt.where(sort_ts > cp.last_processed_at)
         events = list(
-            db.execute(stmt.order_by(SecurityEvent.occurred_at.asc()).limit(batch_limit))
+            db.execute(stmt.order_by(sort_ts.asc(), SecurityEvent.id.asc()).limit(batch_limit))
             .scalars()
             .all()
         )
@@ -633,8 +646,9 @@ def run_detection_pipeline(
                 EventProcessingCheckpoint.pipeline_name == "siem_detection"
             )
         ).scalar_one_or_none()
-        newest_ts = max(e.occurred_at for e in events)
-        newest_id = events[-1].id
+        last_ev = events[-1]
+        newest_ts = last_ev.ingestion_timestamp or last_ev.occurred_at
+        newest_id = last_ev.id
         if cp is None:
             db.add(
                 EventProcessingCheckpoint(

@@ -1,6 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, Shield, Unlock, UserPlus } from "lucide-react";
+import {
+  DashboardPanel,
+  DataTable,
+  PageHeader,
+  PermissionGuard,
+  SimulationIndicator,
+  StatusBadge,
+  type DataColumn,
+} from "../../components/soc";
 import { api } from "../../services/api";
 import type { UserSummary } from "../../types/api";
 
@@ -53,10 +62,9 @@ export function AdminUsersView({ currentUser }: AdminUsersViewProps) {
 
   if (!canReadUsers && !canReadRoles) {
     return (
-      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 text-sm text-amber-300">
-        Access Restricted: Your active role(s) ({currentUser.roles.join(", ")}) do not include
-        <code className="mx-1">users:read</code> or <code>roles:read</code> permissions.
-      </div>
+      <PermissionGuard user={currentUser} required={["users:read", "roles:read"]}>
+        <></>
+      </PermissionGuard>
     );
   }
 
@@ -71,162 +79,144 @@ export function AdminUsersView({ currentUser }: AdminUsersViewProps) {
     });
   }
 
+  const userCols: DataColumn<UserSummary>[] = [
+    { key: "email", header: "Email", mono: true, render: (u) => u.email },
+    { key: "name", header: "Full Name", render: (u) => u.full_name },
+    { key: "roles", header: "Roles", mono: true, render: (u) => u.roles.join(", ") },
+    {
+      key: "mfa",
+      header: "MFA",
+      render: (u) => <StatusBadge status={u.mfa_enabled ? "ACTIVE" : "NOT_CONFIGURED"} />,
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (u) => <StatusBadge status={u.is_locked ? "BLOCKED" : "ACTIVE"} />,
+    },
+    ...(canWriteUsers
+      ? [
+          {
+            key: "actions",
+            header: "Actions",
+            align: "right" as const,
+            render: (u: UserSummary) =>
+              u.id !== currentUser.id ? (
+                <button
+                  type="button"
+                  onClick={() => lockMutation.mutate({ id: u.id, lock: !u.is_locked })}
+                  className="inline-flex items-center gap-1 rounded border border-bs-border bg-bs-elevated px-2 py-0.5 text-[11px] hover:bg-bs-hover"
+                >
+                  {u.is_locked ? (
+                    <>
+                      <Unlock className="w-3 h-3 text-bs-success" /> Unlock
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3 h-3 text-bs-high" /> Lock
+                    </>
+                  )}
+                </button>
+              ) : null,
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-semibold">Administration — Identity & 12-Role RBAC</h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Least-privilege governance with server-side Maker/Checker separation of duties.
-        </p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Administration — Identity & 12-Role RBAC"
+        subtitle="Least-privilege governance with server-side Maker/Checker separation of duties and automatic RBAC cache invalidation."
+        badge={<SimulationIndicator />}
+      />
 
       {canWriteUsers && (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-5 space-y-4"
+        <DashboardPanel
+          title="Create Synthetic Lab User"
+          headerActions={<UserPlus className="w-4 h-4 text-bs-accent" />}
         >
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <UserPlus className="w-4 h-4 text-sky-400" />
-            Create Synthetic Lab User
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <input
-              type="email"
-              required
-              placeholder="analyst@bankshield.local"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="rounded-lg border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-3 py-2 text-xs"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Full Name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="rounded-lg border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-3 py-2 text-xs"
-            />
-            <input
-              type="password"
-              required
-              minLength={12}
-              placeholder="Min 12 chars password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="rounded-lg border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-3 py-2 text-xs"
-            />
-            <select
-              value={selectedRole}
-              onChange={(e) => setSelectedRole(e.target.value)}
-              className="rounded-lg border border-slate-300 dark:border-soc-border bg-slate-50 dark:bg-soc-panel px-3 py-2 text-xs"
+          <form onSubmit={handleCreate} className="space-y-3 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
+              <input
+                type="email"
+                required
+                placeholder="analyst@bankshield.local"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="rounded border border-bs-border bg-bs-elevated px-3 py-1.5 font-mono text-bs-primary"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Full Name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="rounded border border-bs-border bg-bs-elevated px-3 py-1.5 text-bs-primary"
+              />
+              <input
+                type="password"
+                required
+                minLength={12}
+                placeholder="Min 12 chars password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="rounded border border-bs-border bg-bs-elevated px-3 py-1.5 font-mono text-bs-primary"
+              />
+              <select
+                value={selectedRole}
+                onChange={(e) => setSelectedRole(e.target.value)}
+                className="rounded border border-bs-border bg-bs-elevated px-3 py-1.5 text-bs-primary"
+              >
+                {(rolesQuery.data || []).map((r) => (
+                  <option key={r.id} value={r.name}>
+                    {r.display_name} ({r.name})
+                  </option>
+                ))}
+              </select>
+            </div>
+            {formError && <p className="text-xs text-bs-critical">{formError}</p>}
+            <button
+              type="submit"
+              disabled={createMutation.isPending}
+              className="rounded bg-bs-accent hover:opacity-90 px-4 py-1.5 font-semibold text-white"
             >
-              {(rolesQuery.data || []).map((r) => (
-                <option key={r.id} value={r.name}>
-                  {r.display_name} ({r.name})
-                </option>
-              ))}
-            </select>
-          </div>
-          {formError && <p className="text-xs text-rose-400">{formError}</p>}
-          <button
-            type="submit"
-            disabled={createMutation.isPending}
-            className="rounded-lg bg-sky-600 hover:bg-sky-500 px-4 py-2 text-xs font-semibold text-white"
-          >
-            {createMutation.isPending ? "Creating..." : "Create User"}
-          </button>
-        </form>
+              {createMutation.isPending ? "Creating..." : "Create User"}
+            </button>
+          </form>
+        </DashboardPanel>
       )}
 
       {canReadUsers && (
-        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-5">
-          <h3 className="text-sm font-semibold mb-3">
-            Registered Lab Accounts ({usersQuery.data?.total ?? 0})
-          </h3>
-          {usersQuery.isLoading ? (
-            <p className="text-xs text-slate-400">Loading users...</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 dark:border-soc-border text-slate-500 dark:text-slate-400">
-                  <tr>
-                    <th className="py-2 pr-4">Email</th>
-                    <th className="py-2 pr-4">Name</th>
-                    <th className="py-2 pr-4">Roles</th>
-                    <th className="py-2 pr-4">MFA</th>
-                    <th className="py-2 pr-4">Status</th>
-                    {canWriteUsers && <th className="py-2">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200/70 dark:divide-soc-border">
-                  {(usersQuery.data?.items || []).map((u) => (
-                    <tr key={u.id}>
-                      <td className="py-2.5 pr-4 font-mono">{u.email}</td>
-                      <td className="py-2.5 pr-4">{u.full_name}</td>
-                      <td className="py-2.5 pr-4 font-mono text-[11px]">{u.roles.join(", ")}</td>
-                      <td className="py-2.5 pr-4">{u.mfa_enabled ? "Enabled" : "Off"}</td>
-                      <td className="py-2.5 pr-4">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                            u.is_locked
-                              ? "bg-rose-500/15 text-rose-400"
-                              : "bg-emerald-500/15 text-emerald-400"
-                          }`}
-                        >
-                          {u.is_locked ? "LOCKED" : "ACTIVE"}
-                        </span>
-                      </td>
-                      {canWriteUsers && (
-                        <td className="py-2.5">
-                          {u.id !== currentUser.id && (
-                            <button
-                              onClick={() => lockMutation.mutate({ id: u.id, lock: !u.is_locked })}
-                              className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-soc-border px-2 py-1 text-[11px] hover:bg-slate-100 dark:hover:bg-soc-panel"
-                            >
-                              {u.is_locked ? (
-                                <>
-                                  <Unlock className="w-3 h-3" /> Unlock
-                                </>
-                              ) : (
-                                <>
-                                  <Lock className="w-3 h-3" /> Lock
-                                </>
-                              )}
-                            </button>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        <DashboardPanel
+          title={`Registered Lab Accounts (${usersQuery.data?.total ?? 0})`}
+          noPadding
+        >
+          <DataTable
+            rows={usersQuery.data?.items || []}
+            columns={userCols}
+            rowKey={(u) => u.id}
+          />
+        </DashboardPanel>
       )}
 
       {canReadRoles && rolesQuery.data && (
-        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-5">
-          <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
-            <Shield className="w-4 h-4 text-sky-400" />
-            12-Role RBAC Matrix ({rolesQuery.data.length} Roles)
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <DashboardPanel
+          title={`12-Role RBAC Matrix (${rolesQuery.data.length} Roles)`}
+          headerActions={<Shield className="w-4 h-4 text-bs-accent" />}
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
             {rolesQuery.data.map((r) => (
-              <div
-                key={r.id}
-                className="rounded-lg border border-slate-200 dark:border-soc-border p-3 bg-slate-50/50 dark:bg-soc-panel/40"
-              >
+              <div key={r.id} className="soc-panel-elevated p-3 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold">{r.display_name}</span>
-                  <span className="font-mono text-[11px] text-sky-400">{r.name}</span>
+                  <span className="font-semibold text-bs-primary">{r.display_name}</span>
+                  <span className="font-mono text-[11px] text-bs-accent">{r.name}</span>
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{r.description}</p>
-                <div className="mt-2 flex flex-wrap gap-1">
+                <p className="text-[11px] text-bs-secondary">{r.description}</p>
+                <div className="flex flex-wrap gap-1 pt-1">
                   {r.permissions.map((p) => (
                     <span
                       key={p}
-                      className="rounded bg-slate-200 dark:bg-soc-bg px-1.5 py-0.5 font-mono text-[10px]"
+                      className="rounded border border-bs-border bg-bs-panel px-1.5 py-0.5 font-mono text-[10px] text-bs-secondary"
                     >
                       {p}
                     </span>
@@ -235,7 +225,7 @@ export function AdminUsersView({ currentUser }: AdminUsersViewProps) {
               </div>
             ))}
           </div>
-        </div>
+        </DashboardPanel>
       )}
     </div>
   );

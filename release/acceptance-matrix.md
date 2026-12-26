@@ -1,18 +1,17 @@
-# BANK-SHIELD XDR v1.1 — Release Acceptance Matrix
+# BANK-SHIELD XDR v1.2 — Release Acceptance Matrix
 
-**Release Version:** `v1.1.0-profile-a-lab` (Profile A Performance & Security Validation Release; Profile B/C & External CLI Tools Marked Honestly as `BLOCKED` on Windows Host)
+**Release Version:** `v1.2.0-profile-a-lab` (Enterprise SOC UI Redesign, Pure ASGI Optimization & Infrastructure Blueprint; Profile B Containers & External CLIs Marked Honestly as `BLOCKED` on Windows Host)
 
 > **Non-Certification Notice:** No regulatory certification (RBI, CERT-In, DPDP, PCI DSS, ISO/IEC 27001) or production banking readiness is claimed. All banking data and telemetry are synthetic.
 
 | Area | Scope | Honest Status | Observed Evidence |
 | :--- | :--- | :---: | :--- |
-| Global Monotonic TOTP Replay Lock (`FIND-P11-001`) | Profile A | `LIVE_LAB_VERIFIED` | Cross-purpose + old-step replay blocked (`20261225_0012`) |
-| DB Pooling, Indexes & Zero-Write GETs | Profile A | `LIVE_LAB_VERIFIED` | `167 -> 8` SQL (`/compliance`), ASGI 15c `1466 -> 239 ms` (`4.71x`) |
-| Durable Async Jobs & Telemetry Buffer | Profile A | `LIVE_LAB_VERIFIED` | Leases, retries, backoff, DLQ, crash lease recovery |
-| SIEM (`84` Rules & `100k` Ingest) | Profile A | `LIVE_LAB_VERIFIED` | `10k` `0.857s` (`11,667 EPS`), `100k` `14.43s` (`6,929 EPS`) |
-| Graph Optimization (`run_graph_analytics_job`) | Profile A | `LIVE_LAB_VERIFIED` | `597.10 -> 155.53 ms` (`3.84x`), neighborhood `8.04 ms` |
-| 10-Minute Sustained Soak & Concurrency | Profile A | `LIVE_LAB_VERIFIED` | `600.18s`, `0` unexpected errs, `p95=22.10 ms`, `8`-thread race `delta=0` |
-| Playwright Chrome E2E + Vite Chunk Split | Profile A | `LIVE_LAB_VERIFIED` | `9` views + MFA + RBAC + backup + trace; `64.6 kB` app entry |
-| Independent Clean Install (`0001 -> 0012`) | Profile A | `LIVE_LAB_VERIFIED` | `verify_clean_install.py` (`0.376s` DR RTO, `delta=0`) |
-| PostgreSQL 16 Live Benchmark & Docker Lab | Profile B | `BLOCKED` | `psql` & `docker` binaries unavailable on Windows host |
+| Enterprise UI Redesign (Dark/Light + 30+ Views) | Profile A | `LIVE_LAB_VERIFIED` | `24` Chrome screenshots, `5` viewports, `0` errors/overflow, Vitest `10/10` |
+| Pure ASGI Middleware & Telemetry High-Watermark | Profile A | `LIVE_LAB_VERIFIED` | `15`c TCP `p95`: `2428.93 -> 1425.45 ms`, `0` 429s/errors |
+| Composite Keyset SIEM Cursor (`10k` Equal-TS Drain) | Profile A | `LIVE_LAB_VERIFIED` | `(coalesce(ingestion_ts, occurred_at), id)` drained `10k` in `0.695s` (`14,387 EPS`) |
+| Restricted Threat Hunting Grammar + RBAC Lock Flush | Profile A | `LIVE_LAB_VERIFIED` | HTTP `400` on unsafe hunt tokens (`FIND-P12-001`), instant lock cache clear (`FIND-P12-002`) |
+| Representative Real-HTTP Soak (`90.06s`) | Profile A | `LIVE_LAB_VERIFIED` | `1,519` reqs (`90%` reads + `10%` hunting), `p95=13.23 ms`, `0` errors, `delta=0` |
+| Independent Clean Install (`0001 -> 0012`) & Ledger | Profile A | `LIVE_LAB_VERIFIED` | `verify_clean_install.py` + Ed25519 signature check + `DELTA_PAISE=0` |
+| Wazuh / OpenSearch / Suricata / Zeek / Keycloak / MISP | Profile B | `FIXTURE_VERIFIED` | Schemas, parsers, RS256 JWKS & SSRF DNS-pinning verified in `pytest`; live daemons `BLOCKED` |
+| PostgreSQL 16 / Valkey / Neo4j / Docker 7-Group Stack | Profile B | `BLOCKED` | `docker`, `psql`, `wsl` unavailable on Windows host; `docker-compose.enterprise-lab.yml` ready |
 | OWASP ZAP / Semgrep / Gitleaks / Trivy / Grype | Tooling | `BLOCKED` | External CLIs unavailable on host (`Bandit`/`Ruff`/`pip-audit`/`npm audit` passed) |

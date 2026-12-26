@@ -1,13 +1,13 @@
-"""Security headers, correlation ID, request size limit, and rate-limit middleware."""
+"""Pure ASGI security headers, correlation ID, request size limit, and rate-limit middleware."""
 
+import json
 import time
 import uuid
 from collections import defaultdict, deque
+from typing import Any
+from urllib.parse import parse_qsl
 
 import structlog
-from fastapi import Request, Response
-from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
@@ -15,85 +15,143 @@ from app.core.telemetry_buffer import enqueue_api_telemetry
 
 logger = get_logger("bankshield.middleware")
 
+_SECURITY_HEADERS: list[tuple[bytes, bytes]] = [
+    (b"x-content-type-options", b"nosniff"),
+    (b"x-frame-options", b"DENY"),
+    (b"referrer-policy", b"strict-origin-when-cross-origin"),
+    (b"permissions-policy", b"geolocation=(), microphone=(), camera=()"),
+    (b"cache-control", b"no-store"),
+]
 
-class CorrelationAndSecurityMiddleware(BaseHTTPMiddleware):
-    """Attach X-Correlation-ID, enforce body size & rate limits, add OWASP security headers."""
 
-    def __init__(self, app):
-        super().__init__(app)
+async def _send_json_error(
+    send: Any,
+    *,
+    status_code: int,
+    code: str,
+    message: str,
+    correlation_id: str,
+    extra_headers: list[tuple[bytes, bytes]] | None = None,
+) -> None:
+    body = json.dumps(
+        {
+            "error": {
+                "code": code,
+                "message": message,
+                "correlation_id": correlation_id,
+                "details": [],
+            }
+        }
+    ).encode("utf-8")
+    headers: list[tuple[bytes, bytes]] = [
+        (b"content-type", b"application/json"),
+        (b"content-length", str(len(body)).encode("ascii")),
+        (b"x-correlation-id", correlation_id.encode("ascii")),
+        *_SECURITY_HEADERS,
+    ]
+    if extra_headers:
+        headers.extend(extra_headers)
+    await send({"type": "http.response.start", "status": status_code, "headers": headers})
+    await send({"type": "http.response.body", "body": body})
+
+
+class CorrelationAndSecurityMiddleware:
+    """Pure ASGI middleware attaching X-Correlation-ID, size/rate guards, and OWASP headers."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
         self._rate_buckets: dict[str, deque[float]] = defaultdict(deque)
 
-    async def dispatch(self, request: Request, call_next) -> Response:
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
         settings = get_settings()
-        correlation_id = request.headers.get("X-Correlation-ID") or f"req-{uuid.uuid4().hex[:16]}"
-        request.state.correlation_id = correlation_id
+        raw_headers = dict(scope.get("headers") or ())
+        corr_raw = raw_headers.get(b"x-correlation-id")
+        correlation_id = (
+            corr_raw.decode("latin-1").strip() if corr_raw else f"req-{uuid.uuid4().hex[:16]}"
+        )
+
+        state = scope.setdefault("state", {})
+        state["correlation_id"] = correlation_id
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(correlation_id=correlation_id)
 
-        # Request body size guard
-        content_length = request.headers.get("content-length")
-        if content_length and content_length.isdigit():
-            if int(content_length) > settings.max_request_body_bytes:
-                return JSONResponse(
+        content_len_raw = raw_headers.get(b"content-length")
+        if content_len_raw and content_len_raw.isdigit():
+            if int(content_len_raw) > settings.max_request_body_bytes:
+                await _send_json_error(
+                    send,
                     status_code=413,
-                    content={
-                        "error": {
-                            "code": "PAYLOAD_TOO_LARGE",
-                            "message": "Request payload exceeds maximum allowed size.",
-                            "correlation_id": correlation_id,
-                            "details": [],
-                        }
-                    },
+                    code="PAYLOAD_TOO_LARGE",
+                    message="Request payload exceeds maximum allowed size.",
+                    correlation_id=correlation_id,
                 )
+                return
 
-        # Simple sliding-window in-memory rate limiter (Profile A fallback; Valkey in B/C)
-        client_ip = request.client.host if request.client else "unknown"
+        client_tuple = scope.get("client")
+        client_ip = client_tuple[0] if client_tuple else "unknown"
         now = time.monotonic()
         window = self._rate_buckets[client_ip]
         while window and now - window[0] > 60.0:
             window.popleft()
         if len(window) >= settings.rate_limit_requests_per_minute:
-            return JSONResponse(
+            await _send_json_error(
+                send,
                 status_code=429,
-                content={
-                    "error": {
-                        "code": "RATE_LIMITED",
-                        "message": "Too many requests; please retry shortly.",
-                        "correlation_id": correlation_id,
-                        "details": [],
-                    }
-                },
-                headers={"X-Correlation-ID": correlation_id, "Retry-After": "60"},
+                code="RATE_LIMITED",
+                message="Too many requests; please retry shortly.",
+                correlation_id=correlation_id,
+                extra_headers=[(b"retry-after", b"60")],
             )
+            return
         window.append(now)
 
         t_req_start = time.perf_counter()
-        response = await call_next(request)
-        dur_ms = (time.perf_counter() - t_req_start) * 1000.0
-        response.headers["X-Correlation-ID"] = correlation_id
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
-        response.headers["Cache-Control"] = "no-store"
+        resp_status = 200
+        resp_len = 0
+        corr_bytes = correlation_id.encode("ascii", errors="replace")
 
-        req_path = request.url.path
+        async def send_wrapper(message: dict[str, Any]) -> None:
+            nonlocal resp_status, resp_len
+            if message.get("type") == "http.response.start":
+                resp_status = int(message.get("status", 200))
+                hdrs: list[tuple[bytes, bytes]] = list(message.get("headers") or ())
+                hdr_keys = {k.lower() for k, _ in hdrs}
+                if b"x-correlation-id" not in hdr_keys:
+                    hdrs.append((b"x-correlation-id", corr_bytes))
+                for hk, hv in _SECURITY_HEADERS:
+                    if hk not in hdr_keys:
+                        hdrs.append((hk, hv))
+                for hk, hv in hdrs:
+                    if hk.lower() == b"content-length" and hv.isdigit():
+                        resp_len = int(hv)
+                message = {**message, "headers": hdrs}
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
+
+        req_path = str(scope.get("path", ""))
         if req_path.startswith("/api/v1/") and not req_path.endswith(("/stream", "/health")):
             try:
-                actor = getattr(request.state, "actor_email", None)
-                resp_len = int(response.headers.get("content-length") or 0)
+                dur_ms = (time.perf_counter() - t_req_start) * 1000.0
+                actor = state.get("actor_email")
+                ua = raw_headers.get(b"user-agent", b"").decode("latin-1", errors="replace")[:160]
+                qs_raw = scope.get("query_string", b"").decode("latin-1", errors="replace")
+                q_params = dict(parse_qsl(qs_raw, keep_blank_values=True)) if qs_raw else {}
                 enqueue_api_telemetry(
-                    method=request.method,
+                    method=str(scope.get("method", "GET")),
                     path=req_path,
-                    status_code=response.status_code,
+                    status_code=resp_status,
                     duration_ms=dur_ms,
                     response_bytes=resp_len,
                     client_ip=client_ip,
                     actor_ref=actor,
-                    user_agent=request.headers.get("user-agent", "")[:160],
+                    user_agent=ua,
                     correlation_id=correlation_id,
-                    query_params=dict(request.query_params),
+                    query_params=q_params,
                 )
             except Exception as exc:
                 logger.debug("api_telemetry_skipped", error=str(exc))
-        return response

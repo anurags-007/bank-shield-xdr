@@ -5,6 +5,8 @@ BANK-SHIELD XDR is a **banking cybersecurity research and simulation platform**.
 - Never connect this software to real banking networks, payment switches (UPI/NPCI/SWIFT), or live customer PII.
 - Never deploy demonstration or development configurations directly onto the public internet.
 - All response actions (account holds, freezes, endpoint isolation) default to **simulation mode** and require explicit human approval.
+- Threat hunting queries (`POST /api/v1/threat-hunting/search`) use a strict server-side allowlisted field grammar (`_parse_restricted_hunt_query`) and reject unsafe operators/fields with HTTP `400` (never dynamic SQL or `eval`).
+- User account lock/unlock actions (`POST /api/v1/users/{id}/lock|unlock`) immediately flush the in-process RBAC cache alongside persistent session revocation.
 
 ## Reporting a Vulnerability
 If you discover a security issue in BANK-SHIELD XDR:

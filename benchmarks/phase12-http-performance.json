@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.2",
+  "middleware": "CorrelationAndSecurityMiddleware (pure ASGI)",
+  "baseline_phase11_tcp_15c": {
+    "rps": 21.55,
+    "p50_ms": 227.24,
+    "p95_ms": 2428.93
+  },
+  "phase12_tcp_tiers": [
+    {
+      "concurrency": 5,
+      "total_requests": 100,
+      "ok_200_count": 100,
+      "rate_limited_429_count": 0,
+      "unexpected_errors": 0,
+      "wall_seconds": 12.06,
+      "successful_rps": 8.29,
+      "ok_p50_ms": 593.09,
+      "ok_p95_ms": 664.47,
+      "ok_p99_ms": 736.3
+    },
+    {
+      "concurrency": 15,
+      "total_requests": 150,
+      "ok_200_count": 150,
+      "rate_limited_429_count": 0,
+      "unexpected_errors": 0,
+      "wall_seconds": 9.695,
+      "successful_rps": 15.47,
+      "ok_p50_ms": 892.88,
+      "ok_p95_ms": 1425.45,
+      "ok_p99_ms": 1494.17
+    },
+    {
+      "concurrency": 30,
+      "total_requests": 240,
+      "ok_200_count": 240,
+      "rate_limited_429_count": 0,
+      "unexpected_errors": 0,
+      "wall_seconds": 14.829,
+      "successful_rps": 16.18,
+      "ok_p50_ms": 1852.63,
+      "ok_p95_ms": 2195.77,
+      "ok_p99_ms": 2273.08
+    },
+    {
+      "concurrency": 50,
+      "total_requests": 300,
+      "ok_200_count": 300,
+      "rate_limited_429_count": 0,
+      "unexpected_errors": 0,
+      "wall_seconds": 19.168,
+      "successful_rps": 15.65,
+      "ok_p50_ms": 3044.29,
+      "ok_p95_ms": 4391.05,
+      "ok_p99_ms": 4831.83
+    }
+  ],
+  "siem_composite_cursor_10k": {
+    "total_ingested_same_timestamp": 10000,
+    "ingest_seconds": 2.127,
+    "ingest_eps": 4701.39,
+    "total_drained_verified": 10000,
+    "drain_batches": 4,
+    "drain_seconds": 0.695,
+    "drain_eps": 14387.2,
+    "zero_skipped_equal_timestamp": true
+  }
+}

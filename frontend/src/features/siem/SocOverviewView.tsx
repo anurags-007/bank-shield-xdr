@@ -1,11 +1,26 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, AlertTriangle, Play, Radio, RefreshCw, ShieldAlert } from "lucide-react";
+import {
+  ChartPanel,
+  DashboardPanel,
+  DonutChart,
+  ErrorState,
+  HorizontalBarChart,
+  LoadingSkeleton,
+  MetricCard,
+  PageHeader,
+  PermissionGuard,
+  SimulationIndicator,
+  StatusBadge,
+} from "../../components/soc";
+import { useSocWorkspace } from "../../contexts/SocWorkspaceContext";
 import { api, getStoredTokens } from "../../services/api";
 import type { UserSummary } from "../../types/api";
 
 interface Props {
   currentUser: UserSummary;
+  onNavigate?: (mod: string) => void;
 }
 
 const LAB_SCENARIOS = [
@@ -17,8 +32,9 @@ const LAB_SCENARIOS = [
   { id: "api_abuse", label: "Scenario 6: API Abuse" },
 ];
 
-export function SocOverviewView({ currentUser }: Props) {
+export function SocOverviewView({ currentUser, onNavigate }: Props) {
   const qc = useQueryClient();
+  const { getTimeWindow } = useSocWorkspace();
   const [sseConnected, setSseConnected] = useState(false);
   const [liveFeed, setLiveFeed] = useState<string[]>([]);
   const [labFeedback, setLabFeedback] = useState<string | null>(null);
@@ -32,6 +48,13 @@ export function SocOverviewView({ currentUser }: Props) {
     queryFn: api.getSiemOverview,
     enabled: canReadSiem,
     refetchInterval: 15000,
+  });
+
+  const siemMetricsQ = useQuery({
+    queryKey: ["siem-metrics"],
+    queryFn: api.getSiemMetrics,
+    enabled: canReadSiem,
+    refetchInterval: 30000,
   });
 
   useEffect(() => {
@@ -72,128 +95,205 @@ export function SocOverviewView({ currentUser }: Props) {
 
   if (!canReadSiem) {
     return (
-      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 text-xs text-amber-300">
-        Access Restricted: <code className="mx-1">siem:read</code> permission required.
-      </div>
+      <PermissionGuard user={currentUser} required="siem:read">
+        <></>
+      </PermissionGuard>
     );
   }
 
-  if (overviewQ.isLoading || !overviewQ.data) {
-    return <div className="p-6 text-xs text-slate-400">Loading SOC & SIEM metrics...</div>;
+  if (overviewQ.isLoading) return <LoadingSkeleton rows={6} />;
+  if (overviewQ.isError || !overviewQ.data) {
+    return (
+      <ErrorState
+        title="SOC Overview Query Failed"
+        error={overviewQ.error}
+        onRetry={() => overviewQ.refetch()}
+      />
+    );
   }
 
   const d = overviewQ.data;
-  const metrics = [
-    { label: "Total Ingested Events", value: d.events_total.toLocaleString(), icon: Activity },
-    { label: "Event Processing Backlog", value: d.processing_backlog.toLocaleString(), icon: Activity },
-    { label: "Total Security Alerts", value: d.alerts_total.toLocaleString(), icon: ShieldAlert },
-    { label: "Critical / High Alerts", value: `${d.critical_alerts} / ${d.high_alerts}`, icon: AlertTriangle },
-    { label: "Open / Assigned / Resolved", value: `${d.open_alerts} / ${d.assigned_alerts} / ${d.resolved_alerts}`, icon: ShieldAlert },
-    {
-      label: "Detection Rule Coverage",
-      value: `${d.rules_with_active_telemetry}/${d.rules_total} (${d.detection_coverage_pct}%)`,
-      icon: Activity,
-    },
-    {
-      label: "Mean Time to Acknowledge",
-      value: d.mean_time_to_acknowledge_seconds !== null ? `${d.mean_time_to_acknowledge_seconds}s` : "Unavailable (0 acked)",
-      icon: Activity,
-    },
-    {
-      label: "True / False Positive Rate",
-      value:
-        d.true_positive_rate !== null
-          ? `${(d.true_positive_rate * 100).toFixed(1)}% / ${((d.false_positive_rate || 0) * 100).toFixed(1)}%`
-          : "Unavailable (0 classified)",
-      icon: Activity,
-    },
-  ];
+  const dedupTop = (siemMetricsQ.data?.dedup_effectiveness || []).slice(0, 6);
+  const win = getTimeWindow();
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">SOC Overview & Real-Time SIEM Telemetry</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Observed database metrics only. Unclassified or unacknowledged rates display as Unavailable rather than fabricated defaults.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-              sseConnected ? "bg-emerald-500/15 text-emerald-400" : "bg-slate-500/15 text-slate-400"
-            }`}
-          >
-            <Radio className="w-3 h-3" /> {sseConnected ? "SSE Live Stream Connected" : "SSE Standby"}
-          </span>
-          {canWriteSiem && (
-            <button
-              onClick={() => processMut.mutate()}
-              disabled={processMut.isPending}
-              className="inline-flex items-center gap-1 rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white"
+    <div className="space-y-4">
+      <PageHeader
+        title="Security Operations & Real-Time SIEM Overview"
+        subtitle={`Observed telemetry metrics (${win.label}). Unacknowledged or unclassified metrics report Unavailable cleanly without mock defaults.`}
+        badge={<SimulationIndicator />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-[11px] font-medium ${
+                sseConnected
+                  ? "border-bs-success/40 bg-bs-success/10 text-bs-success"
+                  : "border-bs-border bg-bs-elevated text-bs-secondary"
+              }`}
             >
-              <Play className="w-3.5 h-3.5" /> Run Incremental Detection
+              <Radio className="w-3 h-3" /> {sseConnected ? "SSE Live" : "SSE Standby"}
+            </span>
+            {canWriteSiem && (
+              <button
+                type="button"
+                onClick={() => processMut.mutate()}
+                disabled={processMut.isPending}
+                className="inline-flex items-center gap-1 rounded bg-bs-accent hover:opacity-90 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                <Play className="w-3.5 h-3.5" /> Run Incremental Detection
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                overviewQ.refetch();
+                siemMetricsQ.refetch();
+              }}
+              className="inline-flex items-center gap-1 rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-xs text-bs-primary hover:bg-bs-hover"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh
             </button>
-          )}
-          <button
-            onClick={() => overviewQ.refetch()}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-soc-border px-3 py-1.5 text-xs"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Refresh
-          </button>
-        </div>
+          </div>
+        }
+      />
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <MetricCard
+          label="Total Ingested Events"
+          value={d.events_total.toLocaleString()}
+          subvalue="ECS/OCSF normalized store"
+          icon={<Activity className="w-4 h-4" />}
+          tone="accent"
+          onClick={onNavigate ? () => onNavigate("siem-events") : undefined}
+        />
+        <MetricCard
+          label="Processing Backlog"
+          value={d.processing_backlog.toLocaleString()}
+          subvalue="Unprocessed checkpoint delta"
+          tone={d.processing_backlog > 0 ? "medium" : "success"}
+        />
+        <MetricCard
+          label="Total Security Alerts"
+          value={d.alerts_total.toLocaleString()}
+          subvalue={`Open ${d.open_alerts} · Assigned ${d.assigned_alerts} · Resolved ${d.resolved_alerts}`}
+          icon={<ShieldAlert className="w-4 h-4" />}
+          onClick={onNavigate ? () => onNavigate("security-alerts") : undefined}
+        />
+        <MetricCard
+          label="Critical / High Alerts"
+          value={`${d.critical_alerts} / ${d.high_alerts}`}
+          subvalue="Deduplicated active triggers"
+          icon={<AlertTriangle className="w-4 h-4" />}
+          tone={d.critical_alerts > 0 ? "critical" : d.high_alerts > 0 ? "high" : "default"}
+          onClick={onNavigate ? () => onNavigate("security-alerts") : undefined}
+        />
+        <MetricCard
+          label="Detection Rule Coverage"
+          value={`${d.rules_with_active_telemetry}/${d.rules_total}`}
+          subvalue={`${d.detection_coverage_pct}% active telemetry sources`}
+          onClick={onNavigate ? () => onNavigate("detection-rules") : undefined}
+        />
+        <MetricCard
+          label="Mean Time to Acknowledge"
+          value={
+            d.mean_time_to_acknowledge_seconds !== null
+              ? `${d.mean_time_to_acknowledge_seconds}s`
+              : "Unavailable"
+          }
+          subvalue={d.mean_time_to_acknowledge_seconds !== null ? "Observed analyst MTTA" : "0 acknowledged alerts"}
+        />
+        <MetricCard
+          label="True / False Positive Rate"
+          value={
+            d.true_positive_rate !== null
+              ? `${(d.true_positive_rate * 100).toFixed(1)}% / ${((d.false_positive_rate || 0) * 100).toFixed(1)}%`
+              : "Unavailable"
+          }
+          subvalue={d.true_positive_rate !== null ? "Classified alerts only" : "0 classified alerts"}
+        />
+        <MetricCard
+          label="Rule Telemetry Health"
+          value={`${d.detection_coverage_pct}%`}
+          subvalue="Missing sources remain disabled"
+          tone="accent"
+          onClick={onNavigate ? () => onNavigate("mitre-coverage") : undefined}
+        />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {metrics.map((m) => {
-          const Icon = m.icon;
-          return (
-            <div
-              key={m.label}
-              className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4"
-            >
-              <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>{m.label}</span>
-                <Icon className="w-4 h-4 text-sky-400" />
-              </div>
-              <div className="mt-2 text-lg font-bold tabular-nums">{m.value}</div>
-            </div>
-          );
-        })}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <ChartPanel
+          title="Alert Severity & Lifecycle Distribution"
+          subtitle="Click slice or bar in Alert Review to filter"
+        >
+          <DonutChart
+            centerLabel="ALERTS"
+            slices={[
+              { label: "Critical", value: d.critical_alerts, colorVar: "--bs-critical" },
+              { label: "High", value: d.high_alerts, colorVar: "--bs-high" },
+              {
+                label: "Medium / Low",
+                value: Math.max(0, d.alerts_total - d.critical_alerts - d.high_alerts),
+                colorVar: "--bs-medium",
+              },
+            ]}
+            onSliceClick={onNavigate ? () => onNavigate("security-alerts") : undefined}
+          />
+        </ChartPanel>
+
+        <ChartPanel
+          title="Top Triggering Rules (Deduplicated Occurrences)"
+          subtitle="Total matched occurrences vs deduplicated alert volume"
+          empty={dedupTop.length === 0}
+        >
+          <HorizontalBarChart
+            items={dedupTop.map((r) => ({
+              label: `${r.rule_code} (${r.unique_alerts} alerts)`,
+              value: r.total_occurrences,
+            }))}
+            onBarClick={onNavigate ? () => onNavigate("detection-rules") : undefined}
+          />
+        </ChartPanel>
       </div>
 
       {canIngest && (
-        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3">
-          <div className="text-xs font-semibold">Detection Engineering Test Lab (Benign Synthetic Scenarios)</div>
+        <DashboardPanel
+          title="Detection Engineering Test Lab (Benign Synthetic Scenarios)"
+          subtitle="Generates structured synthetic events in the local sandbox to verify end-to-end rule & correlation paths"
+        >
           <div className="flex flex-wrap gap-2">
             {LAB_SCENARIOS.map((sc) => (
               <button
                 key={sc.id}
+                type="button"
                 onClick={() => labMut.mutate(sc.id)}
                 disabled={labMut.isPending}
-                className="rounded-lg border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 px-3 py-1.5 text-xs text-sky-300"
+                className="rounded border border-bs-accent/40 bg-bs-accent/10 hover:bg-bs-accent/20 px-3 py-1.5 text-xs font-medium text-bs-accent"
               >
                 {sc.label}
               </button>
             ))}
           </div>
           {labFeedback && (
-            <pre className="rounded bg-slate-950/60 p-2.5 text-[11px] font-mono text-emerald-300 overflow-x-auto">
+            <pre className="mt-3 rounded border border-bs-border bg-bs-app p-2.5 text-[11px] font-mono text-bs-success overflow-x-auto">
               {labFeedback}
             </pre>
           )}
-        </div>
+        </DashboardPanel>
       )}
 
       {liveFeed.length > 0 && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-1.5 text-xs">
-          <div className="font-semibold text-emerald-300">Live Alert Stream</div>
-          {liveFeed.map((item, idx) => (
-            <div key={idx} className="font-mono text-[11px] text-slate-300 truncate">
-              {item}
-            </div>
-          ))}
-        </div>
+        <DashboardPanel
+          title="Live Alert SSE Stream"
+          headerActions={<StatusBadge status="ACTIVE" />}
+        >
+          <div className="space-y-1">
+            {liveFeed.map((item, idx) => (
+              <div key={idx} className="font-mono text-[11px] text-bs-primary truncate">
+                {item}
+              </div>
+            ))}
+          </div>
+        </DashboardPanel>
       )}
     </div>
   );

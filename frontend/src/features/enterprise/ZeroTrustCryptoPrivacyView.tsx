@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, KeyRound, Lock, ShieldCheck, UserCheck } from "lucide-react";
+import {
+  DashboardPanel,
+  PageHeader,
+  SimulationIndicator,
+  StatusBadge,
+} from "../../components/soc";
 import { api } from "../../services/api";
 import type { UserSummary } from "../../types/api";
 
@@ -110,195 +116,204 @@ export function ZeroTrustCryptoPrivacyView({ currentUser }: { currentUser: UserS
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-lg font-bold flex items-center gap-2">
-          <KeyRound className="w-5 h-5 text-sky-400" />
-          Zero Trust, PAM, AES-256-GCM Vault, Merkle Anchors & DPDP Privacy
-        </h1>
-        <p className="text-xs text-slate-400">
-          Deterministic policy gates · Cryptography via AES-256-GCM & HMAC-SHA256
-        </p>
-      </div>
+      <PageHeader
+        title="Zero Trust, PAM, AES-256-GCM Vault, Merkle Anchors & DPDP Privacy"
+        subtitle="Deterministic Zero Trust policy gates · Authenticated AES-256-GCM vault & Ed25519 signed Merkle audit checkpoints."
+        badge={<SimulationIndicator />}
+        actions={<KeyRound className="w-4 h-4 text-bs-accent" />}
+      />
 
       {msg && (
-        <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-300">
+        <div className="rounded border border-bs-accent/40 bg-bs-accent/10 px-3 py-2 text-xs text-bs-accent">
           {msg}
         </div>
       )}
 
       <div className="grid lg:grid-cols-2 gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3">
-          <h2 className="text-sm font-semibold flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" /> Deterministic Zero Trust Policy
-            Engine
-          </h2>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <label className="space-y-1">
-              <span className="text-slate-400">Device Trust (0-100)</span>
-              <input
-                type="number"
-                step="5"
-                min="0"
-                max="100"
-                value={deviceTrust}
-                onChange={(e) => setDeviceTrust(Number(e.target.value))}
-                className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent px-2 py-1"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-slate-400">Entity Risk (0-100)</span>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                value={entityRisk}
-                onChange={(e) => setEntityRisk(Number(e.target.value))}
-                className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent px-2 py-1"
-              />
-            </label>
-          </div>
-          <button
-            onClick={() => ztMut.mutate()}
-            className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white"
-          >
-            Evaluate Access Policy
-          </button>
+        <DashboardPanel
+          title="Deterministic Zero Trust Policy Engine"
+          headerActions={<ShieldCheck className="w-4 h-4 text-bs-success" />}
+        >
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="space-y-1">
+                <span className="text-[11px] text-bs-muted">Device Trust (0–100)</span>
+                <input
+                  type="number"
+                  step="5"
+                  min="0"
+                  max="100"
+                  value={deviceTrust}
+                  onChange={(e) => setDeviceTrust(Number(e.target.value))}
+                  className="w-full rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono text-bs-primary"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-[11px] text-bs-muted">Entity Risk (0–100)</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={entityRisk}
+                  onChange={(e) => setEntityRisk(Number(e.target.value))}
+                  className="w-full rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono text-bs-primary"
+                />
+              </label>
+            </div>
+            <button
+              type="button"
+              onClick={() => ztMut.mutate()}
+              className="rounded bg-bs-accent px-3 py-1.5 font-semibold text-white"
+            >
+              Evaluate Access Policy
+            </button>
 
-          <hr className="border-slate-200 dark:border-soc-border" />
-          <h3 className="text-xs font-semibold flex items-center gap-1.5">
-            <UserCheck className="w-3.5 h-3.5 text-sky-400" /> JIT Privileged Access & Reviews
-          </h3>
-          <div className="flex flex-wrap gap-2">
-            <input
-              value={jitPriv}
-              onChange={(e) => setJitPriv(e.target.value)}
-              className="flex-1 rounded border border-slate-300 dark:border-soc-border bg-transparent px-2 py-1 text-xs"
-            />
-            <button
-              onClick={() => jitMut.mutate()}
-              className="rounded bg-amber-600 px-2.5 py-1 text-xs text-white"
-            >
-              Request JIT
-            </button>
-            <button
-              onClick={() => reviewMut.mutate()}
-              className="rounded bg-slate-700 px-2.5 py-1 text-xs text-white"
-            >
-              Run Access Review
-            </button>
-          </div>
-          <div className="text-[11px] text-slate-400">
-            Active Grants: {pamQ.data?.grants?.length ?? 0} · Reviews: {pamQ.data?.reviews?.length ?? 0}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3">
-          <h2 className="text-sm font-semibold flex items-center gap-2">
-            <Lock className="w-4 h-4 text-sky-400" /> Cryptographic Keys & Signed Merkle Audit
-            Checkpoints
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => rotateMut.mutate()}
-              className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white"
-            >
-              Rotate VAULT_AES_GCM Key
-            </button>
-            <button
-              onClick={() => chkMut.mutate()}
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white"
-            >
-              Create Signed Merkle Checkpoint
-            </button>
-          </div>
-          <div className="text-xs space-y-1 max-h-40 overflow-y-auto">
-            {(cryptoQ.data?.keys || []).map((k) => (
-              <div
-                key={String(k.key_id)}
-                className="flex justify-between border-b border-slate-100 dark:border-soc-border/40 py-1"
-              >
-                <span className="font-mono">{String(k.key_id)}</span>
-                <span className="text-slate-400">
-                  {String(k.purpose)} · v{String(k.version)} · {String(k.status)}
-                </span>
+            <div className="pt-3 border-t border-bs-border space-y-2">
+              <div className="text-xs font-semibold flex items-center gap-1.5 text-bs-primary">
+                <UserCheck className="w-3.5 h-3.5 text-bs-accent" /> JIT Privileged Access & Reviews
               </div>
-            ))}
+              <div className="flex flex-wrap gap-2">
+                <input
+                  value={jitPriv}
+                  onChange={(e) => setJitPriv(e.target.value)}
+                  className="flex-1 rounded border border-bs-border bg-bs-elevated px-2.5 py-1 font-mono text-bs-primary"
+                />
+                <button
+                  type="button"
+                  onClick={() => jitMut.mutate()}
+                  className="rounded bg-bs-high px-2.5 py-1 font-semibold text-white"
+                >
+                  Request JIT
+                </button>
+                <button
+                  type="button"
+                  onClick={() => reviewMut.mutate()}
+                  className="rounded border border-bs-border bg-bs-elevated hover:bg-bs-hover px-2.5 py-1 font-medium text-bs-primary"
+                >
+                  Run Access Review
+                </button>
+              </div>
+              <div className="text-[11px] font-mono text-bs-muted">
+                Active Grants: {pamQ.data?.grants?.length ?? 0} · Reviews: {pamQ.data?.reviews?.length ?? 0}
+              </div>
+            </div>
           </div>
-          <div className="text-xs">
-            Signed Checkpoints ({cryptoQ.data?.checkpoints?.length ?? 0}) · Encrypted Vault Blobs:{" "}
-            {cryptoQ.data?.encrypted_evidence?.length ?? 0}
+        </DashboardPanel>
+
+        <DashboardPanel
+          title="Cryptographic Keys & Signed Merkle Audit Checkpoints"
+          headerActions={<Lock className="w-4 h-4 text-bs-accent" />}
+        >
+          <div className="space-y-3 text-xs">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => rotateMut.mutate()}
+                className="rounded bg-bs-high px-3 py-1.5 font-semibold text-white"
+              >
+                Rotate VAULT_AES_GCM Key
+              </button>
+              <button
+                type="button"
+                onClick={() => chkMut.mutate()}
+                className="rounded bg-bs-success px-3 py-1.5 font-semibold text-white"
+              >
+                Create Signed Merkle Checkpoint
+              </button>
+            </div>
+            <div className="space-y-1 max-h-40 overflow-y-auto">
+              {(cryptoQ.data?.keys || []).map((k) => (
+                <div
+                  key={String(k.key_id)}
+                  className="flex justify-between border-b border-bs-border/50 py-1"
+                >
+                  <span className="font-mono text-bs-primary">{String(k.key_id)}</span>
+                  <span className="font-mono text-bs-muted">
+                    {String(k.purpose)} · v{String(k.version)} · {String(k.status)}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="font-mono text-[11px] text-bs-secondary">
+              Signed Checkpoints: {cryptoQ.data?.checkpoints?.length ?? 0} · Encrypted Vault Blobs:{" "}
+              {cryptoQ.data?.encrypted_evidence?.length ?? 0}
+            </div>
           </div>
-        </div>
+        </DashboardPanel>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3">
-          <h2 className="text-sm font-semibold">DPDP Act Data Privacy & Legal-Hold Governance</h2>
-          <div className="flex gap-2">
-            <input
-              value={subjectRef}
-              onChange={(e) => setSubjectRef(e.target.value)}
-              className="flex-1 rounded border border-slate-300 dark:border-soc-border bg-transparent px-2 py-1 text-xs"
-              placeholder="Customer reference"
-            />
-            <button
-              onClick={() => dpdpMut.mutate()}
-              className="rounded bg-sky-600 px-3 py-1 text-xs text-white"
-            >
-              Simulate Erasure Request
-            </button>
-          </div>
-          <div className="space-y-1 text-xs max-h-36 overflow-y-auto">
-            {(privQ.data?.subject_requests || []).map((q) => (
-              <div
-                key={String(q.id)}
-                className="flex justify-between rounded bg-slate-900/30 px-2 py-1"
+        <DashboardPanel title="DPDP Act Data Privacy & Legal-Hold Governance">
+          <div className="space-y-3 text-xs">
+            <div className="flex gap-2">
+              <input
+                value={subjectRef}
+                onChange={(e) => setSubjectRef(e.target.value)}
+                className="flex-1 rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono text-bs-primary"
+                placeholder="Customer reference"
+              />
+              <button
+                type="button"
+                onClick={() => dpdpMut.mutate()}
+                className="rounded bg-bs-accent px-3 py-1.5 font-semibold text-white"
               >
-                <span className="font-mono">{String(q.request_code)}</span>
-                <span className="text-amber-300">{String(q.status)}</span>
-              </div>
-            ))}
+                Simulate Erasure Request
+              </button>
+            </div>
+            <div className="space-y-1 max-h-36 overflow-y-auto">
+              {(privQ.data?.subject_requests || []).map((q) => (
+                <div key={String(q.id)} className="soc-panel-elevated flex justify-between px-2.5 py-1.5">
+                  <span className="font-mono text-bs-primary">{String(q.request_code)}</span>
+                  <StatusBadge status={String(q.status)} />
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        </DashboardPanel>
 
-        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Assets, Config Drift & Control Tests</h2>
+        <DashboardPanel
+          title="Assets, Config Drift & Automated Control Assurance"
+          headerActions={
             <div className="flex gap-1.5">
               <button
+                type="button"
                 onClick={() => driftMut.mutate()}
-                className="rounded bg-slate-700 px-2.5 py-1 text-xs text-white"
+                className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1 text-xs font-medium text-bs-primary hover:bg-bs-hover"
               >
                 Scan Drift
               </button>
               <button
+                type="button"
                 onClick={() => testCtrlMut.mutate()}
-                className="rounded bg-emerald-600 px-2.5 py-1 text-xs text-white"
+                className="rounded bg-bs-success px-2.5 py-1 text-xs font-semibold text-white"
               >
                 Run Control Tests
               </button>
             </div>
+          }
+        >
+          <div className="space-y-2 text-xs">
+            <div className="font-mono text-[11px] text-bs-muted">
+              Assets Tracked: {driftQ.data?.assets?.length ?? 0} · Drift Findings:{" "}
+              {driftQ.data?.drift_findings?.length ?? 0}
+            </div>
+            <div className="space-y-1 max-h-36 overflow-y-auto">
+              {(driftQ.data?.control_tests || []).map((t) => (
+                <div
+                  key={String(t.test_code)}
+                  className="flex items-center justify-between border-b border-bs-border/50 py-1"
+                >
+                  <span className="text-bs-primary">
+                    <CheckCircle2 className="w-3 h-3 inline mr-1 text-bs-success" />
+                    <strong className="font-mono">{String(t.test_code)}</strong>{" "}
+                    {String(t.actual_result)}
+                  </span>
+                  <span className="text-[10px] text-bs-muted">{String(t.limitations)}</span>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="text-xs text-slate-400">
-            Assets Tracked: {driftQ.data?.assets?.length ?? 0} · Drift Findings:{" "}
-            {driftQ.data?.drift_findings?.length ?? 0}
-          </div>
-          <div className="space-y-1 text-xs max-h-36 overflow-y-auto">
-            {(driftQ.data?.control_tests || []).map((t) => (
-              <div
-                key={String(t.test_code)}
-                className="flex items-center justify-between border-b border-slate-100 dark:border-soc-border/40 py-1"
-              >
-                <span>
-                  <CheckCircle2 className="w-3 h-3 inline mr-1 text-emerald-400" />
-                  <strong className="font-mono">{String(t.test_code)}</strong>{" "}
-                  {String(t.actual_result)}
-                </span>
-                <span className="text-[10px] text-slate-400">{String(t.limitations)}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        </DashboardPanel>
       </div>
     </div>
   );

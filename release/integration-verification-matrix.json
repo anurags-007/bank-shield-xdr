@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.2",
+  "release_candidate": "v1.2.0-profile-a-lab",
+  "evaluated_at_utc": "2026-12-26T17:40:00Z",
+  "integrations": [
+    {
+      "component": "BANK-SHIELD FastAPI + React (Profile A Native)",
+      "profile": "A",
+      "status": "LIVE_LAB_VERIFIED",
+      "verification_method": "Live SQLite WAL + Uvicorn + Playwright Chrome E2E + 60 pytest suites",
+      "error_details": null
+    },
+    {
+      "component": "Prometheus /metrics Exporter (App Endpoint)",
+      "profile": "A",
+      "status": "LIVE_LAB_VERIFIED",
+      "verification_method": "HTTP GET /metrics verified live via FastAPI TestClient & Uvicorn",
+      "error_details": null
+    },
+    {
+      "component": "NetworkX Mule Graph Engine",
+      "profile": "A",
+      "status": "LIVE_LAB_VERIFIED",
+      "verification_method": "Live community detection, 15 rules, zero reconciliation delta",
+      "error_details": null
+    },
+    {
+      "component": "Wazuh Manager & Agent Adapter",
+      "profile": "B",
+      "status": "FIXTURE_VERIFIED",
+      "verification_method": "Fixture alert JSON normalization tested in test_phase3_siem_rules_alerts.py; live server BLOCKED",
+      "error_details": "Docker/WSL2 unavailable on host"
+    },
+    {
+      "component": "OpenSearch / Wazuh Indexer",
+      "profile": "B",
+      "status": "FIXTURE_VERIFIED",
+      "verification_method": "Adapter contract tested via pytest; live TLS OpenSearch cluster BLOCKED",
+      "error_details": "Docker/WSL2 unavailable on host"
+    },
+    {
+      "component": "Suricata EVE & Zeek JSON Adapters",
+      "profile": "B",
+      "status": "FIXTURE_VERIFIED",
+      "verification_method": "EVE & Zeek JSON parsing verified against lab fixtures in Phase 6/12 tests",
+      "error_details": "Docker unavailable on host for live PCAP daemon"
+    },
+    {
+      "component": "Keycloak OIDC / JWKS Verifier",
+      "profile": "B",
+      "status": "FIXTURE_VERIFIED",
+      "verification_method": "RS256 JWKS verification + PKCE S256 tested with local RSA keys in test_phase10",
+      "error_details": "Live Keycloak container BLOCKED on host"
+    },
+    {
+      "component": "PostgreSQL 16 + psycopg",
+      "profile": "B",
+      "status": "BLOCKED",
+      "verification_method": "SQLAlchemy migrations idempotent; live PostgreSQL instance absent on Windows host",
+      "error_details": "psql / pg_isready / docker NOT_FOUND"
+    },
+    {
+      "component": "Valkey 8 Cache / Broker",
+      "profile": "B",
+      "status": "BLOCKED",
+      "verification_method": "Rate-limit & cache contracts implemented; live Valkey server absent on host",
+      "error_details": "docker NOT_FOUND"
+    },
+    {
+      "component": "Neo4j 5 Community Edition",
+      "profile": "B",
+      "status": "BLOCKED",
+      "verification_method": "Parameterized Cypher sync implemented; live Neo4j Bolt port 7687 unreachable",
+      "error_details": "docker NOT_FOUND"
+    },
+    {
+      "component": "MISP / STIX / TAXII Feeds",
+      "profile": "B",
+      "status": "FIXTURE_VERIFIED",
+      "verification_method": "DNS-pinned SSRF egress controls + local synthetic STIX/URLhaus cache verified",
+      "error_details": "External internet & live MISP server not polled"
+    },
+    {
+      "component": "Shuffle Community Edition",
+      "profile": "B",
+      "status": "BLOCKED",
+      "verification_method": "Native Python DAG SOAR engine verified; Shuffle container absent on host",
+      "error_details": "docker NOT_FOUND"
+    },
+    {
+      "component": "Prometheus / Grafana / OTel Stack",
+      "profile": "B",
+      "status": "BLOCKED",
+      "verification_method": "Container definitions hardened; live Docker observability stack absent",
+      "error_details": "docker NOT_FOUND"
+    },
+    {
+      "component": "OpenBao Secrets Engine",
+      "profile": "B",
+      "status": "BLOCKED",
+      "verification_method": "Profile B compose group configured; live OpenBao absent on host",
+      "error_details": "docker NOT_FOUND"
+    }
+  ]
+}

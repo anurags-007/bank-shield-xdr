@@ -1,0 +1,146 @@
+{
+  "schema_version": "1.2",
+  "total_screenshots": 24,
+  "viewports_tested": [
+    "1920x1080",
+    "1366x768",
+    "1280x720",
+    "768x1024",
+    "390x844"
+  ],
+  "themes_verified": [
+    "dark",
+    "light"
+  ],
+  "routes": [
+    {
+      "sidebar_label": "SOC Overview",
+      "screenshot": "02-security-overview.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Threat Hunting & Policy",
+      "screenshot": "03-threat-hunting.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "SIEM Events",
+      "screenshot": "04-security-events.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Security Alerts",
+      "screenshot": "05-incident-review.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "MITRE ATT&CK",
+      "screenshot": "06-mitre-attack.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Endpoint Security",
+      "screenshot": "07-endpoint-security.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Network Security",
+      "screenshot": "08-network-security.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Network Security",
+      "screenshot": "09-threat-intelligence.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Fraud Intelligence",
+      "screenshot": "10-fraud-overview.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "XAI & Fraud Reviews",
+      "screenshot": "11-fraud-investigation.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Mule Account Graph",
+      "screenshot": "12-mule-account-graph.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Unified Investigations",
+      "screenshot": "13-unified-investigation.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Banking Overview",
+      "screenshot": "14-banking-overview.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Maker-Checker Queue",
+      "screenshot": "15-maker-checker-queue.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "SOAR Playbooks",
+      "screenshot": "16-soar-playbooks.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Incident Management",
+      "screenshot": "17-incident-response.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Digital Forensics",
+      "screenshot": "18-digital-forensics.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "CISO & Enterprise GRC",
+      "screenshot": "19-ciso-dashboard.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Compliance & Controls",
+      "screenshot": "20-compliance.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Sources & Integrations",
+      "screenshot": "21-integration-health.png",
+      "horizontal_overflow": false,
+      "verified": true
+    },
+    {
+      "sidebar_label": "Observability, DR & SBOM",
+      "screenshot": "22-system-monitoring.png",
+      "horizontal_overflow": false,
+      "verified": true
+    }
+  ],
+  "page_errors": [],
+  "console_errors": [],
+  "server_500s": []
+}

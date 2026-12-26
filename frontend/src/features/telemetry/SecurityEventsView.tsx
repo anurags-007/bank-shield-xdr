@@ -1,10 +1,25 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
+import {
+  DataTable,
+  ErrorState,
+  EventInspector,
+  FilterBar,
+  LoadingSkeleton,
+  PageHeader,
+  SearchBar,
+  SeverityBadge,
+  SimulationIndicator,
+  type DataColumn,
+} from "../../components/soc";
+import { useSocWorkspace } from "../../contexts/SocWorkspaceContext";
 import { api, getStoredTokens } from "../../services/api";
+import type { SecurityEventOut } from "../../types/api";
 import { formatTimestamp } from "../../utils/time";
 
 export function SecurityEventsView() {
+  const { timezone } = useSocWorkspace();
   const [page, setPage] = useState(1);
   const [severity, setSeverity] = useState("");
   const [category, setCategory] = useState("");
@@ -34,54 +49,116 @@ export function SecurityEventsView() {
     URL.revokeObjectURL(url);
   }
 
-  const sevBadge = (sev: string) => {
-    switch (sev) {
-      case "CRITICAL":
-        return "bg-rose-500/20 text-rose-400 border border-rose-500/40";
-      case "HIGH":
-        return "bg-orange-500/20 text-orange-400 border border-orange-500/40";
-      case "MEDIUM":
-        return "bg-amber-500/20 text-amber-400 border border-amber-500/40";
-      default:
-        return "bg-sky-500/15 text-sky-400 border border-sky-500/30";
-    }
-  };
+  const columns: DataColumn<SecurityEventOut>[] = [
+    {
+      key: "occurred_at",
+      header: `Timestamp (${timezone === "Asia/Kolkata" ? "IST" : "UTC"})`,
+      mono: true,
+      sortValue: (ev) => ev.occurred_at,
+      render: (ev) => (
+        <span className="whitespace-nowrap">{formatTimestamp(ev.occurred_at, timezone)}</span>
+      ),
+    },
+    {
+      key: "severity",
+      header: "Severity",
+      sortValue: (ev) => ev.severity,
+      render: (ev) => <SeverityBadge severity={ev.severity} />,
+    },
+    {
+      key: "category",
+      header: "Category",
+      mono: true,
+      render: (ev) => ev.category,
+    },
+    {
+      key: "source",
+      header: "Source",
+      mono: true,
+      render: (ev) => ev.source_type || "banking_app",
+    },
+    {
+      key: "event_type",
+      header: "Event Type",
+      mono: true,
+      render: (ev) => ev.event_type,
+    },
+    {
+      key: "ip_address",
+      header: "Source IP",
+      mono: true,
+      render: (ev) => ev.ip_address || "—",
+    },
+    {
+      key: "destination_ip",
+      header: "Dest IP",
+      mono: true,
+      defaultHidden: true,
+      render: (ev) => ev.destination_ip || "—",
+    },
+    {
+      key: "hostname",
+      header: "Hostname",
+      mono: true,
+      defaultHidden: true,
+      render: (ev) => ev.hostname || "—",
+    },
+    {
+      key: "rule_id",
+      header: "Rule ID",
+      mono: true,
+      defaultHidden: true,
+      render: (ev) => ev.rule_id || "—",
+    },
+    {
+      key: "correlation_id",
+      header: "Correlation ID",
+      mono: true,
+      defaultHidden: true,
+      render: (ev) => ev.correlation_id || "—",
+    },
+    {
+      key: "summary",
+      header: "Event Summary",
+      render: (ev) => <span className="text-bs-primary">{ev.summary}</span>,
+    },
+  ];
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-xl font-semibold">SIEM Event Explorer (ECS/OCSF Schema v2.0)</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Normalized telemetry across banking, auth, API, Wazuh, Suricata, and Zeek adapters.
-          </p>
-        </div>
-        <button
-          onClick={handleExportCsv}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-soc-border px-3 py-1.5 text-xs hover:bg-slate-100 dark:hover:bg-soc-panel"
-        >
-          <Download className="w-3.5 h-3.5" /> Export Safe CSV
-        </button>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Security Events Explorer (ECS/OCSF v2.0)"
+        subtitle="Normalized telemetry stream across banking transactions, auth, API, Wazuh, Suricata, and Zeek adapters. Click any chevron to inspect raw fields."
+        badge={<SimulationIndicator />}
+        actions={
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 rounded border border-bs-border bg-bs-elevated px-3 py-1.5 text-xs font-medium text-bs-primary hover:bg-bs-hover"
+          >
+            <Download className="w-3.5 h-3.5" /> Export Safe CSV
+          </button>
+        }
+      />
 
-      <div className="flex flex-wrap gap-2">
-        <input
-          type="text"
+      <FilterBar densityToggle>
+        <SearchBar
           value={search}
-          onChange={(e) => {
+          onChange={(v) => {
             setPage(1);
-            setSearch(e.target.value);
+            setSearch(v);
           }}
           placeholder="Search event type, IP, or summary..."
-          className="rounded-lg border border-slate-300 dark:border-soc-border bg-white dark:bg-soc-surface px-3 py-1.5 text-xs"
+          className="w-64"
         />
         <select
+          aria-label="Filter by severity"
           value={severity}
           onChange={(e) => {
             setPage(1);
             setSeverity(e.target.value);
           }}
-          className="rounded-lg border border-slate-300 dark:border-soc-border bg-white dark:bg-soc-surface px-2.5 py-1.5 text-xs"
+          className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-xs text-bs-primary"
         >
           <option value="">All Severities</option>
           {["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"].map((s) => (
@@ -91,12 +168,13 @@ export function SecurityEventsView() {
           ))}
         </select>
         <select
+          aria-label="Filter by category"
           value={category}
           onChange={(e) => {
             setPage(1);
             setCategory(e.target.value);
           }}
-          className="rounded-lg border border-slate-300 dark:border-soc-border bg-white dark:bg-soc-surface px-2.5 py-1.5 text-xs"
+          className="rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 text-xs text-bs-primary"
         >
           <option value="">All Categories</option>
           {[
@@ -117,67 +195,46 @@ export function SecurityEventsView() {
             </option>
           ))}
         </select>
-      </div>
+      </FilterBar>
 
-      <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 overflow-x-auto">
-        {eventsQ.isLoading ? (
-          <p className="text-xs text-slate-400">Loading security events...</p>
-        ) : (
-          <>
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 dark:border-soc-border text-slate-400">
-                <tr>
-                  <th className="py-2 pr-3">Occurred (IST)</th>
-                  <th className="py-2 pr-3">Severity</th>
-                  <th className="py-2 pr-3">Category</th>
-                  <th className="py-2 pr-3">Event Type</th>
-                  <th className="py-2 pr-3">IP</th>
-                  <th className="py-2">Summary</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/60 dark:divide-soc-border">
-                {(eventsQ.data?.items || []).map((ev) => (
-                  <tr key={ev.id}>
-                    <td className="py-2 pr-3 whitespace-nowrap">{formatTimestamp(ev.occurred_at)}</td>
-                    <td className="py-2 pr-3">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${sevBadge(ev.severity)}`}
-                      >
-                        {ev.severity}
-                      </span>
-                    </td>
-                    <td className="py-2 pr-3 font-mono">{ev.category}</td>
-                    <td className="py-2 pr-3 font-mono">{ev.event_type}</td>
-                    <td className="py-2 pr-3 font-mono text-[11px]">{ev.ip_address}</td>
-                    <td className="py-2">{ev.summary}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {eventsQ.data && (
-              <div className="mt-3 flex justify-between text-xs text-slate-400">
-                <span>Total Events: {eventsQ.data.total}</span>
-                <div className="flex gap-2">
-                  <button
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => p - 1)}
-                    className="rounded border border-slate-300 dark:border-soc-border px-2 py-1 disabled:opacity-40"
-                  >
-                    Prev
-                  </button>
-                  <button
-                    disabled={page * 20 >= eventsQ.data.total}
-                    onClick={() => setPage((p) => p + 1)}
-                    className="rounded border border-slate-300 dark:border-soc-border px-2 py-1 disabled:opacity-40"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+      {eventsQ.isLoading ? (
+        <LoadingSkeleton rows={8} />
+      ) : eventsQ.isError ? (
+        <ErrorState error={eventsQ.error} onRetry={() => eventsQ.refetch()} />
+      ) : (
+        <DataTable
+          rows={eventsQ.data?.items || []}
+          columns={columns}
+          rowKey={(ev) => ev.id}
+          columnSelector
+          renderExpandedRow={(ev) => (
+            <EventInspector
+              fields={[
+                { label: "Event ID", value: ev.id, mono: true, copyable: true },
+                { label: "Source Type", value: ev.source_type, mono: true },
+                { label: "Category", value: ev.category, mono: true },
+                { label: "Source IP", value: ev.ip_address, mono: true, copyable: true },
+                { label: "Actor User", value: ev.actor_user_id, mono: true, copyable: true },
+                { label: "Account ID", value: ev.bank_account_id, mono: true, copyable: true },
+                { label: "Transaction ID", value: ev.transaction_id, mono: true, copyable: true },
+                { label: "Correlation ID", value: ev.correlation_id, mono: true, copyable: true },
+                { label: "Synthetic Label", value: ev.synthetic_label, mono: true },
+              ]}
+              rawJson={ev}
+            />
+          )}
+          pagination={
+            eventsQ.data
+              ? {
+                  page,
+                  total: eventsQ.data.total,
+                  pageSize: 20,
+                  onPageChange: setPage,
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }

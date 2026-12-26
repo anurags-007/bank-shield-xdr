@@ -1,8 +1,20 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldAlert, UserCheck } from "lucide-react";
+import {
+  DashboardPanel,
+  DataTable,
+  EmptyState,
+  MetricCard,
+  PageHeader,
+  RiskIndicator,
+  SeverityBadge,
+  SimulationIndicator,
+  StatusBadge,
+  type DataColumn,
+} from "../../components/soc";
 import { api } from "../../services/api";
-import type { UserSummary } from "../../types/api";
+import type { SecurityEntityProfileItem, UserSummary } from "../../types/api";
 
 export function AtoUebaRiskView({ currentUser }: { currentUser: UserSummary }) {
   const qc = useQueryClient();
@@ -72,260 +84,233 @@ export function AtoUebaRiskView({ currentUser }: { currentUser: UserSummary }) {
 
   const ov = overviewQ.data;
 
+  const entityCols: DataColumn<SecurityEntityProfileItem>[] = [
+    { key: "lbl", header: "Entity Label", render: (e) => <span className="font-semibold">{e.display_label}</span> },
+    { key: "type", header: "Type / Role", mono: true, render: (e) => `${e.entity_type} · ${e.role_or_category}` },
+    { key: "alerts", header: "Alerts", align: "right", mono: true, render: (e) => e.associated_alert_count },
+    {
+      key: "risk",
+      header: "Unified Risk",
+      sortValue: (e) => e.latest_risk_score,
+      render: (e) => <RiskIndicator score={e.latest_risk_score} />,
+    },
+    { key: "tier", header: "Tier", render: (e) => <SeverityBadge severity={e.latest_risk_tier} /> },
+    {
+      key: "act",
+      header: "Action",
+      align: "right",
+      render: (e) => (
+        <button
+          type="button"
+          disabled={!canWriteUeba || entityRiskMut.isPending}
+          onClick={() => entityRiskMut.mutate(e.id)}
+          className="rounded bg-bs-accent hover:opacity-90 disabled:opacity-50 px-2.5 py-1 text-[11px] font-semibold text-white"
+        >
+          Recompute Risk
+        </button>
+      ),
+    },
+  ];
+
+  const evalCols: DataColumn<NonNullable<typeof evalQ.data>["metrics"][number]>[] = [
+    { key: "alg", header: "Algorithm", render: (m) => <span className="font-semibold">{m.algorithm}</span> },
+    { key: "prof", header: "Profile", mono: true, render: (m) => m.dataset_profile },
+    { key: "prec", header: "Precision", align: "right", mono: true, render: (m) => m.precision },
+    { key: "rec", header: "Recall", align: "right", mono: true, render: (m) => m.recall },
+    { key: "f1", header: "F1", align: "right", mono: true, render: (m) => m.f1_score },
+    { key: "fpr", header: "FPR", align: "right", mono: true, render: (m) => m.false_positive_rate },
+    {
+      key: "stat",
+      header: "Mode",
+      render: (m) => <StatusBadge status={m.is_experimental ? "SIMULATED" : "ACTIVE"} />,
+    },
+  ];
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            <UserCheck className="w-5 h-5 text-sky-400" />
-            Account Takeover, UEBA & Unified Entity Risk
-          </h1>
-          <p className="text-xs text-slate-400">
-            18 ATO indicators, privacy-minimized UEBA baselines, peer cohorts, and 0-100 entity risk
-            scoring (no automatic permanent customer freezes).
-          </p>
-        </div>
-        <div className="flex gap-1.5">
-          {(
-            [
-              ["ato", "ATO Risk Assessments"],
-              ["entities", "Unified Entity Profiles"],
-              ["ueba", "UEBA & Peer Groups"],
-              ["eval", "Algorithm Benchmark"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              onClick={() => setTab(id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${
-                tab === id
-                  ? "bg-sky-500/20 border-sky-500/40 text-sky-300"
-                  : "border-slate-300 dark:border-soc-border text-slate-400"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PageHeader
+        title="Account Takeover, UEBA & Unified Entity Risk"
+        subtitle="18 ATO indicators, privacy-minimized UEBA rolling baselines, peer cohorts, and 0–100 entity risk scoring without automatic customer lockouts."
+        badge={<SimulationIndicator />}
+        actions={
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ["ato", "ATO Risk Assessments"],
+                ["entities", "Unified Entity Profiles"],
+                ["ueba", "UEBA & Peer Groups"],
+                ["eval", "Algorithm Benchmark"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className={`rounded px-3 py-1.5 text-xs font-medium border ${
+                  tab === id
+                    ? "bg-bs-navSelected border-bs-accent text-bs-primary"
+                    : "border-bs-border bg-bs-elevated text-bs-secondary hover:bg-bs-hover"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       {ov && (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
-          <div className="rounded-lg border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-3">
-            <div className="text-slate-400">Security Entities</div>
-            <div className="text-lg font-bold">{ov.entity_profiles}</div>
-          </div>
-          <div className="rounded-lg border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-3">
-            <div className="text-slate-400">ATO Assessments</div>
-            <div className="text-lg font-bold">{ov.ato_assessments}</div>
-          </div>
-          <div className="rounded-lg border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-3">
-            <div className="text-slate-400">High/Crit ATO</div>
-            <div className="text-lg font-bold text-rose-400">{ov.ato_high_or_critical}</div>
-          </div>
-          <div className="rounded-lg border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-3">
-            <div className="text-slate-400">UEBA Baselines</div>
-            <div className="text-lg font-bold">{ov.ueba_baselines}</div>
-          </div>
-          <div className="rounded-lg border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-3">
-            <div className="text-slate-400">Peer Groups</div>
-            <div className="text-lg font-bold">{ov.peer_groups}</div>
-          </div>
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <MetricCard
+            label="Security Entities"
+            value={ov.entity_profiles}
+            icon={<UserCheck className="w-4 h-4" />}
+          />
+          <MetricCard label="ATO Assessments" value={ov.ato_assessments} tone="accent" />
+          <MetricCard
+            label="High/Crit ATO"
+            value={ov.ato_high_or_critical}
+            tone={ov.ato_high_or_critical > 0 ? "critical" : "default"}
+          />
+          <MetricCard label="UEBA Baselines" value={ov.ueba_baselines} />
+          <MetricCard label="Peer Groups" value={ov.peer_groups} />
         </div>
       )}
 
       {tab === "ato" && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 flex flex-wrap items-center gap-3">
-            <select
-              value={custId}
-              onChange={(e) => setCustId(e.target.value)}
-              className="rounded-lg border border-slate-300 dark:border-soc-border bg-transparent px-3 py-1.5 text-xs"
-            >
-              <option value="">Select Synthetic Customer...</option>
-              {(customersQ.data?.items ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.customer_code} — {c.full_name}
-                </option>
-              ))}
-            </select>
-            <button
-              disabled={!canWriteAto || assessAtoMut.isPending}
-              onClick={() => assessAtoMut.mutate()}
-              className="rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white px-3 py-1.5 text-xs font-medium"
-            >
-              {assessAtoMut.isPending ? "Scoring..." : "Run 18-Indicator ATO Risk Assessment"}
-            </button>
-            <span className="text-[11px] text-amber-400 flex items-center gap-1">
-              <ShieldAlert className="w-3.5 h-3.5" />
-              Risk score (0-100) only — not a calibrated compromise probability.
-            </span>
-          </div>
-
-          <div className="space-y-2">
-            {(atoQ.data ?? []).map((a) => (
-              <div
-                key={a.id}
-                className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2"
+          <DashboardPanel title="Execute 18-Indicator ATO Risk Assessment">
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <select
+                value={custId}
+                onChange={(e) => setCustId(e.target.value)}
+                className="rounded border border-bs-border bg-bs-elevated px-3 py-1.5 text-bs-primary"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-semibold">
-                    {a.assessment_code} · Subject{" "}
-                    <span className="font-mono text-slate-400">{a.subject_ref}</span>
+                <option value="">Select Synthetic Customer...</option>
+                {(customersQ.data?.items ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.customer_code} — {c.full_name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={!canWriteAto || assessAtoMut.isPending}
+                onClick={() => assessAtoMut.mutate()}
+                className="rounded bg-bs-accent hover:opacity-90 disabled:opacity-50 text-white px-3 py-1.5 font-semibold"
+              >
+                {assessAtoMut.isPending ? "Scoring..." : "Run 18-Indicator ATO Risk Assessment"}
+              </button>
+              <span className="text-[11px] text-bs-medium flex items-center gap-1">
+                <ShieldAlert className="w-3.5 h-3.5" />
+                Heuristic 0–100 risk score only — not a calibrated compromise probability.
+              </span>
+            </div>
+          </DashboardPanel>
+
+          {(atoQ.data ?? []).length === 0 ? (
+            <EmptyState title="No ATO Assessments Recorded" />
+          ) : (
+            <div className="space-y-2.5">
+              {(atoQ.data ?? []).map((a) => (
+                <DashboardPanel
+                  key={a.id}
+                  title={`${a.assessment_code} · Subject ${a.subject_ref}`}
+                  headerActions={
+                    <div className="flex items-center gap-2">
+                      <RiskIndicator score={a.ato_risk_score} label={`(conf ${a.confidence})`} />
+                      <SeverityBadge severity={a.risk_tier} />
+                    </div>
+                  }
+                >
+                  {a.indicators.length > 0 && (
+                    <ul className="text-xs text-bs-primary list-disc pl-5 space-y-1">
+                      {a.indicators.map((ind) => (
+                        <li key={ind.code}>
+                          <strong className="font-mono text-bs-accent">{ind.code}</strong> ({ind.name}):{" "}
+                          {ind.summary}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="mt-2 text-[11px] text-bs-muted">
+                    Legitimate alternatives: {a.legitimate_alternatives.join(" | ")}
                   </div>
-                  <span
-                    className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                      a.risk_tier === "CRITICAL" || a.risk_tier === "HIGH"
-                        ? "bg-rose-500/20 text-rose-300"
-                        : "bg-emerald-500/20 text-emerald-300"
-                    }`}
-                  >
-                    {a.ato_risk_score}/100 ({a.risk_tier}) · conf {a.confidence}
-                  </span>
-                </div>
-                {a.indicators.length > 0 && (
-                  <ul className="text-xs text-slate-300 list-disc pl-5 space-y-0.5">
-                    {a.indicators.map((ind) => (
-                      <li key={ind.code}>
-                        <strong>{ind.code}</strong> ({ind.name}): {ind.summary}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div className="text-[11px] text-slate-400">
-                  Legitimate alternatives: {a.legitimate_alternatives.join(" | ")}
-                </div>
-              </div>
-            ))}
-          </div>
+                </DashboardPanel>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {tab === "entities" && (
-        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="border-b border-slate-200 dark:border-soc-border text-slate-400">
-              <tr>
-                <th className="p-3">Entity</th>
-                <th className="p-3">Type / Role</th>
-                <th className="p-3">Alerts</th>
-                <th className="p-3">Risk Score</th>
-                <th className="p-3">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(entitiesQ.data ?? []).map((e) => (
-                <tr key={e.id} className="border-b border-slate-200/50 dark:border-soc-border/40">
-                  <td className="p-3 font-medium">{e.display_label}</td>
-                  <td className="p-3 text-slate-400">
-                    {e.entity_type} · {e.role_or_category}
-                  </td>
-                  <td className="p-3">{e.associated_alert_count}</td>
-                  <td className="p-3 font-semibold">
-                    {e.latest_risk_score}/100 ({e.latest_risk_tier})
-                  </td>
-                  <td className="p-3">
-                    <button
-                      disabled={!canWriteUeba || entityRiskMut.isPending}
-                      onClick={() => entityRiskMut.mutate(e.id)}
-                      className="px-2.5 py-1 rounded bg-sky-600/80 hover:bg-sky-500 text-white text-[11px]"
-                    >
-                      Recompute Unified Risk
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DashboardPanel title="Unified Security Entity Profiles" noPadding>
+          <DataTable
+            rows={entitiesQ.data ?? []}
+            columns={entityCols}
+            rowKey={(e) => e.id}
+          />
+        </DashboardPanel>
       )}
 
       {tab === "ueba" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-slate-400">
-              Cold-start guard enforces min 5 observations; confirmed incident periods excluded.
-            </span>
+        <DashboardPanel
+          title="UEBA Rolling Baselines & Peer Cohorts"
+          subtitle="Cold-start guard enforces >= 5 observations; confirmed incident windows are excluded from baseline math."
+          headerActions={
             <button
+              type="button"
               disabled={!canWriteUeba || computeBaseMut.isPending}
               onClick={() => computeBaseMut.mutate()}
-              className="rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white px-3 py-1.5 text-xs font-medium"
+              className="rounded bg-bs-accent hover:opacity-90 disabled:opacity-50 text-white px-3 py-1.5 text-xs font-semibold"
             >
               {computeBaseMut.isPending ? "Building..." : "Recompute Rolling Baselines & Peers"}
             </button>
-          </div>
-          <div className="grid md:grid-cols-2 gap-3">
+          }
+        >
+          <div className="grid md:grid-cols-2 gap-3 text-xs">
             {(uebaQ.data?.peer_groups ?? []).map((pg) => (
-              <div
-                key={pg.id}
-                className="rounded-lg border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-3 flex justify-between text-xs"
-              >
+              <div key={pg.id} className="soc-panel-elevated p-3 flex justify-between items-center">
                 <div>
-                  <div className="font-semibold">{pg.name}</div>
-                  <div className="text-slate-400">
+                  <div className="font-semibold text-bs-primary">{pg.name}</div>
+                  <div className="font-mono text-[11px] text-bs-muted">
                     {pg.group_code} · Scope {pg.scope}
                   </div>
                 </div>
-                <div className="font-bold text-sky-400">{pg.member_count} members</div>
+                <div className="font-mono font-bold text-bs-accent">{pg.member_count} members</div>
               </div>
             ))}
           </div>
-        </div>
+        </DashboardPanel>
       )}
 
       {tab === "eval" && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 flex items-center gap-3">
-            <select
-              value={profileSize}
-              onChange={(e) => setProfileSize(e.target.value as "micro" | "small")}
-              className="rounded-lg border border-slate-300 dark:border-soc-border bg-transparent px-3 py-1.5 text-xs"
-            >
-              <option value="micro">Micro (40 customers, 1,200 events)</option>
-              <option value="small">Small (200 customers, 10,000 events)</option>
-            </select>
-            <button
-              disabled={!canWriteUeba || compareMut.isPending}
-              onClick={() => compareMut.mutate()}
-              className="rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white px-3 py-1.5 text-xs font-medium"
-            >
-              {compareMut.isPending ? "Evaluating..." : "Compare Statistical & Experimental ML"}
-            </button>
-          </div>
-          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="border-b border-slate-200 dark:border-soc-border text-slate-400">
-                <tr>
-                  <th className="p-3">Algorithm</th>
-                  <th className="p-3">Profile</th>
-                  <th className="p-3">Precision</th>
-                  <th className="p-3">Recall</th>
-                  <th className="p-3">F1</th>
-                  <th className="p-3">FPR</th>
-                  <th className="p-3">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(evalQ.data?.metrics ?? []).map((m, idx) => (
-                  <tr key={`${m.algorithm}-${idx}`} className="border-b border-slate-200/40 dark:border-soc-border/40">
-                    <td className="p-3 font-medium">{m.algorithm}</td>
-                    <td className="p-3">{m.dataset_profile}</td>
-                    <td className="p-3">{m.precision}</td>
-                    <td className="p-3">{m.recall}</td>
-                    <td className="p-3">{m.f1_score}</td>
-                    <td className="p-3">{m.false_positive_rate}</td>
-                    <td className="p-3">
-                      {m.is_experimental ? (
-                        <span className="text-amber-400">EXPERIMENTAL_ML</span>
-                      ) : (
-                        <span className="text-emerald-400">STATISTICAL</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DashboardPanel title="Statistical vs Experimental ML UEBA Benchmark">
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <select
+                value={profileSize}
+                onChange={(e) => setProfileSize(e.target.value as "micro" | "small")}
+                className="rounded border border-bs-border bg-bs-elevated px-3 py-1.5 text-bs-primary"
+              >
+                <option value="micro">Micro (40 customers, 1,200 events)</option>
+                <option value="small">Small (200 customers, 10,000 events)</option>
+              </select>
+              <button
+                type="button"
+                disabled={!canWriteUeba || compareMut.isPending}
+                onClick={() => compareMut.mutate()}
+                className="rounded bg-bs-accent hover:opacity-90 disabled:opacity-50 text-white px-3 py-1.5 font-semibold"
+              >
+                {compareMut.isPending ? "Evaluating..." : "Compare Statistical & Experimental ML"}
+              </button>
+            </div>
+          </DashboardPanel>
+          <DataTable
+            rows={evalQ.data?.metrics ?? []}
+            columns={evalCols}
+            rowKey={(m, ) => `${m.algorithm}-${m.dataset_profile}-${m.precision}-${m.recall}`}
+          />
         </div>
       )}
     </div>

@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
   Banknote,
   BarChart3,
+  Bell,
   CheckSquare,
+  ChevronDown,
+  ChevronRight,
   Cpu,
   FileSearch,
   Globe,
@@ -14,6 +17,9 @@ import {
   Menu,
   Moon,
   Network,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RefreshCw,
   Scale,
   Server,
   Shield,
@@ -25,55 +31,334 @@ import {
   Workflow,
   X,
 } from "lucide-react";
+import { useSocWorkspace } from "../contexts/SocWorkspaceContext";
 import type { UserSummary } from "../types/api";
+import { formatTimestamp } from "../utils/time";
+import { SearchBar, TimeRangePicker } from "./soc/LayoutPrimitives";
+
+export type NavGroupId =
+  | "SECURITY OPERATIONS"
+  | "FINANCIAL CRIME & GRAPH"
+  | "BANKING OPERATIONS"
+  | "INCIDENT RESPONSE"
+  | "GOVERNANCE"
+  | "PLATFORM & SYSTEM";
 
 export interface NavModule {
   id: string;
   label: string;
+  group: NavGroupId;
   phase: number;
   icon: typeof LayoutDashboard;
+  requiredAnyPermissions?: string[];
 }
 
+export const NAV_GROUP_ORDER: NavGroupId[] = [
+  "SECURITY OPERATIONS",
+  "FINANCIAL CRIME & GRAPH",
+  "BANKING OPERATIONS",
+  "INCIDENT RESPONSE",
+  "GOVERNANCE",
+  "PLATFORM & SYSTEM",
+];
+
 export const SOC_NAV_MODULES: NavModule[] = [
-  { id: "command-center", label: "Command Center", phase: 1, icon: LayoutDashboard },
-  { id: "soc-overview", label: "SOC Overview", phase: 3, icon: ShieldAlert },
-  { id: "siem-events", label: "SIEM Events", phase: 3, icon: Terminal },
-  { id: "security-alerts", label: "Security Alerts", phase: 3, icon: AlertTriangle },
-  { id: "detection-rules", label: "Detection Rules", phase: 3, icon: Workflow },
-  { id: "mitre-coverage", label: "MITRE ATT&CK", phase: 3, icon: Shield },
-  { id: "siem-integrations", label: "Sources & Integrations", phase: 3, icon: Server },
-  { id: "banking-overview", label: "Banking Overview", phase: 2, icon: Banknote },
-  { id: "customers-accounts", label: "Customers & Accounts", phase: 2, icon: Users },
-  { id: "live-transactions", label: "Live Transactions", phase: 2, icon: Banknote },
-  { id: "maker-checker", label: "Maker-Checker Queue", phase: 2, icon: CheckSquare },
-  { id: "ledger-explorer", label: "Ledger & Reconcile", phase: 2, icon: Scale },
-  { id: "synthetic-generator", label: "Synthetic Generator", phase: 2, icon: Cpu },
-  { id: "fraud-intelligence", label: "Fraud Intelligence", phase: 4, icon: Cpu },
-  { id: "fraud-investigation", label: "XAI & Fraud Reviews", phase: 4, icon: FileSearch },
-  { id: "fraud-models", label: "ML Models & Drift", phase: 4, icon: BarChart3 },
-  { id: "mule-graph", label: "Mule Account Graph", phase: 5, icon: Network },
-  { id: "aml-cases", label: "AML Cases & Reports", phase: 5, icon: Scale },
-  { id: "graph-analytics", label: "Graph Analytics & Neo4j", phase: 5, icon: Server },
-  { id: "account-takeover", label: "Account Takeover", phase: 6, icon: UserCheck },
-  { id: "insider-threats", label: "Insider Threats", phase: 6, icon: Users },
-  { id: "api-security", label: "API Security", phase: 6, icon: Globe },
-  { id: "network-security", label: "Network Security", phase: 6, icon: Activity },
-  { id: "endpoint-security", label: "Endpoint Security", phase: 6, icon: Server },
-  { id: "unified-correlation", label: "Cyber-Fraud Correlation", phase: 7, icon: Network },
-  { id: "investigations-hub", label: "Unified Investigations", phase: 7, icon: FileSearch },
-  { id: "threat-hunting", label: "Threat Hunting & Policy", phase: 7, icon: Shield },
-  { id: "incidents", label: "Incident Management", phase: 8, icon: AlertTriangle },
-  { id: "soar-playbooks", label: "SOAR Playbooks", phase: 8, icon: Workflow },
-  { id: "response-approvals", label: "Response Approvals", phase: 8, icon: CheckSquare },
-  { id: "digital-forensics", label: "Digital Forensics", phase: 8, icon: FileSearch },
-  { id: "ciso-overview", label: "CISO & Enterprise GRC", phase: 9, icon: Shield },
-  { id: "compliance", label: "Compliance & Controls", phase: 9, icon: Scale },
-  { id: "zero-trust-crypto", label: "Zero Trust, Vault & DPDP", phase: 9, icon: KeyRound },
-  { id: "observability-dr", label: "Observability, DR & SBOM", phase: 9, icon: Server },
-  { id: "reports", label: "Reports", phase: 8, icon: FileSearch },
-  { id: "system-health", label: "System Health", phase: 1, icon: Activity },
-  { id: "administration", label: "Administration", phase: 1, icon: Users },
-  { id: "operator-security", label: "MFA & Sessions", phase: 1, icon: KeyRound },
+  { id: "command-center", label: "Command Center", group: "SECURITY OPERATIONS", phase: 1, icon: LayoutDashboard },
+  {
+    id: "soc-overview",
+    label: "SOC Overview",
+    group: "SECURITY OPERATIONS",
+    phase: 3,
+    icon: ShieldAlert,
+    requiredAnyPermissions: ["siem:read", "alerts:read"],
+  },
+  {
+    id: "threat-hunting",
+    label: "Threat Hunting & Policy",
+    group: "SECURITY OPERATIONS",
+    phase: 7,
+    icon: Shield,
+    requiredAnyPermissions: ["threat_hunting:read", "unified_risk:policy_read", "unified_risk:policy_write"],
+  },
+  {
+    id: "siem-events",
+    label: "SIEM Events",
+    group: "SECURITY OPERATIONS",
+    phase: 3,
+    icon: Terminal,
+    requiredAnyPermissions: ["siem:read"],
+  },
+  {
+    id: "security-alerts",
+    label: "Security Alerts",
+    group: "SECURITY OPERATIONS",
+    phase: 3,
+    icon: AlertTriangle,
+    requiredAnyPermissions: ["alerts:read", "alerts:triage"],
+  },
+  {
+    id: "detection-rules",
+    label: "Detection Rules",
+    group: "SECURITY OPERATIONS",
+    phase: 3,
+    icon: Workflow,
+    requiredAnyPermissions: ["siem:read", "alerts:read"],
+  },
+  {
+    id: "mitre-coverage",
+    label: "MITRE ATT&CK",
+    group: "SECURITY OPERATIONS",
+    phase: 3,
+    icon: Shield,
+    requiredAnyPermissions: ["siem:read", "alerts:read"],
+  },
+  {
+    id: "endpoint-security",
+    label: "Endpoint Security",
+    group: "SECURITY OPERATIONS",
+    phase: 6,
+    icon: Server,
+    requiredAnyPermissions: ["endpoint:read", "siem:read"],
+  },
+  {
+    id: "network-security",
+    label: "Network Security",
+    group: "SECURITY OPERATIONS",
+    phase: 6,
+    icon: Activity,
+    requiredAnyPermissions: ["network:read", "siem:read"],
+  },
+  {
+    id: "api-security",
+    label: "API Security",
+    group: "SECURITY OPERATIONS",
+    phase: 6,
+    icon: Globe,
+    requiredAnyPermissions: ["api_sec:read", "siem:read"],
+  },
+  {
+    id: "siem-integrations",
+    label: "Sources & Integrations",
+    group: "SECURITY OPERATIONS",
+    phase: 3,
+    icon: Server,
+    requiredAnyPermissions: ["siem:read", "observability:read"],
+  },
+
+  {
+    id: "fraud-intelligence",
+    label: "Fraud Intelligence",
+    group: "FINANCIAL CRIME & GRAPH",
+    phase: 4,
+    icon: Cpu,
+    requiredAnyPermissions: ["fraud:read", "fraud:review"],
+  },
+  {
+    id: "fraud-investigation",
+    label: "XAI & Fraud Reviews",
+    group: "FINANCIAL CRIME & GRAPH",
+    phase: 4,
+    icon: FileSearch,
+    requiredAnyPermissions: ["fraud:read", "fraud:review"],
+  },
+  {
+    id: "mule-graph",
+    label: "Mule Account Graph",
+    group: "FINANCIAL CRIME & GRAPH",
+    phase: 5,
+    icon: Network,
+    requiredAnyPermissions: ["graph:read"],
+  },
+  {
+    id: "aml-cases",
+    label: "AML Cases & Reports",
+    group: "FINANCIAL CRIME & GRAPH",
+    phase: 5,
+    icon: Scale,
+    requiredAnyPermissions: ["aml:read", "graph:read"],
+  },
+  {
+    id: "graph-analytics",
+    label: "Graph Analytics & Neo4j",
+    group: "FINANCIAL CRIME & GRAPH",
+    phase: 5,
+    icon: Server,
+    requiredAnyPermissions: ["graph:read", "graph:write"],
+  },
+  {
+    id: "account-takeover",
+    label: "Account Takeover",
+    group: "FINANCIAL CRIME & GRAPH",
+    phase: 6,
+    icon: UserCheck,
+    requiredAnyPermissions: ["ato:read", "ueba:read"],
+  },
+  {
+    id: "insider-threats",
+    label: "Insider Threats",
+    group: "FINANCIAL CRIME & GRAPH",
+    phase: 6,
+    icon: Users,
+    requiredAnyPermissions: ["insider:read"],
+  },
+  {
+    id: "unified-correlation",
+    label: "Cyber-Fraud Correlation",
+    group: "FINANCIAL CRIME & GRAPH",
+    phase: 7,
+    icon: Network,
+    requiredAnyPermissions: ["correlation:read", "investigation:read"],
+  },
+
+  {
+    id: "banking-overview",
+    label: "Banking Overview",
+    group: "BANKING OPERATIONS",
+    phase: 2,
+    icon: Banknote,
+    requiredAnyPermissions: ["banking:read", "accounts:read", "transactions:read"],
+  },
+  {
+    id: "customers-accounts",
+    label: "Customers & Accounts",
+    group: "BANKING OPERATIONS",
+    phase: 2,
+    icon: Users,
+    requiredAnyPermissions: ["accounts:read", "customers:read", "banking:read"],
+  },
+  {
+    id: "live-transactions",
+    label: "Live Transactions",
+    group: "BANKING OPERATIONS",
+    phase: 2,
+    icon: Banknote,
+    requiredAnyPermissions: ["transactions:read"],
+  },
+  {
+    id: "maker-checker",
+    label: "Maker-Checker Queue",
+    group: "BANKING OPERATIONS",
+    phase: 2,
+    icon: CheckSquare,
+    requiredAnyPermissions: ["transactions:read", "transactions:approve"],
+  },
+  {
+    id: "ledger-explorer",
+    label: "Ledger & Reconcile",
+    group: "BANKING OPERATIONS",
+    phase: 2,
+    icon: Scale,
+    requiredAnyPermissions: ["ledger:read", "transactions:read"],
+  },
+
+  {
+    id: "investigations-hub",
+    label: "Unified Investigations",
+    group: "INCIDENT RESPONSE",
+    phase: 7,
+    icon: FileSearch,
+    requiredAnyPermissions: ["investigation:read"],
+  },
+  {
+    id: "incidents",
+    label: "Incident Management",
+    group: "INCIDENT RESPONSE",
+    phase: 8,
+    icon: AlertTriangle,
+    requiredAnyPermissions: ["incidents:read"],
+  },
+  {
+    id: "soar-playbooks",
+    label: "SOAR Playbooks",
+    group: "INCIDENT RESPONSE",
+    phase: 8,
+    icon: Workflow,
+    requiredAnyPermissions: ["soar:read"],
+  },
+  {
+    id: "response-approvals",
+    label: "Response Approvals",
+    group: "INCIDENT RESPONSE",
+    phase: 8,
+    icon: CheckSquare,
+    requiredAnyPermissions: ["response:approve", "soar:read"],
+  },
+  {
+    id: "digital-forensics",
+    label: "Digital Forensics",
+    group: "INCIDENT RESPONSE",
+    phase: 8,
+    icon: FileSearch,
+    requiredAnyPermissions: ["forensics:read"],
+  },
+  {
+    id: "reports",
+    label: "Reports",
+    group: "INCIDENT RESPONSE",
+    phase: 8,
+    icon: FileSearch,
+    requiredAnyPermissions: ["forensics:read", "governance:report", "incidents:read"],
+  },
+
+  {
+    id: "ciso-overview",
+    label: "CISO & Enterprise GRC",
+    group: "GOVERNANCE",
+    phase: 9,
+    icon: Shield,
+    requiredAnyPermissions: ["governance:report", "compliance:assess", "compliance:read"],
+  },
+  {
+    id: "compliance",
+    label: "Compliance & Controls",
+    group: "GOVERNANCE",
+    phase: 9,
+    icon: Scale,
+    requiredAnyPermissions: ["compliance:assess", "compliance:read", "governance:report"],
+  },
+  {
+    id: "zero-trust-crypto",
+    label: "Zero Trust, Vault & DPDP",
+    group: "GOVERNANCE",
+    phase: 9,
+    icon: KeyRound,
+    requiredAnyPermissions: ["zero_trust:read", "compliance:assess", "governance:report", "observability:read"],
+  },
+  {
+    id: "observability-dr",
+    label: "Observability, DR & SBOM",
+    group: "GOVERNANCE",
+    phase: 9,
+    icon: Server,
+    requiredAnyPermissions: ["observability:read", "compliance:assess"],
+  },
+
+  {
+    id: "fraud-models",
+    label: "ML Models & Drift",
+    group: "PLATFORM & SYSTEM",
+    phase: 4,
+    icon: BarChart3,
+    requiredAnyPermissions: ["models:read", "fraud:read"],
+  },
+  { id: "system-health", label: "System Health", group: "PLATFORM & SYSTEM", phase: 1, icon: Activity },
+  {
+    id: "administration",
+    label: "Administration",
+    group: "PLATFORM & SYSTEM",
+    phase: 1,
+    icon: Users,
+    requiredAnyPermissions: ["users:read", "roles:read"],
+  },
+  { id: "operator-security", label: "MFA & Sessions", group: "PLATFORM & SYSTEM", phase: 1, icon: KeyRound },
+  {
+    id: "synthetic-generator",
+    label: "Synthetic Generator",
+    group: "PLATFORM & SYSTEM",
+    phase: 2,
+    icon: Cpu,
+    requiredAnyPermissions: ["simulation:run", "users:read", "siem:ingest"],
+  },
 ];
 
 interface SocLayoutProps {
@@ -91,103 +376,284 @@ export function SocLayout({
   onLogout,
   children,
 }: SocLayoutProps) {
-  const [dark, setDark] = useState(true);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const {
+    theme,
+    toggleTheme,
+    timezone,
+    setTimezone,
+    autoRefreshSeconds,
+    setAutoRefreshSeconds,
+    lastRefreshedAt,
+    triggerRefresh,
+    globalSearch,
+    setGlobalSearch,
+  } = useSocWorkspace();
 
-  function toggleTheme() {
-    const next = !dark;
-    setDark(next);
-    document.documentElement.classList.toggle("dark", next);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+
+  const isSuper = user.roles.includes("super_admin");
+  const visibleModules = useMemo(() => {
+    return SOC_NAV_MODULES.filter((mod) => {
+      if (isSuper || !mod.requiredAnyPermissions || mod.requiredAnyPermissions.length === 0) {
+        return true;
+      }
+      return mod.requiredAnyPermissions.some((p) => user.permissions.includes(p));
+    });
+  }, [isSuper, user.permissions]);
+
+  const activeMeta = SOC_NAV_MODULES.find((m) => m.id === activeModule);
+
+  function toggleGroup(groupId: string) {
+    setCollapsedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+  }
+
+  function handleGlobalSearchSubmit() {
+    if (!globalSearch.trim()) return;
+    onSelectModule("threat-hunting");
   }
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-slate-100 dark:bg-soc-bg text-slate-900 dark:text-slate-100">
-      <div className="md:hidden flex items-center justify-between px-4 py-2.5 border-b border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface">
-        <div className="flex items-center gap-2">
-          <Shield className="w-5 h-5 text-sky-400" />
-          <span className="text-sm font-bold tracking-tight">BANK-SHIELD XDR</span>
-        </div>
-        <button
-          type="button"
-          aria-label="Toggle navigation"
-          onClick={() => setMobileNavOpen((prev) => !prev)}
-          className="rounded-lg border border-slate-300 dark:border-soc-border p-1.5"
-        >
-          {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-        </button>
-      </div>
+    <div className="min-h-screen flex flex-col bg-bs-app text-bs-primary">
+      {/* Persistent Top Navigation Utility Bar (Wazuh / Splunk Enterprise Security Pattern) */}
+      <header className="sticky top-0 z-30 h-12 border-b border-bs-border bg-bs-header px-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            aria-label="Toggle navigation"
+            onClick={() => setMobileNavOpen((prev) => !prev)}
+            className="md:hidden rounded border border-bs-border bg-bs-elevated p-1.5 text-bs-primary"
+          >
+            {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
+          <button
+            type="button"
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            className="hidden md:inline-flex rounded border border-bs-border bg-bs-elevated p-1 text-bs-secondary hover:text-bs-primary hover:bg-bs-hover"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
 
-      <aside
-        className={`${
-          mobileNavOpen ? "flex fixed inset-y-0 left-0 z-40" : "hidden"
-        } md:flex md:static w-64 shrink-0 border-r border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface flex-col`}
-      >
-        <div className="p-4 border-b border-slate-200 dark:border-soc-border flex items-center gap-2.5">
-          <Shield className="w-6 h-6 text-sky-400" />
-          <div>
-            <div className="text-sm font-bold tracking-tight">BANK-SHIELD XDR</div>
-            <div className="text-[10px] uppercase tracking-wider text-amber-400">
-              Simulation Mode · v1.0 Lab
+          <button
+            type="button"
+            onClick={() => onSelectModule("command-center")}
+            className="flex items-center gap-2 text-left shrink-0"
+          >
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded border border-bs-accent/40 bg-bs-accent/15 text-bs-accent">
+              <Shield className="w-4 h-4" />
+            </span>
+            <span className="hidden sm:inline leading-none">
+              <span className="block text-[13px] font-bold tracking-tight text-bs-primary">
+                BANK-SHIELD XDR
+              </span>
+              <span className="block font-mono text-[9px] uppercase tracking-wider text-bs-medium">
+                Simulation Mode · v1.2 Lab
+              </span>
+            </span>
+          </button>
+
+          {activeMeta && (
+            <div className="hidden xl:flex items-center gap-1.5 ml-2 pl-2 border-l border-bs-border text-[11px]">
+              <span className="text-bs-muted uppercase tracking-wide">{activeMeta.group}</span>
+              <span className="text-bs-muted">/</span>
+              <span className="font-mono text-bs-accent truncate max-w-[180px]">
+                #{activeMeta.id}
+              </span>
             </div>
-          </div>
+          )}
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-2.5 space-y-0.5" aria-label="SOC Navigation">
-          {SOC_NAV_MODULES.map((mod) => {
-            const Icon = mod.icon;
-            const active = activeModule === mod.id;
-            const ready = mod.phase <= 9;
-            return (
-              <button
-                key={mod.id}
-                onClick={() => {
-                  onSelectModule(mod.id);
-                  setMobileNavOpen(false);
-                }}
-                className={`w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition ${
-                  active
-                    ? "bg-sky-500/15 text-sky-500 dark:text-sky-300 border border-sky-500/30"
-                    : "hover:bg-slate-100 dark:hover:bg-soc-panel text-slate-600 dark:text-slate-300"
-                }`}
-              >
-                <span className="flex items-center gap-2 truncate">
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{mod.label}</span>
-                </span>
-                {!ready && (
-                  <span className="rounded bg-slate-200 dark:bg-soc-bg px-1.5 py-0.5 text-[9px] text-slate-500">
-                    P{mod.phase}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Center Global Search + Time Range */}
+        <div className="hidden lg:flex items-center gap-2 flex-1 max-w-2xl justify-center">
+          <SearchBar
+            value={globalSearch}
+            onChange={setGlobalSearch}
+            onSubmit={handleGlobalSearchSubmit}
+            placeholder="Global search (Enter -> Threat Hunt: entity, rule, txn, IP)..."
+            ariaLabel="Global SOC search"
+            className="w-64 xl:w-80"
+          />
+          <TimeRangePicker compact />
+        </div>
 
-        <div className="p-3 border-t border-slate-200 dark:border-soc-border space-y-2 text-xs">
-          <div className="truncate font-semibold">{user.full_name}</div>
-          <div className="truncate font-mono text-[11px] text-slate-400">{user.roles.join(", ")}</div>
-          <div className="flex gap-2 pt-1">
-            <button
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 dark:border-soc-border py-1.5 hover:bg-slate-100 dark:hover:bg-soc-panel"
+        {/* Right Utility Controls */}
+        <div className="flex items-center gap-1.5 shrink-0 text-xs">
+          <div className="hidden xl:flex items-center gap-1 rounded border border-bs-border bg-bs-elevated px-2 py-1 text-[11px]">
+            <span className="text-bs-muted font-mono" title={`Last updated ${lastRefreshedAt}`}>
+              {formatTimestamp(lastRefreshedAt, timezone).slice(-8)}
+            </span>
+            <select
+              aria-label="Auto refresh interval"
+              value={autoRefreshSeconds}
+              onChange={(e) => setAutoRefreshSeconds(Number(e.target.value))}
+              className="bg-transparent font-mono text-[11px] text-bs-primary focus:outline-none cursor-pointer"
             >
-              {dark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-              Theme
-            </button>
+              <option value={0}>Pause</option>
+              <option value={15}>15s</option>
+              <option value={30}>30s</option>
+              <option value={60}>60s</option>
+            </select>
             <button
-              onClick={onLogout}
-              className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-rose-500/40 text-rose-400 py-1.5 hover:bg-rose-500/10"
+              type="button"
+              aria-label="Manual refresh"
+              onClick={triggerRefresh}
+              className="text-bs-secondary hover:text-bs-accent"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              Logout
+              <RefreshCw className="w-3 h-3" />
             </button>
           </div>
-        </div>
-      </aside>
 
-      <main className="flex-1 overflow-y-auto p-6">{children}</main>
+          <button
+            type="button"
+            aria-label="Toggle timezone"
+            onClick={() => setTimezone(timezone === "Asia/Kolkata" ? "UTC" : "Asia/Kolkata")}
+            className="hidden sm:inline-flex rounded border border-bs-border bg-bs-elevated px-2 py-1 font-mono text-[11px] text-bs-secondary hover:text-bs-primary hover:bg-bs-hover"
+          >
+            {timezone === "Asia/Kolkata" ? "IST" : "UTC"}
+          </button>
+
+          <button
+            type="button"
+            aria-label="Integration health"
+            onClick={() => onSelectModule("siem-integrations")}
+            title="Integration & Infrastructure Health"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded border border-bs-border bg-bs-elevated px-2 py-1 text-[11px] text-bs-secondary hover:text-bs-primary hover:bg-bs-hover"
+          >
+            <span className="h-2 w-2 rounded-full bg-bs-success" />
+            <span className="hidden md:inline">Lab Health</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label="Security alerts notifications"
+            onClick={() => onSelectModule("security-alerts")}
+            title="Security Alerts Queue"
+            className="rounded border border-bs-border bg-bs-elevated p-1.5 text-bs-secondary hover:text-bs-primary hover:bg-bs-hover"
+          >
+            <Bell className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle theme"
+            title={theme === "dark" ? "Switch to Enterprise Light Theme" : "Switch to Enterprise Dark Theme"}
+            className="inline-flex items-center gap-1 rounded border border-bs-border bg-bs-elevated px-2 py-1 text-[11px] text-bs-primary hover:bg-bs-hover"
+          >
+            {theme === "dark" ? <Sun className="w-3.5 h-3.5 text-bs-medium" /> : <Moon className="w-3.5 h-3.5 text-bs-accent" />}
+            <span className="hidden sm:inline">Theme</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectModule("operator-security")}
+            title={`${user.full_name} (${user.roles.join(", ")})`}
+            className="hidden md:flex items-center gap-1.5 rounded border border-bs-border bg-bs-elevated px-2 py-1 text-[11px] hover:bg-bs-hover max-w-[170px]"
+          >
+            <span className={`h-2 w-2 rounded-full shrink-0 ${user.mfa_enabled ? "bg-bs-success" : "bg-bs-medium"}`} />
+            <span className="truncate font-medium text-bs-primary">{user.full_name.split(" ")[0]}</span>
+            <span className="font-mono text-[10px] text-bs-muted truncate">
+              {user.roles[0]}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            aria-label="Logout"
+            className="inline-flex items-center gap-1 rounded border border-bs-critical/40 bg-bs-critical/10 px-2 py-1 text-[11px] font-medium text-bs-critical hover:bg-bs-critical/20"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Logout</span>
+          </button>
+        </div>
+      </header>
+
+      <div className="flex flex-1 min-h-0">
+        {/* Left Grouped Collapsible Navigation Sidebar */}
+        <aside
+          className={`${
+            mobileNavOpen ? "flex fixed inset-y-12 left-0 z-40" : "hidden"
+          } md:flex md:static ${
+            sidebarCollapsed ? "md:w-14" : "w-60"
+          } shrink-0 border-r border-bs-border bg-bs-sidebar flex-col transition-all duration-150`}
+        >
+          <nav className="flex-1 overflow-y-auto py-2 px-1.5 space-y-2" aria-label="SOC Navigation">
+            {NAV_GROUP_ORDER.map((groupId) => {
+              const groupItems = visibleModules.filter((m) => m.group === groupId);
+              if (groupItems.length === 0) return null;
+              const isCollapsed = Boolean(collapsedGroups[groupId]);
+              return (
+                <div key={groupId} className="space-y-0.5">
+                  {!sidebarCollapsed && (
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(groupId)}
+                      className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-bs-muted hover:text-bs-secondary"
+                    >
+                      <span className="truncate">{groupId}</span>
+                      {isCollapsed ? (
+                        <ChevronRight className="w-3 h-3 shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-3 h-3 shrink-0" />
+                      )}
+                    </button>
+                  )}
+                  {!isCollapsed &&
+                    groupItems.map((mod) => {
+                      const Icon = mod.icon;
+                      const active = activeModule === mod.id;
+                      return (
+                        <button
+                          key={mod.id}
+                          type="button"
+                          title={sidebarCollapsed ? mod.label : undefined}
+                          onClick={() => {
+                            onSelectModule(mod.id);
+                            setMobileNavOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between rounded px-2 py-1.5 text-[12px] transition-colors border-l-2 ${
+                            active
+                              ? "bg-bs-navSelected border-l-bs-accent text-bs-primary font-semibold"
+                              : "border-l-transparent text-bs-secondary hover:bg-bs-hover hover:text-bs-primary"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? "text-bs-accent" : ""}`} />
+                            {!sidebarCollapsed && <span className="truncate">{mod.label}</span>}
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
+              );
+            })}
+          </nav>
+
+          {!sidebarCollapsed && (
+            <div className="p-2.5 border-t border-bs-border bg-bs-header/40 text-[11px] space-y-1">
+              <div className="truncate font-semibold text-bs-primary">{user.full_name}</div>
+              <div className="truncate font-mono text-[10px] text-bs-muted">
+                {user.roles.join(", ")} · {user.mfa_enabled ? "MFA Verified" : "MFA Off"}
+              </div>
+            </div>
+          )}
+        </aside>
+
+        {/* Main Workspace Canvas */}
+        <main className="flex-1 min-w-0 overflow-y-auto p-4 lg:p-5 space-y-4">
+          <div className="lg:hidden">
+            <TimeRangePicker />
+          </div>
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

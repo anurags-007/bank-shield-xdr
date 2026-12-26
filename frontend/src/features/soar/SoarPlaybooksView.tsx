@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cpu, Play, ShieldCheck, Workflow } from "lucide-react";
+import {
+  DashboardPanel,
+  JsonViewer,
+  MetricCard,
+  PageHeader,
+  SimulationIndicator,
+  StatusBadge,
+} from "../../components/soc";
 import { api } from "../../services/api";
 import type { UserSummary } from "../../types/api";
 
@@ -25,7 +33,7 @@ export function SoarPlaybooksView({ currentUser }: { currentUser: UserSummary })
   const qc = useQueryClient();
   const [selectedPbId, setSelectedPbId] = useState("");
   const [targetId, setTargetId] = useState("CUST-DEMO-MD01");
-  const [dryOut, setDryOut] = useState<string>("");
+  const [dryOut, setDryOut] = useState<unknown | null>(null);
   const [yamlText, setYamlText] = useState(SAMPLE_YAML);
   const [draftCode, setDraftCode] = useState("PB-CUSTOM-01");
 
@@ -47,7 +55,7 @@ export function SoarPlaybooksView({ currentUser }: { currentUser: UserSummary })
         target_entity_type: "CUSTOMER",
         target_entity_id: targetId,
       }),
-    onSuccess: (res) => setDryOut(JSON.stringify(res, null, 2)),
+    onSuccess: (res) => setDryOut(res),
   });
 
   const execMut = useMutation({
@@ -57,7 +65,7 @@ export function SoarPlaybooksView({ currentUser }: { currentUser: UserSummary })
         target_entity_id: targetId,
       }),
     onSuccess: (res) => {
-      setDryOut(JSON.stringify(res, null, 2));
+      setDryOut(res);
       qc.invalidateQueries({ queryKey: ["p8-execs"] });
       qc.invalidateQueries({ queryKey: ["p8-soar-ov"] });
     },
@@ -77,183 +85,171 @@ export function SoarPlaybooksView({ currentUser }: { currentUser: UserSummary })
 
   const benchMut = useMutation({
     mutationFn: api.runSoarBenchmark,
-    onSuccess: (res) => setDryOut(JSON.stringify(res, null, 2)),
+    onSuccess: (res) => setDryOut(res),
   });
 
   const ov = overviewQ.data;
   const steps = (pbDetailQ.data?.steps as Array<Record<string, unknown>>) || [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            <Workflow className="w-5 h-5 text-sky-400" />
-            SOAR Playbook Catalog, DAG Designer & Durable Queue
-          </h1>
-          <p className="text-xs text-slate-400">
-            15 banking DAG playbooks, dry-run validation, allowlisted actions, and simulation-default worker execution.
-          </p>
-        </div>
-        <button
-          onClick={() => benchMut.mutate()}
-          disabled={!currentUser.permissions.includes("soar:execute") || benchMut.isPending}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-40 px-3 py-1.5 text-xs font-semibold text-white"
-        >
-          <Cpu className="w-3.5 h-3.5" /> Run 1k/5k/10k Benchmark
-        </button>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="SOAR Playbook Catalog, DAG Designer & Durable Queue"
+        subtitle="15 banking DAG playbooks, dry-run validation, allowlisted actions, and simulation-default worker execution."
+        badge={<SimulationIndicator label="SIMULATED CONTAINMENT · HUMAN APPROVAL REQUIRED" />}
+        actions={
+          <button
+            type="button"
+            onClick={() => benchMut.mutate()}
+            disabled={!currentUser.permissions.includes("soar:execute") || benchMut.isPending}
+            className="inline-flex items-center gap-1.5 rounded border border-bs-border bg-bs-elevated hover:bg-bs-hover disabled:opacity-40 px-3 py-1.5 text-xs font-semibold text-bs-primary"
+          >
+            <Cpu className="w-3.5 h-3.5 text-bs-accent" /> Run 1k/5k/10k Benchmark
+          </button>
+        }
+      />
 
       {ov && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-3">
-            <div className="text-slate-400">Active Playbooks</div>
-            <div className="text-lg font-bold font-mono">{ov.active_playbooks}</div>
-          </div>
-          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-3">
-            <div className="text-slate-400">Executions</div>
-            <div className="text-lg font-bold font-mono">{ov.playbook_executions}</div>
-          </div>
-          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-3">
-            <div className="text-slate-400">Pending Approvals</div>
-            <div className="text-lg font-bold font-mono text-amber-400">{ov.pending_approvals}</div>
-          </div>
-          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-3">
-            <div className="text-slate-400">Evidence Items</div>
-            <div className="text-lg font-bold font-mono">{ov.evidence_items_collected}</div>
-          </div>
-          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-3">
-            <div className="text-slate-400">Native Worker</div>
-            <div className="text-xs font-bold text-emerald-400 mt-1">
-              {String(healthQ.data?.native_engine || "HEALTHY")}
-            </div>
-          </div>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <MetricCard label="Active Playbooks" value={ov.active_playbooks} icon={<Workflow className="w-4 h-4" />} />
+          <MetricCard label="Executions" value={ov.playbook_executions} tone="accent" />
+          <MetricCard
+            label="Pending Approvals"
+            value={ov.pending_approvals}
+            tone={ov.pending_approvals > 0 ? "medium" : "default"}
+          />
+          <MetricCard label="Evidence Items" value={ov.evidence_items_collected} />
+          <MetricCard
+            label="Native Worker"
+            value={String(healthQ.data?.native_engine || "HEALTHY")}
+            tone="success"
+          />
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2 max-h-[32rem] overflow-y-auto">
-          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Playbook Catalog ({pbsQ.data?.length ?? 0})
+        <DashboardPanel title={`Playbook Catalog (${pbsQ.data?.length ?? 0})`}>
+          <div className="space-y-1.5 max-h-[30rem] overflow-y-auto text-xs">
+            {(pbsQ.data || []).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setSelectedPbId(p.id)}
+                className={`w-full text-left rounded border p-2.5 transition ${
+                  activePb?.id === p.id
+                    ? "border-bs-accent bg-bs-navSelected"
+                    : "border-bs-border bg-bs-elevated hover:bg-bs-hover"
+                }`}
+              >
+                <div className="flex justify-between items-center font-mono text-[11px]">
+                  <span className="font-semibold text-bs-primary">{p.playbook_code}</span>
+                  <StatusBadge status={p.status} />
+                </div>
+                <div className="font-semibold text-bs-primary mt-0.5">{p.name}</div>
+              </button>
+            ))}
           </div>
-          {(pbsQ.data || []).map((p) => (
-            <button
-              key={p.id}
-              onClick={() => setSelectedPbId(p.id)}
-              className={`w-full text-left rounded-lg border p-2.5 text-xs ${
-                activePb?.id === p.id
-                  ? "border-sky-500 bg-sky-500/10"
-                  : "border-slate-200 dark:border-soc-border"
-              }`}
-            >
-              <div className="flex justify-between font-mono text-[11px]">
-                <span>{p.playbook_code}</span>
-                <span className="text-emerald-400">{p.status}</span>
-              </div>
-              <div className="font-semibold">{p.name}</div>
-            </button>
-          ))}
-        </div>
+        </DashboardPanel>
 
         <div className="lg:col-span-2 space-y-4">
           {activePb && (
-            <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-3">
-              <div className="flex flex-wrap justify-between items-center gap-2">
-                <div>
-                  <h2 className="text-sm font-bold">
-                    {activePb.playbook_code} — {activePb.name} (v{activePb.active_version})
-                  </h2>
-                  <p className="text-xs text-slate-400">{activePb.description}</p>
-                </div>
-                <div className="flex items-center gap-2">
+            <DashboardPanel
+              title={`${activePb.playbook_code} — ${activePb.name} (v${activePb.active_version})`}
+              subtitle={activePb.description}
+              headerActions={
+                <div className="flex flex-wrap items-center gap-2 text-xs">
                   <input
                     value={targetId}
                     onChange={(e) => setTargetId(e.target.value)}
-                    className="rounded border border-slate-300 dark:border-soc-border bg-transparent px-2 py-1 text-xs font-mono"
+                    className="rounded border border-bs-border bg-bs-elevated px-2 py-1 font-mono text-bs-primary w-36"
                   />
                   <button
+                    type="button"
                     onClick={() => dryRunMut.mutate()}
-                    className="rounded bg-amber-600 hover:bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white"
+                    className="rounded bg-bs-high hover:opacity-90 px-2.5 py-1 font-semibold text-white"
                   >
                     Dry-Run
                   </button>
                   <button
+                    type="button"
                     onClick={() => execMut.mutate()}
                     disabled={!currentUser.permissions.includes("soar:execute")}
-                    className="inline-flex items-center gap-1 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-40 px-2.5 py-1 text-xs font-semibold text-white"
+                    className="inline-flex items-center gap-1 rounded bg-bs-accent hover:opacity-90 disabled:opacity-40 px-2.5 py-1 font-semibold text-white"
                   >
                     <Play className="w-3 h-3" /> Execute
                   </button>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {steps.map((s) => (
-                  <div
-                    key={String(s.step_key)}
-                    className="rounded border border-slate-200 dark:border-soc-border p-2 text-xs"
-                  >
-                    <div className="flex justify-between font-mono text-[11px]">
-                      <span>{String(s.step_key)}</span>
-                      {Boolean(s.requires_approval) && (
-                        <span className="text-amber-400">DUAL APPROVAL</span>
-                      )}
+              }
+            >
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  {steps.map((s, idx) => (
+                    <div key={String(s.step_key)} className="soc-panel-elevated p-2.5 space-y-1">
+                      <div className="flex justify-between items-center font-mono text-[11px]">
+                        <span className="text-bs-accent font-semibold">
+                          #{idx + 1} {String(s.step_key)}
+                        </span>
+                        <StatusBadge
+                          status={s.requires_approval ? "PENDING_APPROVAL" : "SIMULATED"}
+                        />
+                      </div>
+                      <div className="font-semibold text-bs-primary">{String(s.name)}</div>
+                      <div className="text-[11px] text-bs-muted font-mono">
+                        {String(s.action_type)}
+                      </div>
                     </div>
-                    <div className="font-semibold">{String(s.name)}</div>
-                    <div className="text-[11px] text-slate-400 font-mono">{String(s.action_type)}</div>
-                  </div>
-                ))}
+                  ))}
+                </div>
+                {Boolean(dryOut) && (
+                  <JsonViewer data={dryOut} title="Playbook Execution / Benchmark Output" />
+                )}
               </div>
-
-              {dryOut && (
-                <pre className="rounded bg-slate-950/70 p-2.5 text-[11px] font-mono overflow-x-auto max-h-48">
-                  {dryOut}
-                </pre>
-              )}
-            </div>
+            </DashboardPanel>
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2">
-              <div className="text-xs font-semibold flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" /> Safe YAML Playbook Designer
+            <DashboardPanel
+              title="Safe YAML Playbook Designer"
+              headerActions={<ShieldCheck className="w-4 h-4 text-bs-success" />}
+            >
+              <div className="space-y-2 text-xs">
+                <input
+                  value={draftCode}
+                  onChange={(e) => setDraftCode(e.target.value)}
+                  className="w-full rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono text-bs-primary"
+                />
+                <textarea
+                  value={yamlText}
+                  onChange={(e) => setYamlText(e.target.value)}
+                  rows={6}
+                  className="w-full rounded border border-bs-border bg-bs-elevated p-2 text-[11px] font-mono text-bs-primary"
+                />
+                <button
+                  type="button"
+                  onClick={() => draftMut.mutate()}
+                  disabled={!currentUser.permissions.includes("soar:playbook_write")}
+                  className="rounded bg-bs-accent hover:opacity-90 disabled:opacity-40 px-3 py-1.5 font-semibold text-white"
+                >
+                  Validate & Save Draft
+                </button>
               </div>
-              <input
-                value={draftCode}
-                onChange={(e) => setDraftCode(e.target.value)}
-                className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent px-2 py-1 text-xs font-mono"
-              />
-              <textarea
-                value={yamlText}
-                onChange={(e) => setYamlText(e.target.value)}
-                rows={6}
-                className="w-full rounded border border-slate-300 dark:border-soc-border bg-transparent p-2 text-[11px] font-mono"
-              />
-              <button
-                onClick={() => draftMut.mutate()}
-                disabled={!currentUser.permissions.includes("soar:playbook_write")}
-                className="rounded bg-indigo-600 disabled:opacity-40 px-3 py-1 text-xs font-semibold text-white"
-              >
-                Validate & Save Draft
-              </button>
-            </div>
+            </DashboardPanel>
 
-            <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-4 space-y-2">
-              <div className="text-xs font-semibold text-slate-400">Recent Playbook Executions</div>
-              <div className="space-y-1.5 max-h-48 overflow-y-auto text-xs">
+            <DashboardPanel title="Recent Playbook Executions">
+              <div className="space-y-1.5 max-h-56 overflow-y-auto text-xs">
                 {(execsQ.data || []).map((ex) => (
                   <div
                     key={String(ex.id)}
-                    className="flex justify-between rounded border border-slate-200 dark:border-soc-border px-2 py-1 font-mono text-[11px]"
+                    className="soc-panel-elevated flex justify-between items-center px-2.5 py-1.5 font-mono text-[11px]"
                   >
-                    <span>
+                    <span className="text-bs-primary">
                       {String(ex.execution_code)} ({String(ex.playbook_code)})
                     </span>
-                    <span className="text-sky-400">{String(ex.status)}</span>
+                    <StatusBadge status={String(ex.status)} />
                   </div>
                 ))}
               </div>
-            </div>
+            </DashboardPanel>
           </div>
         </div>
       </div>

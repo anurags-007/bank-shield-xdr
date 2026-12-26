@@ -1,7 +1,7 @@
 {
   "algorithm": "Ed25519",
-  "manifest_sha256": "e1ab2a73ad47ba6bb5fe2183e0dda2002b15945ab0f2c7ecbd345b5a947470f0",
-  "signature_b64": "KivtT2MdvBCCYqQh4gjAOTvxdV09NnvPsVEAQTY8y+TGy/8oQIVyOnHbpTojI8IClbw3sQ0DG27scJzDhMHSCw==",
-  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAyvyKWNRh2mPdKG9jGZCB2V/nCockjcxrL8qsOr7CBBs=\n-----END PUBLIC KEY-----\n",
+  "manifest_sha256": "d92ee2d7679dce4a73062a9b23dfb6372165dbc737e83bf55cfde639eed7b121",
+  "signature_b64": "AacrSeBZLha/Y9hrypFwv6tIAXqtotmD6ULFzZvDlDtoZebg4+u0IvF70LNEjuXVFgDcwHxmIbHVaMclOBX9CA==",
+  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAoxslvzUd+EXBAwes4hyRCEwRAWYNunuy2jdpz4LTpeA=\n-----END PUBLIC KEY-----\n",
   "signer_trust_note": "Verifies cryptographic integrity against bundled public key; independent CA/HSM identity required for production distribution (FIND-P11-003)."
 }

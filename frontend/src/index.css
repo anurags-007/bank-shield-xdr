@@ -3,5 +3,117 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+  --bs-bg-app: #f4f6f8;
+  --bs-bg-sidebar: #e9edf2;
+  --bs-bg-header: #ffffff;
+  --bs-bg-panel: #ffffff;
+  --bs-bg-elevated: #f8fafc;
+  --bs-bg-table-header: #e8edf3;
+  --bs-bg-hover: #edf2f7;
+  --bs-border: #d3dae3;
+  --bs-text-primary: #1f2937;
+  --bs-text-secondary: #526171;
+  --bs-text-muted: #64748b;
+  --bs-accent: #007ca8;
+  --bs-accent-secondary: #3f7d24;
+  --bs-nav-selected: #dceaf5;
+  --bs-critical: #c62828;
+  --bs-high: #c65d07;
+  --bs-medium: #9a6b00;
+  --bs-low: #2e6b1e;
+  --bs-info: #007ca8;
+  --bs-success: #2e6b1e;
+}
+
+html.dark {
+  color-scheme: dark;
+  --bs-bg-app: #101419;
+  --bs-bg-sidebar: #171c24;
+  --bs-bg-header: #171c24;
+  --bs-bg-panel: #1f2630;
+  --bs-bg-elevated: #252d38;
+  --bs-bg-table-header: #29323e;
+  --bs-bg-hover: #303b49;
+  --bs-border: #394452;
+  --bs-text-primary: #e6edf3;
+  --bs-text-secondary: #9ba8b8;
+  --bs-text-muted: #788594;
+  --bs-accent: #00a9e5;
+  --bs-accent-secondary: #65a637;
+  --bs-nav-selected: #293a49;
+  --bs-critical: #e53935;
+  --bs-high: #f28c28;
+  --bs-medium: #eac54f;
+  --bs-low: #65a637;
+  --bs-info: #00a9e5;
+  --bs-success: #65a637;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bs-bg-app);
+    color: var(--bs-text-primary);
+    font-family: "Inter", "Open Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  /* Enforce consistent focus-visible rings for keyboard accessibility */
+  *:focus-visible {
+    outline: 2px solid var(--bs-accent);
+    outline-offset: 2px;
+  }
+
+  /* Enforce crisp enterprise tables and inputs across both dark & light themes */
+  table thead th {
+    background-color: var(--bs-bg-table-header);
+    color: var(--bs-text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+
+  select option {
+    background-color: var(--bs-bg-panel);
+    color: var(--bs-text-primary);
+  }
+}
+
+/* Uniform enterprise flat surface classes */
+.soc-panel {
+  background-color: var(--bs-bg-panel);
+  border: 1px solid var(--bs-border);
+  border-radius: 6px;
+}
+
+.soc-panel-elevated {
+  background-color: var(--bs-bg-elevated);
+  border: 1px solid var(--bs-border);
+  border-radius: 4px;
+}
+
+/* Compact vs Comfortable table density */
+html[data-density="compact"] table td,
+html[data-density="compact"] table th {
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+}
+
+/* Custom thin scrollbars matching SOC dark/light palettes */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bs-bg-sidebar);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--bs-border);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--bs-text-muted);
 }

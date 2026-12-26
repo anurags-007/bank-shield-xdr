@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.2",
+  "soak_type": "Representative mixed read + threat-hunt real TCP soak (90s lab budget)",
+  "duration_seconds": 90.06,
+  "ok_200_count": 1519,
+  "rate_limited_429_count": 0,
+  "unexpected_errors": 0,
+  "successful_rps": 16.87,
+  "ok_p50_ms": 8.75,
+  "ok_p95_ms": 13.23,
+  "ok_p99_ms": 15.19,
+  "rss_start_mb": 457.73,
+  "rss_end_mb": 424.88,
+  "rss_delta_mb": -32.85,
+  "ledger_balanced": true,
+  "ledger_delta_paise": 0,
+  "limitation_note": "90s representative soak executed inside Windows session budget; 30m/60m soak pending dedicated Linux CI runner."
+}
