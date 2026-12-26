@@ -1,0 +1,226 @@
+"""Optional Wazuh and OpenSearch SIEM integration adapters with honest health checks."""
+
+import json
+import os
+import time
+from typing import Any
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.security import utc_now
+from app.models.siem import IntegrationConfiguration, IntegrationHealth, SecurityAlert
+from app.models.telemetry import SecurityEvent
+from app.siem.normalizer import normalize_event
+
+
+def ensure_default_integrations(db: Session) -> None:
+    defaults = [
+        (
+            "WAZUH",
+            "wazuh-manager",
+            os.getenv("WAZUH_API_URL", ""),
+            "ENV_BEARER",
+            True,
+            {"env_user_var": "WAZUH_API_USER", "env_secret_var": "WAZUH_API_PASSWORD"},
+        ),
+        (
+            "OPENSEARCH",
+            "opensearch-siem",
+            os.getenv("OPENSEARCH_URL", ""),
+            "ENV_BASIC",
+            True,
+            {
+                "index_prefix": "bankshield-events",
+                "env_user_var": "OPENSEARCH_USER",
+                "env_secret_var": "OPENSEARCH_PASSWORD",
+            },
+        ),
+    ]
+    for itype, name, url, auth_mode, verify_tls, cfg in defaults:
+        row = db.execute(
+            select(IntegrationConfiguration).where(IntegrationConfiguration.name == name)
+        ).scalar_one_or_none()
+        if row is None:
+            row = IntegrationConfiguration(
+                integration_type=itype,
+                name=name,
+                endpoint_url=url,
+                auth_mode=auth_mode,
+                verify_tls=verify_tls,
+                is_enabled=bool(url),
+                config_json=json.dumps(cfg),
+            )
+            db.add(row)
+            db.flush()
+            db.add(
+                IntegrationHealth(
+                    integration_id=row.id,
+                    status="NOT_CONFIGURED" if not url else "UNKNOWN",
+                    latency_ms=0.0,
+                    last_error="No live endpoint configured (lightweight mode active)."
+                    if not url
+                    else None,
+                )
+            )
+    db.flush()
+
+
+class WazuhAdapter:
+    """Adapter for normalizing Wazuh alerts and probing Wazuh Manager API."""
+
+    @staticmethod
+    def map_wazuh_alert(raw_alert: dict[str, Any]) -> dict[str, Any]:
+        payload = {**raw_alert, "source_type": "wazuh_json", "source_name": "wazuh-manager"}
+        return normalize_event(payload, default_source_name="wazuh-manager")
+
+    @staticmethod
+    def check_health(cfg: IntegrationConfiguration) -> dict[str, Any]:
+        if not cfg.endpoint_url or not cfg.is_enabled:
+            return {
+                "status": "NOT_CONFIGURED",
+                "latency_ms": 0.0,
+                "error": "Wazuh endpoint URL not configured or disabled (lightweight mode).",
+            }
+        user = os.getenv("WAZUH_API_USER", "")
+        password = os.getenv("WAZUH_API_PASSWORD", "")
+        t0 = time.perf_counter()
+        try:
+            with httpx.Client(verify=cfg.verify_tls, timeout=3.0) as client:
+                resp = client.get(
+                    f"{cfg.endpoint_url.rstrip('/')}/security/user/authenticate",
+                    auth=(user, password) if user else None,
+                )
+            lat = round((time.perf_counter() - t0) * 1000, 2)
+            if resp.status_code < 400:
+                return {"status": "HEALTHY", "latency_ms": lat, "error": None}
+            return {
+                "status": "UNREACHABLE",
+                "latency_ms": lat,
+                "error": f"HTTP {resp.status_code} from Wazuh API",
+            }
+        except Exception as exc:
+            return {
+                "status": "UNREACHABLE",
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                "error": str(exc)[:240],
+            }
+
+
+class OpenSearchAdapter:
+    """Adapter for formatting OpenSearch time-based indices, bulk NDJSON, and probing health."""
+
+    @staticmethod
+    def index_name_for_event(evt: SecurityEvent, prefix: str = "bankshield-events") -> str:
+        day = evt.occurred_at.strftime("%Y.%m.%d")
+        return f"{prefix}-{day}"
+
+    @staticmethod
+    def build_event_bulk_ndjson(
+        events: list[SecurityEvent], prefix: str = "bankshield-events"
+    ) -> str:
+        lines: list[str] = []
+        for evt in events:
+            idx = OpenSearchAdapter.index_name_for_event(evt, prefix)
+            lines.append(json.dumps({"index": {"_index": idx, "_id": evt.id}}))
+            lines.append(
+                json.dumps(
+                    {
+                        "@timestamp": evt.occurred_at.isoformat(),
+                        "ingestion_timestamp": evt.ingestion_timestamp.isoformat()
+                        if evt.ingestion_timestamp
+                        else None,
+                        "schema_version": evt.schema_version,
+                        "event_type": evt.event_type,
+                        "category": evt.category,
+                        "severity": evt.severity,
+                        "source_type": evt.source_type,
+                        "source_name": evt.source_name,
+                        "source_ip": evt.ip_address,
+                        "destination_ip": evt.destination_ip,
+                        "correlation_id": evt.correlation_id,
+                        "summary": evt.summary,
+                        "synthetic_label": evt.synthetic_label,
+                    }
+                )
+            )
+        return "\n".join(lines) + ("\n" if lines else "")
+
+    @staticmethod
+    def build_alert_doc(alert: SecurityAlert) -> dict[str, Any]:
+        return {
+            "@timestamp": alert.created_at.isoformat(),
+            "alert_code": alert.alert_code,
+            "rule_code": alert.rule_code,
+            "rule_version": alert.rule_version,
+            "title": alert.title,
+            "severity": alert.severity,
+            "status": alert.status,
+            "classification": alert.classification,
+            "occurrence_count": alert.occurrence_count,
+            "dedup_fingerprint": alert.dedup_fingerprint,
+        }
+
+    @staticmethod
+    def check_health(cfg: IntegrationConfiguration) -> dict[str, Any]:
+        if not cfg.endpoint_url or not cfg.is_enabled:
+            return {
+                "status": "NOT_CONFIGURED",
+                "latency_ms": 0.0,
+                "error": "OpenSearch endpoint URL not configured or disabled (DB fallback active).",
+            }
+        user = os.getenv("OPENSEARCH_USER", "")
+        password = os.getenv("OPENSEARCH_PASSWORD", "")
+        t0 = time.perf_counter()
+        try:
+            with httpx.Client(verify=cfg.verify_tls, timeout=3.0) as client:
+                resp = client.get(
+                    f"{cfg.endpoint_url.rstrip('/')}/_cluster/health",
+                    auth=(user, password) if user else None,
+                )
+            lat = round((time.perf_counter() - t0) * 1000, 2)
+            if resp.status_code < 400:
+                return {"status": "HEALTHY", "latency_ms": lat, "error": None}
+            return {
+                "status": "UNREACHABLE",
+                "latency_ms": lat,
+                "error": f"HTTP {resp.status_code} from OpenSearch",
+            }
+        except Exception as exc:
+            return {
+                "status": "UNREACHABLE",
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                "error": str(exc)[:240],
+            }
+
+
+def probe_integration_connection(db: Session, cfg: IntegrationConfiguration) -> IntegrationHealth:
+    if cfg.integration_type == "WAZUH":
+        res = WazuhAdapter.check_health(cfg)
+    elif cfg.integration_type == "OPENSEARCH":
+        res = OpenSearchAdapter.check_health(cfg)
+    else:
+        res = {"status": "NOT_CONFIGURED", "latency_ms": 0.0, "error": "Unsupported integration."}
+
+    health = db.execute(
+        select(IntegrationHealth).where(IntegrationHealth.integration_id == cfg.id)
+    ).scalar_one_or_none()
+    now = utc_now()
+    if health is None:
+        health = IntegrationHealth(
+            integration_id=cfg.id,
+            status=res["status"],
+            latency_ms=res["latency_ms"],
+            last_error=res["error"],
+            checked_at=now,
+        )
+        db.add(health)
+    else:
+        health.status = res["status"]
+        health.latency_ms = res["latency_ms"]
+        health.last_error = res["error"]
+        health.checked_at = now
+    db.commit()
+    db.refresh(health)
+    return health

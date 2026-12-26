@@ -1,0 +1,20 @@
+[
+  {
+    "timestamp": "2026-12-25T18:00:00+00:00",
+    "rule": {
+      "id": "5710",
+      "level": 10,
+      "description": "sshd: Attempt to login using a non-existent user (synthetic lab fixture)",
+      "groups": ["syslog", "sshd", "authentication_failed"]
+    },
+    "agent": {
+      "id": "001",
+      "name": "cbs-lab-node-01",
+      "ip": "10.200.1.10"
+    },
+    "data": {
+      "srcip": "198.51.100.66"
+    },
+    "full_log": "Dec 25 18:00:00 cbs-lab-node-01 sshd[1234]: Invalid user admin from 198.51.100.66"
+  }
+]

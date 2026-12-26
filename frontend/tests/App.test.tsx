@@ -1,0 +1,145 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import App from "../src/App";
+import { SocLayout } from "../src/components/SocLayout";
+import { formatInrFromPaise } from "../src/utils/currency";
+
+describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
+  it("renders synthetic-environment login screen when unauthenticated", () => {
+    render(<App />);
+    expect(screen.getByText("BANK-SHIELD XDR")).toBeInTheDocument();
+    expect(screen.getByText(/Synthetic Lab Environment/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Sign In/i })).toBeInTheDocument();
+  });
+
+  it("formats integer paise accurately into INR without floating-point drift", () => {
+    expect(formatInrFromPaise(100_000)).toContain("1,000.00");
+    expect(formatInrFromPaise(20_000_000)).toContain("2,00,000.00");
+  });
+
+  it("renders Phase 2 & Phase 3 SOC navigation modules inside SocLayout", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <SocLayout
+          user={{
+            id: "u1",
+            email: "soc.l3@bankshield.local",
+            full_name: "Vikram Rao (Synthetic L3 Analyst)",
+            is_active: true,
+            is_locked: false,
+            mfa_enabled: false,
+            is_synthetic: true,
+            roles: ["soc_analyst_l3"],
+            permissions: ["siem:read", "alerts:read", "alerts:triage", "transactions:read"],
+            created_at: "2026-12-25T12:00:00Z",
+          }}
+          activeModule="soc-overview"
+          onSelectModule={vi.fn()}
+          onLogout={vi.fn()}
+        >
+          <div>SIEM Overview Content</div>
+        </SocLayout>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("SOC Overview")).toBeInTheDocument();
+    expect(screen.getByText("SIEM Events")).toBeInTheDocument();
+    expect(screen.getByText("Security Alerts")).toBeInTheDocument();
+    expect(screen.getByText("Detection Rules")).toBeInTheDocument();
+    expect(screen.getByText("MITRE ATT&CK")).toBeInTheDocument();
+    expect(screen.getByText("Sources & Integrations")).toBeInTheDocument();
+  });
+
+  it("renders Phase 4 Fraud Intelligence, XAI & ML Lifecycle modules inside SocLayout", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <SocLayout
+          user={{
+            id: "u2",
+            email: "fraud.analyst@bankshield.local",
+            full_name: "Meera Nair (Synthetic Fraud Analyst)",
+            is_active: true,
+            is_locked: false,
+            mfa_enabled: false,
+            is_synthetic: true,
+            roles: ["fraud_analyst"],
+            permissions: ["fraud:read", "fraud:review", "models:read"],
+            created_at: "2026-12-25T12:00:00Z",
+          }}
+          activeModule="fraud-intelligence"
+          onSelectModule={vi.fn()}
+          onLogout={vi.fn()}
+        >
+          <div>Fraud Intelligence Content</div>
+        </SocLayout>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Fraud Intelligence")).toBeInTheDocument();
+    expect(screen.getByText("XAI & Fraud Reviews")).toBeInTheDocument();
+    expect(screen.getByText("ML Models & Drift")).toBeInTheDocument();
+  });
+
+  it("renders Phase 5 Mule Graph, AML Cases & Graph Analytics modules inside SocLayout", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <SocLayout
+          user={{
+            id: "u3",
+            email: "fraud.analyst@bankshield.local",
+            full_name: "Meera Nair (Synthetic Fraud Analyst)",
+            is_active: true,
+            is_locked: false,
+            mfa_enabled: false,
+            is_synthetic: true,
+            roles: ["fraud_analyst"],
+            permissions: ["graph:read", "graph:write", "aml:read", "aml:write"],
+            created_at: "2026-12-25T12:00:00Z",
+          }}
+          activeModule="mule-graph"
+          onSelectModule={vi.fn()}
+          onLogout={vi.fn()}
+        >
+          <div>Mule Graph Content</div>
+        </SocLayout>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Mule Account Graph")).toBeInTheDocument();
+    expect(screen.getByText("AML Cases & Reports")).toBeInTheDocument();
+    expect(screen.getByText("Graph Analytics & Neo4j")).toBeInTheDocument();
+  });
+
+  it("renders Phase 6 ATO, Insider Threat, API, Network & Endpoint Security modules inside SocLayout", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <SocLayout
+          user={{
+            id: "u4",
+            email: "soc.l3@bankshield.local",
+            full_name: "Vikram Rao (Synthetic L3 Analyst)",
+            is_active: true,
+            is_locked: false,
+            mfa_enabled: false,
+            is_synthetic: true,
+            roles: ["soc_analyst_l3"],
+            permissions: ["ato:read", "ueba:read", "insider:read", "api_sec:read", "network:read", "endpoint:read"],
+            created_at: "2026-12-25T12:00:00Z",
+          }}
+          activeModule="account-takeover"
+          onSelectModule={vi.fn()}
+          onLogout={vi.fn()}
+        >
+          <div>ATO & UEBA Content</div>
+        </SocLayout>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Account Takeover")).toBeInTheDocument();
+    expect(screen.getByText("Insider Threats")).toBeInTheDocument();
+    expect(screen.getByText("API Security")).toBeInTheDocument();
+    expect(screen.getByText("Network Security")).toBeInTheDocument();
+    expect(screen.getByText("Endpoint Security")).toBeInTheDocument();
+  });
+});

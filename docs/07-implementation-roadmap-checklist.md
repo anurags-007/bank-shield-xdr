@@ -1,0 +1,65 @@
+# BANK-SHIELD XDR — Phased Implementation Checklist & Phase 1 Acceptance Criteria
+
+## Phased Roadmap Checklist
+
+- [x] **Phase 1: Foundation** *(Completed & Verified)*
+  - [x] Requirements specification, system architecture, STRIDE threat model
+  - [x] Technology & license inventory, deployment profiles, ER diagram, API contract
+  - [x] Monorepo structure & Docker Profile A (`docker-compose.yml`) + `.env.example`
+  - [x] Core FastAPI app, security headers, correlation IDs, structured logging
+  - [x] SQLAlchemy models + Alembic initial migration (`users`, `roles`, `permissions`, `sessions`, `login_events`, `audit_logs`, `system_health`, `notifications`)
+  - [x] Auth & 12-role RBAC + TOTP MFA + refresh token rotation + hash-chained audit verification
+  - [x] React + TypeScript + Vite + Tailwind + TanStack Query foundation + Login/MFA + SOC Shell + System Health + Admin/RBAC + Audit Log Integrity UI
+  - [x] Automated backend & frontend tests + security checks (`ruff`, `bandit`)
+
+- [x] **Phase 2: Banking Simulator & Maker-Checker** *(Completed & Verified)*
+  - [x] Customers, KYC, bank accounts, beneficiaries, devices
+  - [x] Double-entry ledger (`ledger_accounts`, `ledger_entries`), atomic transfers (UPI/IMPS/NEFT/RTGS/Corporate/ATM/Internal)
+  - [x] Server- & DB-enforced Maker-Checker state machine (`CREATED -> PENDING_APPROVAL -> APPROVED -> RISK_REVIEW -> EXECUTED`) with DEV-ONLY Phase 2 Risk Review Gate
+  - [x] Reproducible Faker + NumPy synthetic banking data generator (`micro`, `small`, `standard`)
+  - [x] Structured banking security event generation (`security_events`) & SOC UI integration
+
+- [x] **Phase 3: SOC & SIEM** *(Completed & Verified Locally)*
+  - [x] Versioned normalized event schema (`v2.0`), multi-source ingestion + DLQ, safe YAML/Sigma-subset rule engine (42 rules)
+  - [x] Deterministic multi-event correlation, deduplicated alert management, MITRE ATT&CK v16.1 mapping, Wazuh/OpenSearch adapters (fixtures/mock verified; live server integration pending Docker/Linux lab)
+
+- [x] **Phase 4: Fraud Intelligence & XAI** *(Completed & Verified Locally)*
+  - [x] Point-in-time 32-feature pipeline with zero future leakage (`FORBIDDEN_LEAKAGE_COLUMNS`), reproducible 15-scenario synthetic datasets (`micro`/`small`/`standard`), 5-model chronological evaluation (Logistic Regression, Random Forest, XGBoost, Isolation Forest, Deterministic Rule Baseline)
+  - [x] Real-time hybrid scoring engine (`0–100`, `DEFAULT_HYBRID_V1`) replacing Phase 2 DEV-ONLY risk gate with payload-hash binding, SHAP local/global explanations, local MLflow + SHA-256 verified artifacts, PSI/JS/KS drift monitoring, governed analyst feedback, and React Fraud/XAI/Models UI
+
+- [x] **Phase 5: Mule Account Intelligence** *(Completed & Verified Locally)*
+  - [x] Phase 4 generalization & security remediation (`unseen_accounts` holdout cohort, Platt XGBoost calibration, restricted failure simulation)
+  - [x] Idempotent NetworkX (Profile A) + optional parameterized Neo4j CE (Profile B) graph sync, entity resolution, 15 mule rules (`MULE-001`..`MULE-015`), Louvain/PageRank/bounded-path analytics, shadow-mode integration, experimental graph ML, AML workflow & Cytoscape.js UI
+
+- [x] **Phase 6: Advanced Security Analytics** *(Completed & Verified Locally)*
+  - [x] Phase 5 Graph false-positive & dependency security remediation gate (`npm audit` 0, contextual graph FPR reduction)
+  - [x] Account takeover engine (18 indicators), UEBA baselines & 10 role-aware peer cohorts, privacy-minimized insider threat workflow with dual-control closure
+  - [x] OWASP API Top 10 (2023) inventory + SSRF guard, Suricata/Zeek & Windows/Linux/Wazuh/CVE-KEV fixtures, STIX 2.1/open TI adapters, 42 additional SIEM rules (84 total), and lazy-loaded Phase 6 React UI
+
+- [ ] **Phase 7: Unified Cyber-Fraud Correlation & Risk Scoring**
+  - [ ] Time-window, entity, and sequence correlation rules
+  - [ ] 0–100 configurable weighted risk engine with deterministic safety overrides
+
+- [ ] **Phase 8: Incident Response, SOAR & Digital Forensics**
+  - [ ] Full incident lifecycle & classifications, simulation-mode playbooks with human approval gates
+  - [ ] SHA-256 evidence vault, chain of custody, timeline reconstruction
+
+- [ ] **Phase 9: Enterprise Controls & Observability**
+  - [ ] Compliance control mappings (RBI, CERT-In, DPDP, ISO 27001, NIST CSF 2.0, PCI DSS, AML/KYC, SWIFT)
+  - [ ] Prometheus/Grafana/OTel hardening, backup & restore drills
+
+- [ ] **Phase 10: Final Validation & E2E Scenarios A–E**
+  - [ ] Integration, E2E (Playwright), Locust load tests, OWASP ZAP/Semgrep/Gitleaks/Syft/Grype reports
+
+---
+
+## Phase 1 Acceptance Criteria
+
+1. Monorepo structure matches specification with `.env.example`, `LICENSE` (Apache-2.0), `SECURITY.md`, `CONTRIBUTING.md`, `THIRD_PARTY_LICENSES.md`, and `docker-compose.yml` (Profile A).
+2. Alembic migrations run cleanly from scratch (`alembic upgrade head`) creating IAM, session, login event, hash-chained audit log, notification, and system health tables.
+3. Seed script populates all 12 roles, granular permissions, and clearly marked synthetic demo users without hardcoded production secrets (reads configurable dev seed or generates safe random/env-configured credentials).
+4. Auth API supports login (Argon2id), brute-force lockout, TOTP MFA enrollment & verification, short-lived JWT access tokens, rotating refresh tokens, logout/session revocation, and `/api/v1/auth/me`.
+5. RBAC enforces separation of duties and least privilege on `/api/v1/users`, `/api/v1/roles`, and `/api/v1/system/audit-logs`.
+6. Every critical auth/admin operation appends a hash-chained `audit_logs` entry; `/api/v1/system/audit-logs/verify` validates chain integrity and detects tampering.
+7. React + TypeScript + Vite frontend builds cleanly, connects to live FastAPI backend, supports dark/light SOC theme, Login + MFA flow, live System Health view, RBAC Users/Roles explorer, and Audit Log & Integrity verification page (zero hardcoded dashboard metrics).
+8. Backend `pytest` suite, `ruff`, `bandit`, frontend `vitest` / TypeScript typecheck & production build all pass cleanly after final edits.

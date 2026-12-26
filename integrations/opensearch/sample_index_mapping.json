@@ -1,0 +1,26 @@
+{
+  "index_patterns": ["bankshield-events-*"],
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "ingestion_timestamp": { "type": "date" },
+        "schema_version": { "type": "keyword" },
+        "event_type": { "type": "keyword" },
+        "category": { "type": "keyword" },
+        "severity": { "type": "keyword" },
+        "source_type": { "type": "keyword" },
+        "source_name": { "type": "keyword" },
+        "source_ip": { "type": "ip" },
+        "destination_ip": { "type": "ip" },
+        "correlation_id": { "type": "keyword" },
+        "summary": { "type": "text" },
+        "synthetic_label": { "type": "keyword" }
+      }
+    }
+  }
+}

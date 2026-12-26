@@ -1,0 +1,334 @@
+"""Phase 6 OWASP API Security Top 10 (2023) Inventory, Redacted Telemetry & SSRF Guard."""
+
+import ipaddress
+import json
+import uuid
+from datetime import timedelta
+from typing import Any
+from urllib.parse import urlparse
+
+from fastapi import FastAPI
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.security import utc_now
+from app.models.security_analytics import ApiInventory, ApiSecurityFinding, ApiTelemetry
+from app.siem.normalizer import redact_sensitive_dict
+
+OWASP_API_TOP_10_2023: dict[str, dict[str, str]] = {
+    "API1:2023": {
+        "title": "Broken Object Level Authorization",
+        "preventive": "Enforce customer/account ownership and RBAC object checks server-side.",
+        "detection": "Burst of HTTP 403/404 across distinct /accounts/{id} or /customers/{id}.",
+    },
+    "API2:2023": {
+        "title": "Broken Authentication",
+        "preventive": "Argon2id hashing, short-lived JWT + session revocation, TOTP MFA.",
+        "detection": "Repeated HTTP 401 failures or refresh-token replay telemetry.",
+    },
+    "API3:2023": {
+        "title": "Broken Object Property Level Authorization",
+        "preventive": "StrictSchema Pydantic models with extra='forbid' rejecting mass assignment.",
+        "detection": "Repeated HTTP 422 schema validation errors for restricted fields.",
+    },
+    "API4:2023": {
+        "title": "Unrestricted Resource Consumption",
+        "preventive": "Middleware sliding-window rate limits + 1 MB payload size cap.",
+        "detection": "HTTP 429 spikes, oversized response bytes, or high request velocity.",
+    },
+    "API5:2023": {
+        "title": "Broken Function Level Authorization",
+        "preventive": "require_permissions(...) dependency on every administrative endpoint.",
+        "detection": "Non-admin actors hitting /users, /roles, /models/promote with 403.",
+    },
+    "API6:2023": {
+        "title": "Unrestricted Access to Sensitive Business Flows",
+        "preventive": "Maker-checker dual control, idempotency keys, and cooling periods.",
+        "detection": "Rapid automated /transactions or /beneficiaries submission bursts.",
+    },
+    "API7:2023": {
+        "title": "Server Side Request Forgery",
+        "preventive": (
+            "validate_external_url_safe() blocks private, loopback & cloud metadata IPs."
+        ),
+        "detection": "Blocked outbound URL attempts targeting RFC1918 / link-local IPs.",
+    },
+    "API8:2023": {
+        "title": "Security Misconfiguration",
+        "preventive": "nosniff/X-Frame-Options/Cache-Control headers + strict CORS allowlist.",
+        "detection": "Unexpected HTTP 500 error bursts or unsupported HTTP method probing.",
+    },
+    "API9:2023": {
+        "title": "Improper Inventory Management",
+        "preventive": "Automated FastAPI route inventory sync under versioned /api/v1 prefix.",
+        "detection": "Requests hitting undocumented, legacy (/v0, /beta), or debug paths.",
+    },
+    "API10:2023": {
+        "title": "Unsafe Consumption of APIs",
+        "preventive": "Strict TLS checks, bounded timeouts, and safe JSON parsing on adapters.",
+        "detection": "Malformed or oversized responses from configured external SIEM/TI adapters.",
+    },
+}
+
+
+def validate_external_url_safe(url: str) -> tuple[bool, str]:
+    """Preventive SSRF guard blocking private, loopback, link-local, and metadata endpoints."""
+    try:
+        parsed = urlparse(url.strip())
+    except Exception:
+        return False, "Malformed URL"
+    if parsed.scheme not in {"https", "http"} or not parsed.hostname:
+        return False, "Only http/https URLs with explicit hostnames are permitted."
+    host = parsed.hostname.lower()
+    if host in {"localhost", "metadata.google.internal"}:
+        return False, f"Blocked restricted hostname '{host}' (SSRF guard)."
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        if (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+        ):
+            return False, f"Blocked non-public IP address '{host}' (SSRF guard)."
+    except ValueError:
+        pass
+    return True, "OK"
+
+
+def sync_api_inventory_from_app(db: Session, fastapi_app: FastAPI) -> int:
+    """Discover all FastAPI /api routes via OpenAPI schema & map OWASP Top 10 controls."""
+    synced = 0
+    schema = fastapi_app.openapi()
+    paths_map = schema.get("paths") or {}
+    for path_str, methods_dict in paths_map.items():
+        if not str(path_str).startswith("/api") or not isinstance(methods_dict, dict):
+            continue
+        is_sensitive = any(
+            kw in str(path_str)
+            for kw in ("/transactions", "/approve", "/users", "/roles", "/insider", "/ledger")
+        )
+        for method_key in sorted(methods_dict.keys()):
+            method = str(method_key).upper()
+            if method in {"HEAD", "OPTIONS", "PARAMETERS"}:
+                continue
+            existing = db.execute(
+                select(ApiInventory).where(
+                    ApiInventory.method == method,
+                    ApiInventory.path_template == str(path_str)[:180],
+                )
+            ).scalar_one_or_none()
+            if existing is None:
+                owasp = ["API2:2023", "API4:2023"]
+                if "{" in str(path_str):
+                    owasp.append("API1:2023")
+                if is_sensitive:
+                    owasp.extend(["API5:2023", "API6:2023"])
+                db.add(
+                    ApiInventory(
+                        method=method[:12],
+                        path_template=str(path_str)[:180],
+                        version_tag="v1",
+                        auth_required=not str(path_str).endswith(
+                            ("/login", "/health", "/docs", "/redoc")
+                        ),
+                        preventive_controls_json=json.dumps(
+                            [
+                                "StrictSchema validation",
+                                "RBAC require_permissions",
+                                "Sliding-window rate limit",
+                                "OWASP HTTP security headers",
+                            ]
+                        ),
+                        owasp_categories_json=json.dumps(sorted(set(owasp))),
+                        is_sensitive_flow=is_sensitive,
+                        is_deprecated=False,
+                    )
+                )
+                synced += 1
+    if synced:
+        db.flush()
+    return synced
+
+
+def record_api_telemetry_safe(
+    db: Session,
+    *,
+    method: str,
+    path: str,
+    status_code: int,
+    duration_ms: float,
+    response_bytes: int,
+    client_ip: str,
+    actor_ref: str | None,
+    user_agent: str,
+    correlation_id: str,
+    query_params: dict[str, Any] | None = None,
+) -> None:
+    """Persist redacted API telemetry without exposing auth tokens or recursing."""
+    redacted = redact_sensitive_dict(query_params or {})
+    db.add(
+        ApiTelemetry(
+            method=method[:12],
+            path=path[:220],
+            status_code=status_code,
+            duration_ms=round(duration_ms, 2),
+            response_bytes=max(0, response_bytes),
+            client_ip=client_ip[:64],
+            actor_ref=actor_ref[:128] if actor_ref else None,
+            user_agent_summary=user_agent[:160],
+            correlation_id=correlation_id[:64],
+            redacted_params_json=json.dumps(redacted, default=str)[:1000],
+        )
+    )
+    # Increment inventory counters where matched
+    inv = db.execute(
+        select(ApiInventory).where(
+            ApiInventory.method == method[:12],
+            ApiInventory.path_template == path[:180],
+        )
+    ).scalar_one_or_none()
+    if inv is not None:
+        inv.request_count += 1
+        if 400 <= status_code < 500:
+            inv.error_4xx_count += 1
+        elif status_code >= 500:
+            inv.error_5xx_count += 1
+        inv.last_seen_at = utc_now()
+    db.flush()
+
+
+def analyze_api_security_telemetry(db: Session, *, window_minutes: int = 60) -> dict[str, Any]:
+    """Detect OWASP API Top 10 telemetry patterns (separate from preventive enforcement)."""
+    since = utc_now() - timedelta(minutes=max(1, min(1440, window_minutes)))
+    rows = (
+        db.execute(
+            select(ApiTelemetry)
+            .where(ApiTelemetry.recorded_at >= since)
+            .order_by(ApiTelemetry.recorded_at.desc())
+            .limit(2000)
+        )
+        .scalars()
+        .all()
+    )
+
+    by_actor_401: dict[str, int] = {}
+    by_actor_403: dict[str, int] = {}
+    by_actor_422: dict[str, int] = {}
+    by_actor_429: dict[str, int] = {}
+    by_actor_enum: dict[str, set[str]] = {}
+    deprecated_hits: list[ApiTelemetry] = []
+    ssrf_hits: list[ApiTelemetry] = []
+
+    for r in rows:
+        key = r.actor_ref or r.client_ip
+        if r.status_code == 401:
+            by_actor_401[key] = by_actor_401.get(key, 0) + 1
+        elif r.status_code == 403:
+            by_actor_403[key] = by_actor_403.get(key, 0) + 1
+            by_actor_enum.setdefault(key, set()).add(r.path)
+        elif r.status_code == 422:
+            by_actor_422[key] = by_actor_422.get(key, 0) + 1
+        elif r.status_code == 429:
+            by_actor_429[key] = by_actor_429.get(key, 0) + 1
+        if r.status_code == 404 and any(tok in r.path for tok in ("/v0/", "/debug", "/swagger")):
+            deprecated_hits.append(r)
+        if "169.254.169.254" in (r.redacted_params_json or "") or "127.0.0.1" in (
+            r.redacted_params_json or ""
+        ):
+            ssrf_hits.append(r)
+
+    created: list[dict[str, Any]] = []
+
+    def _emit_finding(
+        owasp_id: str, sev: str, path: str, actor: str, summary: str, ev: dict[str, Any]
+    ) -> None:
+        meta = OWASP_API_TOP_10_2023[owasp_id]
+        f = ApiSecurityFinding(
+            finding_code=f"API-{uuid.uuid4().hex[:8].upper()}",
+            owasp_api_id=owasp_id,
+            owasp_title=meta["title"],
+            control_layer="DETECTION_TELEMETRY",
+            severity=sev,
+            endpoint_path=path[:180],
+            actor_or_ip=actor[:128],
+            summary=summary[:255],
+            remediation_note=meta["preventive"][:255],
+            evidence_json=json.dumps(ev, default=str),
+        )
+        db.add(f)
+        created.append(
+            {
+                "finding_code": f.finding_code,
+                "owasp_api_id": owasp_id,
+                "severity": sev,
+                "actor_or_ip": actor,
+                "summary": summary,
+            }
+        )
+
+    for actor, paths in by_actor_enum.items():
+        if len(paths) >= 3:
+            _emit_finding(
+                "API1:2023",
+                "HIGH",
+                list(paths)[0],
+                actor,
+                f"Actor probed {len(paths)} protected paths with HTTP 403 (BOLA indicator).",
+                {"paths": sorted(paths)[:10]},
+            )
+    for actor, cnt in by_actor_401.items():
+        if cnt >= 5:
+            _emit_finding(
+                "API2:2023",
+                "HIGH",
+                "/api/v1/auth",
+                actor,
+                f"{cnt} HTTP 401 authentication failures in {window_minutes}m.",
+                {"count_401": cnt},
+            )
+    for actor, cnt in by_actor_422.items():
+        if cnt >= 5:
+            _emit_finding(
+                "API3:2023",
+                "MEDIUM",
+                "/api/v1",
+                actor,
+                f"{cnt} schema/property validation rejections (possible mass-assignment probe).",
+                {"count_422": cnt},
+            )
+    for actor, cnt in by_actor_429.items():
+        if cnt >= 2:
+            _emit_finding(
+                "API4:2023",
+                "MEDIUM",
+                "/api/v1",
+                actor,
+                f"Rate limit (HTTP 429) triggered {cnt} times.",
+                {"count_429": cnt},
+            )
+    if ssrf_hits:
+        _emit_finding(
+            "API7:2023",
+            "CRITICAL",
+            ssrf_hits[0].path,
+            ssrf_hits[0].actor_ref or ssrf_hits[0].client_ip,
+            f"{len(ssrf_hits)} SSRF indicator query pattern(s) observed in telemetry.",
+            {"count": len(ssrf_hits)},
+        )
+    if deprecated_hits:
+        _emit_finding(
+            "API9:2023",
+            "MEDIUM",
+            deprecated_hits[0].path,
+            deprecated_hits[0].client_ip,
+            f"{len(deprecated_hits)} requests to legacy/undocumented API paths.",
+            {"path": deprecated_hits[0].path},
+        )
+    db.flush()
+    return {
+        "telemetry_analyzed": len(rows),
+        "findings_created": len(created),
+        "findings": created,
+    }

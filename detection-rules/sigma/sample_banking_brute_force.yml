@@ -1,0 +1,16 @@
+title: Banking Repeated Authentication Failures (Sigma Subset Fixture)
+id: BS-SIGMA-DEMO-001
+status: experimental
+description: Detects multiple failed authentication attempts from a single IP in BANK-SHIELD XDR.
+author: BANK-SHIELD Detection Engineering
+level: high
+tags:
+  - attack.credential_access
+  - attack.t1110
+logsource:
+  product: bankshield
+  service: auth_log
+detection:
+  selection:
+    event_type: AUTH_LOGIN_FAILED
+  condition: selection

@@ -1,0 +1,253 @@
+import { Suspense, lazy, useState } from "react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { SOC_NAV_MODULES, SocLayout } from "./components/SocLayout";
+import { LoginView } from "./features/auth/LoginView";
+import { CommandCenterView } from "./features/system/CommandCenterView";
+import { api, clearStoredTokens, getStoredTokens } from "./services/api";
+
+const AdminUsersView = lazy(() =>
+  import("./features/admin/AdminUsersView").then((m) => ({ default: m.AdminUsersView })),
+);
+const MfaSettingsView = lazy(() =>
+  import("./features/auth/MfaSettingsView").then((m) => ({ default: m.MfaSettingsView })),
+);
+const BankingOverviewView = lazy(() =>
+  import("./features/banking/BankingOverviewView").then((m) => ({ default: m.BankingOverviewView })),
+);
+const CustomersAccountsView = lazy(() =>
+  import("./features/banking/CustomersAccountsView").then((m) => ({
+    default: m.CustomersAccountsView,
+  })),
+);
+const LedgerExplorerView = lazy(() =>
+  import("./features/banking/LedgerExplorerView").then((m) => ({ default: m.LedgerExplorerView })),
+);
+const MakerCheckerQueueView = lazy(() =>
+  import("./features/banking/MakerCheckerQueueView").then((m) => ({
+    default: m.MakerCheckerQueueView,
+  })),
+);
+const TransactionsView = lazy(() =>
+  import("./features/banking/TransactionsView").then((m) => ({ default: m.TransactionsView })),
+);
+const AuditLogView = lazy(() =>
+  import("./features/forensics/AuditLogView").then((m) => ({ default: m.AuditLogView })),
+);
+const FraudInvestigationView = lazy(() =>
+  import("./features/fraud/FraudInvestigationView").then((m) => ({
+    default: m.FraudInvestigationView,
+  })),
+);
+const FraudOverviewView = lazy(() =>
+  import("./features/fraud/FraudOverviewView").then((m) => ({ default: m.FraudOverviewView })),
+);
+const ModelLifecycleView = lazy(() =>
+  import("./features/fraud/ModelLifecycleView").then((m) => ({ default: m.ModelLifecycleView })),
+);
+const AmlCasesView = lazy(() =>
+  import("./features/graph/AmlCasesView").then((m) => ({ default: m.AmlCasesView })),
+);
+const GraphAnalyticsAdminView = lazy(() =>
+  import("./features/graph/GraphAnalyticsAdminView").then((m) => ({
+    default: m.GraphAnalyticsAdminView,
+  })),
+);
+const MuleGraphExplorerView = lazy(() =>
+  import("./features/graph/MuleGraphExplorerView").then((m) => ({
+    default: m.MuleGraphExplorerView,
+  })),
+);
+const AlertsWorkspaceView = lazy(() =>
+  import("./features/siem/AlertsWorkspaceView").then((m) => ({ default: m.AlertsWorkspaceView })),
+);
+const DetectionRulesView = lazy(() =>
+  import("./features/siem/DetectionRulesView").then((m) => ({ default: m.DetectionRulesView })),
+);
+const MitreCoverageView = lazy(() =>
+  import("./features/siem/MitreCoverageView").then((m) => ({ default: m.MitreCoverageView })),
+);
+const SiemOperationsView = lazy(() =>
+  import("./features/siem/SiemOperationsView").then((m) => ({ default: m.SiemOperationsView })),
+);
+const SocOverviewView = lazy(() =>
+  import("./features/siem/SocOverviewView").then((m) => ({ default: m.SocOverviewView })),
+);
+const SyntheticGeneratorView = lazy(() =>
+  import("./features/simulation/SyntheticGeneratorView").then((m) => ({
+    default: m.SyntheticGeneratorView,
+  })),
+);
+const SecurityEventsView = lazy(() =>
+  import("./features/telemetry/SecurityEventsView").then((m) => ({ default: m.SecurityEventsView })),
+);
+const AtoUebaRiskView = lazy(() =>
+  import("./features/analytics/AtoUebaRiskView").then((m) => ({ default: m.AtoUebaRiskView })),
+);
+const InsiderThreatView = lazy(() =>
+  import("./features/analytics/InsiderThreatView").then((m) => ({ default: m.InsiderThreatView })),
+);
+const ApiSecurityView = lazy(() =>
+  import("./features/analytics/ApiSecurityView").then((m) => ({ default: m.ApiSecurityView })),
+);
+const NetworkThreatIntelView = lazy(() =>
+  import("./features/analytics/NetworkThreatIntelView").then((m) => ({
+    default: m.NetworkThreatIntelView,
+  })),
+);
+const EndpointVulnView = lazy(() =>
+  import("./features/analytics/EndpointVulnView").then((m) => ({ default: m.EndpointVulnView })),
+);
+
+const queryClient = new QueryClient();
+
+function AppShell() {
+  const [hasToken, setHasToken] = useState<boolean>(() => Boolean(getStoredTokens().access));
+  const [activeModule, setActiveModule] = useState("command-center");
+  const [selectedFraudTxnId, setSelectedFraudTxnId] = useState("");
+
+  const meQuery = useQuery({
+    queryKey: ["auth-me"],
+    queryFn: api.getMe,
+    enabled: hasToken,
+    retry: false,
+  });
+
+  async function handleLogout() {
+    try {
+      await api.logout();
+    } catch {
+      // Ignore error on logout cleanup
+    }
+    clearStoredTokens();
+    queryClient.clear();
+    setHasToken(false);
+  }
+
+  if (!hasToken || meQuery.isError) {
+    return (
+      <LoginView
+        onSuccess={() => {
+          setHasToken(true);
+          queryClient.invalidateQueries({ queryKey: ["auth-me"] });
+        }}
+      />
+    );
+  }
+
+  if (meQuery.isLoading || !meQuery.data) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-soc-bg text-slate-300 text-sm">
+        Verifying operator session...
+      </div>
+    );
+  }
+
+  const user = meQuery.data;
+  const currentMeta = SOC_NAV_MODULES.find((m) => m.id === activeModule);
+
+  function renderActiveView() {
+    switch (activeModule) {
+      case "command-center":
+      case "system-health":
+        return <CommandCenterView />;
+      case "soc-overview":
+        return <SocOverviewView currentUser={user} />;
+      case "security-alerts":
+        return <AlertsWorkspaceView currentUser={user} />;
+      case "detection-rules":
+        return <DetectionRulesView currentUser={user} />;
+      case "mitre-coverage":
+        return <MitreCoverageView />;
+      case "siem-integrations":
+        return <SiemOperationsView currentUser={user} />;
+      case "banking-overview":
+        return <BankingOverviewView />;
+      case "customers-accounts":
+        return <CustomersAccountsView currentUser={user} />;
+      case "live-transactions":
+        return <TransactionsView currentUser={user} />;
+      case "maker-checker":
+        return <MakerCheckerQueueView currentUser={user} />;
+      case "ledger-explorer":
+        return <LedgerExplorerView currentUser={user} />;
+      case "synthetic-generator":
+        return <SyntheticGeneratorView currentUser={user} />;
+      case "fraud-intelligence":
+        return (
+          <FraudOverviewView
+            currentUser={user}
+            onInspectTransaction={(txnId) => {
+              setSelectedFraudTxnId(txnId);
+              setActiveModule("fraud-investigation");
+            }}
+          />
+        );
+      case "fraud-investigation":
+        return <FraudInvestigationView currentUser={user} initialTxnId={selectedFraudTxnId} />;
+      case "fraud-models":
+        return <ModelLifecycleView currentUser={user} />;
+      case "mule-graph":
+        return <MuleGraphExplorerView currentUser={user} />;
+      case "aml-cases":
+        return <AmlCasesView currentUser={user} />;
+      case "graph-analytics":
+        return <GraphAnalyticsAdminView currentUser={user} />;
+      case "account-takeover":
+        return <AtoUebaRiskView currentUser={user} />;
+      case "insider-threats":
+        return <InsiderThreatView currentUser={user} />;
+      case "api-security":
+        return <ApiSecurityView />;
+      case "network-security":
+        return <NetworkThreatIntelView currentUser={user} />;
+      case "endpoint-security":
+        return <EndpointVulnView />;
+      case "siem-events":
+        return <SecurityEventsView />;
+      case "administration":
+        return <AdminUsersView currentUser={user} />;
+      case "digital-forensics":
+        return <AuditLogView currentUser={user} />;
+      case "operator-security":
+        return (
+          <MfaSettingsView
+            currentUser={user}
+            onUserUpdated={() => queryClient.invalidateQueries({ queryKey: ["auth-me"] })}
+          />
+        );
+      default:
+        return (
+          <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-6 space-y-2">
+            <h2 className="text-lg font-semibold">{currentMeta?.label}</h2>
+            <p className="text-xs text-slate-400">
+              Scheduled for <strong>Phase {currentMeta?.phase}</strong> per the incremental
+              implementation roadmap.
+            </p>
+          </div>
+        );
+    }
+  }
+
+  return (
+    <SocLayout
+      user={user}
+      activeModule={activeModule}
+      onSelectModule={setActiveModule}
+      onLogout={handleLogout}
+    >
+      <Suspense fallback={<div className="p-6 text-xs text-slate-400">Loading module...</div>}>
+        {renderActiveView()}
+      </Suspense>
+    </SocLayout>
+  );
+}
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AppShell />
+    </QueryClientProvider>
+  );
+}
+
+export default App;
