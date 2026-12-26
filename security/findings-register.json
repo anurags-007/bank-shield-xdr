@@ -1,7 +1,7 @@
 {
-  "schema_version": "1.2",
-  "last_updated_utc": "2026-12-26T17:55:00Z",
-  "scope": "Independent Application Security Review, Control Verification, and Runtime Hardening (Phases 10-12)",
+  "schema_version": "1.3",
+  "last_updated_utc": "2026-12-27T02:55:00Z",
+  "scope": "Independent Application Security Review, Control Verification, and Runtime Hardening (Phases 10-13)",
   "release_blockers_open": 0,
   "findings": [
     {
@@ -130,6 +130,15 @@
       "title": "Profile B live containers (PostgreSQL, Valkey, Wazuh, OpenSearch, Neo4j, Suricata, Zeek, Keycloak, OpenBao, MISP, Shuffle) unexecuted on Windows host",
       "status": "BLOCKED_ON_HOST_ENV",
       "remediation": "Verified docker/psql/wsl absence honestly; defined 7 resource-capped groups in docker-compose.enterprise-lab.yml and marked containers BLOCKED or FIXTURE_VERIFIED in release/integration-verification-matrix.json."
+    },
+    {
+      "finding_code": "FIND-P13-001",
+      "phase": 13,
+      "severity": "LOW",
+      "cwe": "CWE-200",
+      "title": "Local Windows username path strings present in Phase 11 cProfile/tracemalloc JSON snapshots and clean-install doc link",
+      "status": "REMEDIATED_AND_RETESTED",
+      "remediation": "Pre-publication scan detected C:\\Users\\anura paths in benchmarks/phase11-baseline.json, benchmarks/phase11-optimized.json, and docs/19-clean-installation-verification.md; scrubbed cleanly to <PROJECT_ROOT>, <PYTHON_HOME>, and relative links."
     }
   ]
 }

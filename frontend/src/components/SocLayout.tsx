@@ -5,6 +5,7 @@ import {
   Banknote,
   BarChart3,
   Bell,
+  BookOpen,
   CheckSquare,
   ChevronDown,
   ChevronRight,
@@ -34,7 +35,9 @@ import {
 import { useSocWorkspace } from "../contexts/SocWorkspaceContext";
 import type { UserSummary } from "../types/api";
 import { formatTimestamp } from "../utils/time";
+import { BrandLogo } from "./soc/BrandLogo";
 import { SearchBar, TimeRangePicker } from "./soc/LayoutPrimitives";
+import { OnboardingGuide } from "./soc/OnboardingGuide";
 
 export type NavGroupId =
   | "SECURITY OPERATIONS"
@@ -392,6 +395,7 @@ export function SocLayout({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const isSuper = user.roles.includes("super_admin");
   const visibleModules = useMemo(() => {
@@ -445,15 +449,15 @@ export function SocLayout({
             onClick={() => onSelectModule("command-center")}
             className="flex items-center gap-2 text-left shrink-0"
           >
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded border border-bs-accent/40 bg-bs-accent/15 text-bs-accent">
-              <Shield className="w-4 h-4" />
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded border border-bs-accent/40 bg-bs-accent/10">
+              <BrandLogo size={20} />
             </span>
             <span className="hidden sm:inline leading-none">
               <span className="block text-[13px] font-bold tracking-tight text-bs-primary">
                 BANK-SHIELD XDR
               </span>
               <span className="block font-mono text-[9px] uppercase tracking-wider text-bs-medium">
-                Simulation Mode · v1.2 Lab
+                Simulation Mode · v1.3 Lab
               </span>
             </span>
           </button>
@@ -516,6 +520,17 @@ export function SocLayout({
             className="hidden sm:inline-flex rounded border border-bs-border bg-bs-elevated px-2 py-1 font-mono text-[11px] text-bs-secondary hover:text-bs-primary hover:bg-bs-hover"
           >
             {timezone === "Asia/Kolkata" ? "IST" : "UTC"}
+          </button>
+
+          <button
+            type="button"
+            aria-label="Open onboarding guide"
+            onClick={() => setGuideOpen(true)}
+            title="Operator Onboarding & Lab Guide"
+            className="hidden sm:inline-flex items-center gap-1 rounded border border-bs-border bg-bs-elevated px-2 py-1 text-[11px] text-bs-secondary hover:text-bs-primary hover:bg-bs-hover"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-bs-accent" />
+            <span className="hidden lg:inline">Guide</span>
           </button>
 
           <button
@@ -651,6 +666,11 @@ export function SocLayout({
           <div className="lg:hidden">
             <TimeRangePicker />
           </div>
+          <OnboardingGuide
+            onNavigate={onSelectModule}
+            externalOpen={guideOpen}
+            onCloseExternal={() => setGuideOpen(false)}
+          />
           {children}
         </main>
       </div>

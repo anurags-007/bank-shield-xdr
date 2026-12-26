@@ -235,7 +235,7 @@ describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
     expect(screen.getByText("Compliance & Controls")).toBeInTheDocument();
     expect(screen.getByText("Zero Trust, Vault & DPDP")).toBeInTheDocument();
     expect(screen.getByText("Observability, DR & SBOM")).toBeInTheDocument();
-    expect(screen.getByText(/Simulation Mode · v1\.2 Lab/i)).toBeInTheDocument();
+    expect(screen.getByText(/Simulation Mode · v1\.3 Lab/i)).toBeInTheDocument();
   });
 
   it("supports dark/light theme persistence and enterprise DataTable expandable inspection", () => {
@@ -286,5 +286,12 @@ describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Expand row details/i }));
     expect(screen.getByText("Expanded Raw: EVT-101")).toBeInTheDocument();
+
+    expect(screen.getByText(/First-Time Operator Guide:/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Open onboarding guide/i }));
+    expect(screen.getByRole("dialog", { name: /BANK-SHIELD XDR Onboarding Guide/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Close onboarding modal/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Dismiss onboarding guide/i }));
+    expect(localStorage.getItem("bankshield_onboarding_dismissed_v13")).toBe("true");
   });
 });

@@ -1,0 +1,44 @@
+name: Bug Report
+description: Report a reproducible defect in BANK-SHIELD XDR (synthetic lab data only)
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Do NOT include real banking credentials, PII, or security vulnerability exploits here. Use SECURITY.md for vulnerabilities.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Subsystem
+      options:
+        - Backend API / Auth / RBAC
+        - Banking Simulator & Double-Entry Ledger
+        - SIEM / Detection Rules
+        - Fraud ML / XAI
+        - Mule Graph / AML
+        - Unified Correlation / Threat Hunting
+        - SOAR / Forensics
+        - Enterprise Frontend (React)
+        - Setup / Scripts / Compose
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: Commands executed, seed/profile used, API endpoint or UI route...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      placeholder: OS, Python version, Node.js version, SQLite vs PostgreSQL (Profile A vs B)
+    validations:
+      required: true

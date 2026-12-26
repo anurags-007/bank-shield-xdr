@@ -31,7 +31,7 @@ npm ci
 npm run build
 ```
 
-## 3. Automated Independent Clean-Room Verification ([verify_clean_install.py](file:///c:/Users/anura/OneDrive/Desktop/cyber%20project/scripts/verify_clean_install.py))
+## 3. Automated Independent Clean-Room Verification ([verify_clean_install.py](../scripts/verify_clean_install.py))
 `scripts/verify_clean_install.py` copies the repository cleanly into an isolated temporary directory (excluding `.venv`, `node_modules`, `.db`, `data/`, `logs/`, `mlruns/`, `dist/`), points `DATABASE_URL` to a brand-new SQLite database, and executes:
 1. Full schema migration from zero (`20261225_0001` through `20261225_0012`).
 2. `seed_rbac_and_users` + `generate_synthetic_dataset(profile="micro")` + `train_and_evaluate_suite` (`recommended_default: "xgboost"`).

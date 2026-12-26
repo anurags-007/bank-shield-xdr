@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { AlertTriangle, Lock, Moon, Shield, Sun } from "lucide-react";
+import { AlertTriangle, Lock, Moon, Sun } from "lucide-react";
+import { BrandLogo } from "../../components/soc";
 import { useSocWorkspace } from "../../contexts/SocWorkspaceContext";
 import { ApiError, api, setStoredTokens } from "../../services/api";
 
@@ -56,13 +57,16 @@ export function LoginView({ onSuccess }: LoginViewProps) {
 
       <div className="w-full max-w-md mx-auto soc-panel p-7">
         <div className="flex items-center gap-3 pb-5 border-b border-bs-border">
-          <div className="p-2 rounded border border-bs-accent/40 bg-bs-accent/15 text-bs-accent">
-            <Shield className="w-6 h-6" />
+          <div className="p-1.5 rounded border border-bs-accent/40 bg-bs-accent/10">
+            <BrandLogo size={28} />
           </div>
           <div>
             <h1 className="text-[19px] font-bold tracking-tight text-bs-primary">BANK-SHIELD XDR</h1>
             <p className="text-[11px] font-mono text-bs-secondary">
-              Enterprise Banking Cyber Defense & Fraud Intelligence
+              AI-Powered Banking Cyber Defense &amp; Fraud Intelligence Platform
+            </p>
+            <p className="text-[10px] font-mono text-bs-accent tracking-wider uppercase mt-0.5">
+              Detect. Correlate. Investigate. Protect.
             </p>
           </div>
         </div>
@@ -153,7 +157,7 @@ export function LoginView({ onSuccess }: LoginViewProps) {
       </div>
 
       <div className="text-center text-[11px] font-mono text-bs-muted">
-        BANK-SHIELD XDR v1.2 · RBAC + TOTP MFA + Zero Trust Session Controls Active
+        BANK-SHIELD XDR v1.3 · Detect. Correlate. Investigate. Protect. · RBAC + TOTP MFA + Zero Trust Active
       </div>
     </div>
   );

@@ -16,15 +16,15 @@
       "top_queries": [],
       "top_mem_alloc_kb": [
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py:142",
+          "loc": "<PYTHON_HOME>\\Lib\\linecache.py:142",
           "kb": 12.66
         },
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\asyncio\\windows_events.py:487",
+          "loc": "<PYTHON_HOME>\\Lib\\asyncio\\windows_events.py:487",
           "kb": 4.51
         },
         {
-          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\httpx\\_models.py:82",
+          "loc": "<PROJECT_ROOT>\\.venv\\Lib\\site-packages\\httpx\\_models.py:82",
           "kb": 2.66
         },
         {
@@ -32,7 +32,7 @@
           "kb": 2.15
         },
         {
-          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\benchmarks\\profile_phase11_baseline.py:209",
+          "loc": "<PROJECT_ROOT>\\benchmarks\\profile_phase11_baseline.py:209",
           "kb": 2.05
         }
       ]
@@ -72,23 +72,23 @@
       ],
       "top_mem_alloc_kb": [
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py:142",
+          "loc": "<PYTHON_HOME>\\Lib\\linecache.py:142",
           "kb": 89.33
         },
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:558",
+          "loc": "<PYTHON_HOME>\\Lib\\tracemalloc.py:558",
           "kb": 66.58
         },
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:193",
+          "loc": "<PYTHON_HOME>\\Lib\\tracemalloc.py:193",
           "kb": -66.38
         },
         {
-          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\benchmarks\\profile_phase11_baseline.py:67",
+          "loc": "<PROJECT_ROOT>\\benchmarks\\profile_phase11_baseline.py:67",
           "kb": 29.59
         },
         {
-          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\util\\langhelpers.py:1254",
+          "loc": "<PROJECT_ROOT>\\.venv\\Lib\\site-packages\\sqlalchemy\\util\\langhelpers.py:1254",
           "kb": 20.07
         }
       ]
@@ -128,23 +128,23 @@
       ],
       "top_mem_alloc_kb": [
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:193",
+          "loc": "<PYTHON_HOME>\\Lib\\tracemalloc.py:193",
           "kb": -75.47
         },
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:558",
+          "loc": "<PYTHON_HOME>\\Lib\\tracemalloc.py:558",
           "kb": 59.77
         },
         {
-          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\util\\langhelpers.py:1254",
+          "loc": "<PROJECT_ROOT>\\.venv\\Lib\\site-packages\\sqlalchemy\\util\\langhelpers.py:1254",
           "kb": 47.55
         },
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py:142",
+          "loc": "<PYTHON_HOME>\\Lib\\linecache.py:142",
           "kb": 37.19
         },
         {
-          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\sql\\compiler.py:864",
+          "loc": "<PROJECT_ROOT>\\.venv\\Lib\\site-packages\\sqlalchemy\\sql\\compiler.py:864",
           "kb": 19.5
         }
       ]
@@ -184,11 +184,11 @@
       ],
       "top_mem_alloc_kb": [
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:193",
+          "loc": "<PYTHON_HOME>\\Lib\\tracemalloc.py:193",
           "kb": -93.61
         },
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:558",
+          "loc": "<PYTHON_HOME>\\Lib\\tracemalloc.py:558",
           "kb": 18.24
         },
         {
@@ -196,11 +196,11 @@
           "kb": 17.43
         },
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py:142",
+          "loc": "<PYTHON_HOME>\\Lib\\linecache.py:142",
           "kb": 16.87
         },
         {
-          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\pydantic\\type_adapter.py:581",
+          "loc": "<PROJECT_ROOT>\\.venv\\Lib\\site-packages\\pydantic\\type_adapter.py:581",
           "kb": 9.93
         }
       ]
@@ -240,11 +240,11 @@
       ],
       "top_mem_alloc_kb": [
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:193",
+          "loc": "<PYTHON_HOME>\\Lib\\tracemalloc.py:193",
           "kb": -93.61
         },
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py:142",
+          "loc": "<PYTHON_HOME>\\Lib\\linecache.py:142",
           "kb": 43.57
         },
         {
@@ -252,11 +252,11 @@
           "kb": 5.47
         },
         {
-          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\pydantic\\plugin\\_schema_validator.py:50",
+          "loc": "<PROJECT_ROOT>\\.venv\\Lib\\site-packages\\pydantic\\plugin\\_schema_validator.py:50",
           "kb": 5.43
         },
         {
-          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\pydantic\\fields.py:208",
+          "loc": "<PROJECT_ROOT>\\.venv\\Lib\\site-packages\\pydantic\\fields.py:208",
           "kb": 3.69
         }
       ]
@@ -296,15 +296,15 @@
       ],
       "top_mem_alloc_kb": [
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:193",
+          "loc": "<PYTHON_HOME>\\Lib\\tracemalloc.py:193",
           "kb": -93.61
         },
         {
-          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py:142",
+          "loc": "<PYTHON_HOME>\\Lib\\linecache.py:142",
           "kb": 37.79
         },
         {
-          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\pydantic\\type_adapter.py:581",
+          "loc": "<PROJECT_ROOT>\\.venv\\Lib\\site-packages\\pydantic\\type_adapter.py:581",
           "kb": 22.12
         },
         {
@@ -406,5 +406,5 @@
     "p95_ms": 1827.66,
     "p99_ms": 2437.37
   },
-  "cprofile_top25_cumtime": "         230406 function calls (224409 primitive calls) in 1.495 seconds\n\n   Ordered by: cumulative time\n   List reduced from 1883 to 25 due to restriction <25>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n      337    0.015    0.000    1.670    0.005 C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\asyncio\\base_events.py:1922(_run_once)\n        6    0.000    0.000    1.501    0.250 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\httpx\\_client.py:879(send)\n        6    0.000    0.000    1.437    0.239 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\httpx\\_client.py:930(_send_handling_auth)\n        6    0.000    0.000    1.437    0.239 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\httpx\\_client.py:964(_send_handling_redirects)\n        6    0.001    0.000    1.436    0.239 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\httpx\\_client.py:1001(_send_single_request)\n  553/513    0.003    0.000    1.425    0.003 {method 'run' of '_contextvars.Context' objects}\n        6    0.002    0.000    1.400    0.233 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\starlette\\testclient.py:234(handle_request)\n        6    0.000    0.000    0.594    0.099 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\fastapi\\telemetry\\_api.py:247(_run_sync_endpoint)\n      241    0.000    0.000    0.537    0.002 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\session.py:2301(execute)\n      241    0.010    0.000    0.536    0.002 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\session.py:2134(_execute_internal)\n      489    0.002    0.000    0.482    0.001 C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\asyncio\\events.py:86(_run)\n  400/284    0.005    0.000    0.465    0.002 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\state_changes.py:95(_go)\n      257    0.001    0.000    0.444    0.002 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\anyio\\_core\\_tasks.py:322(_run_coro)\n      241    0.001    0.000    0.389    0.002 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\context.py:295(orm_execute_statement)\n        5    0.001    0.000    0.336    0.067 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\backend\\app\\core\\rbac.py:915(get_current_principal)\n    24/19    0.000    0.000    0.329    0.017 <string>:1(commit)\n    24/19    0.001    0.000    0.329    0.017 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\session.py:1306(commit)\n       12    0.000    0.000    0.329    0.027 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\session.py:1992(commit)\n      252    0.001    0.000    0.321    0.001 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\engine\\base.py:1374(execute)\n      252    0.000    0.000    0.320    0.001 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\sql\\elements.py:506(_execute_on_connection)\n      252    0.009    0.000    0.319    0.001 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\engine\\base.py:1590(_execute_clauseelement)\n       54    0.000    0.000    0.309    0.006 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\anyio\\from_thread.py:459(start_task_soon)\n       54    0.001    0.000    0.306    0.006 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\anyio\\from_thread.py:291(_spawn_task_from_thread)\n       54    0.002    0.000    0.290    0.005 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\anyio\\from_thread.py:96(run_sync)\n        1    0.000    0.000    0.289    0.289 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\backend\\app\\api\\v1\\enterprise_api.py:191(compliance_overview)\n\n\n"
+  "cprofile_top25_cumtime": "         230406 function calls (224409 primitive calls) in 1.495 seconds\n\n   Ordered by: cumulative time\n   List reduced from 1883 to 25 due to restriction <25>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n      337    0.015    0.000    1.670    0.005 <PYTHON_HOME>\\Lib\\asyncio\\base_events.py:1922(_run_once)\n        6    0.000    0.000    1.501    0.250 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\httpx\\_client.py:879(send)\n        6    0.000    0.000    1.437    0.239 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\httpx\\_client.py:930(_send_handling_auth)\n        6    0.000    0.000    1.437    0.239 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\httpx\\_client.py:964(_send_handling_redirects)\n        6    0.001    0.000    1.436    0.239 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\httpx\\_client.py:1001(_send_single_request)\n  553/513    0.003    0.000    1.425    0.003 {method 'run' of '_contextvars.Context' objects}\n        6    0.002    0.000    1.400    0.233 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\starlette\\testclient.py:234(handle_request)\n        6    0.000    0.000    0.594    0.099 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\fastapi\\telemetry\\_api.py:247(_run_sync_endpoint)\n      241    0.000    0.000    0.537    0.002 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\session.py:2301(execute)\n      241    0.010    0.000    0.536    0.002 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\session.py:2134(_execute_internal)\n      489    0.002    0.000    0.482    0.001 <PYTHON_HOME>\\Lib\\asyncio\\events.py:86(_run)\n  400/284    0.005    0.000    0.465    0.002 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\state_changes.py:95(_go)\n      257    0.001    0.000    0.444    0.002 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\anyio\\_core\\_tasks.py:322(_run_coro)\n      241    0.001    0.000    0.389    0.002 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\context.py:295(orm_execute_statement)\n        5    0.001    0.000    0.336    0.067 <PROJECT_ROOT>\\backend\\app\\core\\rbac.py:915(get_current_principal)\n    24/19    0.000    0.000    0.329    0.017 <string>:1(commit)\n    24/19    0.001    0.000    0.329    0.017 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\session.py:1306(commit)\n       12    0.000    0.000    0.329    0.027 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\session.py:1992(commit)\n      252    0.001    0.000    0.321    0.001 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\sqlalchemy\\engine\\base.py:1374(execute)\n      252    0.000    0.000    0.320    0.001 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\sqlalchemy\\sql\\elements.py:506(_execute_on_connection)\n      252    0.009    0.000    0.319    0.001 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\sqlalchemy\\engine\\base.py:1590(_execute_clauseelement)\n       54    0.000    0.000    0.309    0.006 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\anyio\\from_thread.py:459(start_task_soon)\n       54    0.001    0.000    0.306    0.006 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\anyio\\from_thread.py:291(_spawn_task_from_thread)\n       54    0.002    0.000    0.290    0.005 <PROJECT_ROOT>\\.venv\\Lib\\site-packages\\anyio\\from_thread.py:96(run_sync)\n        1    0.000    0.000    0.289    0.289 <PROJECT_ROOT>\\backend\\app\\api\\v1\\enterprise_api.py:191(compliance_overview)\n\n\n"
 }

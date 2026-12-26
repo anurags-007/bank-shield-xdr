@@ -1,0 +1,54 @@
+{
+  "scenario_a_ato_banking_fraud": {
+    "status": "PASSED",
+    "fraud_risk_level": "MEDIUM",
+    "composite_score": 45,
+    "soar_hold_verified": true
+  },
+  "scenario_b_mule_network": {
+    "status": "PASSED",
+    "graph_entities": null,
+    "aml_case_created": "AML-2026-CCCE44",
+    "merchant_hub_account_type": "CORPORATE"
+  },
+  "scenario_c_insider_threat": {
+    "status": "PASSED",
+    "insider_risk_score": null,
+    "case_code": "INSC-235BD7B7",
+    "review_status": "CLOSED"
+  },
+  "scenario_d_ransomware_sim": {
+    "status": "PASSED",
+    "incident_id": "53982833-8f6c-41e6-8835-c9403ac1a487",
+    "evidence_encrypted_aes256_gcm": true,
+    "pdf_report_status": 201
+  },
+  "scenario_e_api_security": {
+    "status": "PASSED",
+    "unauthorized_object_access_http": 403
+  },
+  "scenario_f_financial_integrity": {
+    "status": "PASSED",
+    "duplicate_idempotency_status": 201,
+    "nsf_attempt_status": 201,
+    "concurrent_8_threads_codes": [
+      409,
+      409,
+      200,
+      200,
+      409,
+      200,
+      200,
+      200
+    ],
+    "ledger_balanced": true,
+    "ledger_delta_paise": 0
+  },
+  "scenario_g_disaster_recovery": {
+    "status": "PASSED",
+    "ed25519_verified": true,
+    "dr_passed": true,
+    "complete_rto_seconds": 0.379,
+    "ledger_delta_paise": 0
+  }
+}

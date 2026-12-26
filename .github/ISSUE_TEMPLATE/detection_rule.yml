@@ -1,0 +1,30 @@
+name: Detection Rule Contribution
+description: Propose a new YAML/Sigma-subset SIEM rule or CORR7 correlation rule using benign synthetic telemetry
+title: "[Rule]: "
+labels: ["detection-engineering"]
+body:
+  - type: input
+    id: rule_id
+    attributes:
+      label: Proposed Rule ID
+      placeholder: BS-BANK-016 or CORR7-ATO-006
+    validations:
+      required: true
+  - type: input
+    id: mitre
+    attributes:
+      label: MITRE ATT&CK Technique ID(s)
+      placeholder: T1078, T1110.001
+  - type: textarea
+    id: logic
+    attributes:
+      label: Rule Logic & Telemetry Source
+      description: Must operate on normalized ECS/OCSF event fields without eval() or code execution.
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Positive & Negative Synthetic Test Cases
+    validations:
+      required: true

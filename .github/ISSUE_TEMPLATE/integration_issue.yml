@@ -1,0 +1,37 @@
+name: Infrastructure & Profile B Integration Issue
+description: Report issues or test results with PostgreSQL, Valkey, Wazuh, OpenSearch, Neo4j, Suricata, Zeek, Keycloak, or Shuffle
+title: "[Integration]: "
+labels: ["integration", "profile-b"]
+body:
+  - type: dropdown
+    id: integration
+    attributes:
+      label: Target Integration
+      options:
+        - PostgreSQL 16
+        - Valkey 8
+        - Wazuh Manager / Indexer
+        - OpenSearch
+        - Neo4j Community Edition
+        - Suricata / Zeek
+        - Keycloak OIDC
+        - Shuffle CE / MISP
+        - Prometheus / Grafana / OTel
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: Verification Scope
+      options:
+        - LIVE_LAB_VERIFIED
+        - FIXTURE_VERIFIED
+        - BLOCKED
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized Diagnostic Output (Zero Secrets)
+    validations:
+      required: true
