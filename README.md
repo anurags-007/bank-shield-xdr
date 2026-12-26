@@ -9,13 +9,17 @@ Open-Source AI-Powered Banking Cybersecurity Defense, Financial Fraud Intelligen
 
 ---
 
-## Current Status: Phase 5 — Graph-Based Mule Account Intelligence & AML Investigation
+## Current Status: Phase 9 — Enterprise Security Hardening, GRC, Zero Trust, Cryptographic Assurance & DR
 
 - [x] **Phase 1:** SRS, System Architecture, STRIDE Threat Model, Docker Profile A, FastAPI Core, Alembic, Argon2id + TOTP MFA + 12-role RBAC, SHA-256 Hash-Chained Audit Logs, SOC Shell
 - [x] **Phase 2:** Synthetic Indian Banking Simulator (UPI/IMPS/NEFT/RTGS/Corporate/ATM), Double-Entry Integer-Paise Ledger with Optimistic Concurrency & Reconciliation, Backend-Enforced Maker-Checker State Machine, Structured Security Events (`v1.0`), Reproducible Faker + NumPy Dataset Generator
 - [x] **Phase 3:** ECS/OCSF-inspired Event Normalization (`v2.0`), Multi-Source Ingestion + Dead-Letter Queue + Duplicate Detection, Local Threat Intel Enrichment, Safe YAML/Sigma-Subset Detection Engine (42 Banking/Auth/Insider/API/Network Rules), Multi-Event SIEM Correlation Engine, Deduplicated Alert Management & Suppression, MITRE ATT&CK v16.1 Coverage, Optional Wazuh & OpenSearch Adapters, Live SSE Stream, and SOC SIEM UI Views
 - [x] **Phase 4:** 32-Feature Point-in-Time Pipeline (Zero Future Leakage), Reproducible 15-Scenario Fraud Dataset Engine (with dedicated 15% unseen holdout cohort), 5-Model Evaluation & Comparison (Logistic Regression, Random Forest, Platt-Calibrated XGBoost, Isolation Forest, Deterministic Baseline) with Local MLflow + SHA-256 Verified Artifacts, Real-Time Hybrid Risk Engine (`0–100`), SHAP XAI Workspace, Drift Monitoring, and Analyst Feedback Workflow
 - [x] **Phase 5:** Idempotent Financial Knowledge Graph Projection (`graph_entities` / `graph_relationships` + ledger reconciliation), Reversible Entity Resolution, NetworkX Centrality/Louvain/Bounded-Path Engine (Profile A), Optional Parameterized Neo4j CE Adapter (Profile B), 15 Mule Detection Categories (`MULE-001`..`MULE-015`), Shadow-Mode Graph Risk Integration, Experimental Graph ML Evaluation, AML Cases & Simulated SAR Reports (`SIMULATION ONLY`), and Interactive Cytoscape.js UI
+- [x] **Phase 6:** Multi-Domain Security Analytics (18 ATO indicators, UEBA baselines across 10 peer cohorts, privacy-minimized Insider Threat dual-control workflow, OWASP API Top 10 & SSRF guard, Suricata/Zeek & CVE/KEV/EPSS adapters, STIX 2.1 TI feeds, 84 total SIEM rules, Lazy-Loaded Analytics UI)
+- [x] **Phase 7:** Unified Cyber-Fraud Correlation Engine (28 `CORR7-*` rules, anti-double-counting `EvidenceDependencyGroup`, watermarks & crash-recovery checkpoints, 0–100 Unified Risk + hard Maker-Checker/ledger overrides, integer-paise financial exposure, Cytoscape evidence graphs, Threat Hunting, Phase 8 SOAR hand-off)
+- [x] **Phase 8:** SOAR Orchestration, Incident Response & Digital Forensics (17-state NIST CSF 2.0 lifecycle, 15 DAG playbooks, durable worker queue, dual-control + TOTP MFA step-up response approvals, SHA-256 Forensic Vault, custody chain, legal holds, multi-page PDF/ZIP exports)
+- [x] **Phase 9:** Enterprise Compliance & GRC (16 frameworks, 110 controls, 5×5 risk register, 16 policy templates, human-reviewed regulatory drafts), Deterministic Zero Trust & PAM break-glass, AES-256-GCM Vault & Key Rotation, Signed Merkle Audit Checkpoints, DPDP Privacy/Legal Hold Governance, Sanitized Prometheus Metrics, Encrypted SQLite Backups & Isolated Dual-Control DR Drills, CycloneDX 1.5 SBOM, and Profile B Lab Templates (`docker-compose.enterprise-lab.yml`)
 
 ---
 
@@ -71,5 +75,6 @@ docker compose up -d --build
 - [Phase 6 Advanced Security Analytics, UEBA, ATO, Insider, API, Network & TI](docs/11-security-analytics-ueba-ato-insider-ti.md)
 - [Phase 7 Unified Cyber-Fraud Correlation, Evidence Graphs & Unified Risk](docs/12-phase7-unified-correlation-risk.md)
 - [Phase 8 SOAR, Incident Response, Dual Control & Digital Forensics](docs/13-phase8-soar-ir-forensics.md)
+- [Phase 9 Enterprise Hardening, GRC, Zero Trust, Cryptography, Observability & DR](docs/14-phase9-enterprise-grc-resilience.md)
 - [Third-Party Licenses](THIRD_PARTY_LICENSES.md)
 - [Security Policy](SECURITY.md)

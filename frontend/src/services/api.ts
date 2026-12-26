@@ -1134,4 +1134,175 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  getCisoOverview: () => apiFetch<Record<string, unknown>>("/api/v1/ciso/overview"),
+  getComplianceOverview: () =>
+    apiFetch<import("../types/api").ComplianceOverview>("/api/v1/compliance/overview"),
+  listComplianceFrameworks: () =>
+    apiFetch<{ total: number; frameworks: Array<Record<string, unknown>> }>(
+      "/api/v1/compliance/frameworks",
+    ),
+  listComplianceControls: (domain?: string, statusFilter?: string) => {
+    const qs = new URLSearchParams();
+    if (domain) qs.set("domain", domain);
+    if (statusFilter) qs.set("status_filter", statusFilter);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<{
+      total: number;
+      returned: number;
+      controls: import("../types/api").ComplianceControlItem[];
+    }>(`/api/v1/compliance/controls${suffix}`);
+  },
+  collectComplianceEvidence: () =>
+    apiFetch<Record<string, unknown>>("/api/v1/compliance/evidence/collect", { method: "POST" }),
+  assessComplianceControl: (controlId: string, payload: { status: string; findings: string }) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/compliance/controls/${controlId}/assess`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listEnterpriseRisks: () =>
+    apiFetch<{ total: number; risks: import("../types/api").EnterpriseRiskItem[] }>(
+      "/api/v1/governance/risks",
+    ),
+  createEnterpriseRisk: (payload: {
+    title: string;
+    description: string;
+    affected_assets: string;
+    threat: string;
+    vulnerability: string;
+    inherent_likelihood: number;
+    inherent_impact: number;
+    residual_likelihood: number;
+    residual_impact: number;
+    treatment: string;
+  }) =>
+    apiFetch<Record<string, unknown>>("/api/v1/governance/risks", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listSecurityPolicies: () =>
+    apiFetch<{
+      policies: Array<Record<string, unknown>>;
+      third_parties: Array<Record<string, unknown>>;
+    }>("/api/v1/governance/policies"),
+  listRegulatoryObligations: () =>
+    apiFetch<{
+      obligations: Array<Record<string, unknown>>;
+      drafts: Array<Record<string, unknown>>;
+    }>("/api/v1/compliance/regulatory-obligations"),
+  generateRegulatoryDraft: (obligationCode: string, incidentId?: string) =>
+    apiFetch<Record<string, unknown>>("/api/v1/compliance/regulatory-reports/draft", {
+      method: "POST",
+      body: JSON.stringify({ obligation_code: obligationCode, incident_id: incidentId || null }),
+    }),
+  evaluateZeroTrust: (payload: {
+    roles: string[];
+    mfa_verified: boolean;
+    session_age_minutes: number;
+    device_trust_score: number;
+    entity_risk_score: number;
+    resource_sensitivity: string;
+    requested_action: string;
+  }) =>
+    apiFetch<import("../types/api").ZeroTrustDecision>("/api/v1/zero-trust/evaluate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listPrivilegedAccess: () =>
+    apiFetch<{
+      grants: Array<Record<string, unknown>>;
+      reviews: Array<Record<string, unknown>>;
+      service_accounts: Array<Record<string, unknown>>;
+    }>("/api/v1/privileged-access"),
+  requestJitAccess: (payload: {
+    target_privilege: string;
+    grant_type: string;
+    reason: string;
+    duration_minutes: number;
+  }) =>
+    apiFetch<Record<string, unknown>>("/api/v1/privileged-access/request", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  runAccessReview: () =>
+    apiFetch<Record<string, unknown>>("/api/v1/governance/access-reviews/run", {
+      method: "POST",
+    }),
+  listKeysAndVault: () =>
+    apiFetch<{
+      keys: Array<Record<string, unknown>>;
+      secrets: Array<Record<string, unknown>>;
+      encrypted_evidence: Array<Record<string, unknown>>;
+      checkpoints: Array<Record<string, unknown>>;
+    }>("/api/v1/crypto/keys-and-vault"),
+  rotateEncryptionKey: (purpose: string, mfa_code?: string) =>
+    apiFetch<Record<string, unknown>>("/api/v1/crypto/keys/rotate", {
+      method: "POST",
+      body: JSON.stringify({ purpose, mfa_code: mfa_code || null }),
+    }),
+  createAuditCheckpoint: () =>
+    apiFetch<Record<string, unknown>>("/api/v1/audit/checkpoints", { method: "POST" }),
+  verifyAuditCheckpoint: (checkpointId: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/audit/checkpoints/${checkpointId}/verify`),
+  getPrivacyOverview: () =>
+    apiFetch<{
+      classifications: Array<Record<string, unknown>>;
+      processing_inventory: Array<Record<string, unknown>>;
+      retention_policies: Array<Record<string, unknown>>;
+      subject_requests: Array<Record<string, unknown>>;
+    }>("/api/v1/privacy/overview"),
+  submitPrivacySubjectRequest: (request_type: string, subject_ref: string) =>
+    apiFetch<Record<string, unknown>>("/api/v1/privacy/subject-requests", {
+      method: "POST",
+      body: JSON.stringify({ request_type, subject_ref }),
+    }),
+  listAssetsAndDrift: () =>
+    apiFetch<{
+      assets: Array<Record<string, unknown>>;
+      vulnerabilities: number;
+      drift_findings: Array<Record<string, unknown>>;
+      control_tests: Array<Record<string, unknown>>;
+    }>("/api/v1/assurance/assets-and-drift"),
+  runConfigDriftScan: () =>
+    apiFetch<Record<string, unknown>>("/api/v1/assurance/config-drift/scan", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  runControlTests: () =>
+    apiFetch<Record<string, unknown>>("/api/v1/assurance/control-tests/run", {
+      method: "POST",
+    }),
+  getObservabilityOverview: () => apiFetch<Record<string, unknown>>("/api/v1/observability/overview"),
+  listBackupsAndRestores: () =>
+    apiFetch<{
+      backups: import("../types/api").BackupJobItem[];
+      restore_requests: Array<Record<string, unknown>>;
+      restore_executions: Array<Record<string, unknown>>;
+    }>("/api/v1/backups"),
+  createEncryptedBackup: (scope = "FULL_SQLITE_AND_CONFIG") =>
+    apiFetch<Record<string, unknown>>("/api/v1/backups", {
+      method: "POST",
+      body: JSON.stringify({ scope }),
+    }),
+  verifyBackupIntegrity: (backupJobId: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/backups/${backupJobId}/verify`, { method: "POST" }),
+  requestIsolatedRestore: (backupJobId: string) =>
+    apiFetch<Record<string, unknown>>("/api/v1/restores/request", {
+      method: "POST",
+      body: JSON.stringify({ backup_job_id: backupJobId }),
+    }),
+  getDrAndBcp: () =>
+    apiFetch<{
+      plans: Array<Record<string, unknown>>;
+      business_impact: Array<Record<string, unknown>>;
+      drills: import("../types/api").RecoveryDrillItem[];
+    }>("/api/v1/disaster-recovery/plans-and-bcp"),
+  runDrDrillSuite: () =>
+    apiFetch<Record<string, unknown>>("/api/v1/disaster-recovery/drills/run", { method: "POST" }),
+  listSbomAndScans: () =>
+    apiFetch<{
+      sboms: Array<Record<string, unknown>>;
+      scans: Array<Record<string, unknown>>;
+    }>("/api/v1/devsecops/sbom-and-scans"),
+  generateCyclonedxSbom: () =>
+    apiFetch<Record<string, unknown>>("/api/v1/devsecops/sbom/generate", { method: "POST" }),
 };

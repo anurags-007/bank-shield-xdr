@@ -46,9 +46,10 @@
   - [x] 17-state NIST CSF 2.0 incident lifecycle, SLAs, mandatory closure tasks, exact financial impact, RCA & PIR, 15 DAG SOAR playbooks (`PB-001`..`PB-015`), durable crash-recoverable queue, dual-control + TOTP step-up approvals, verification & compensation
   - [x] SHA-256 forensics vault, hash-chained custody records, legal holds, tamper detection, PDF/JSON/CSV/HTML reports, verified ZIP evidence export & lazy React workspaces
 
-- [ ] **Phase 9: Enterprise Controls & Observability**
-  - [ ] Compliance control mappings (RBI, CERT-In, DPDP, ISO 27001, NIST CSF 2.0, PCI DSS, AML/KYC, SWIFT)
-  - [ ] Prometheus/Grafana/OTel hardening, backup & restore drills
+- [x] **Phase 9: Enterprise Controls & Observability** *(Completed & Verified Locally)*
+  - [x] Phase 8 Remediation Gate (warnings cleanup, unseen graph evaluation, 12-step DB-backed SOAR benchmark, multi-page PDF, TOTP replay defense, SSRF `trust_env=False`)
+  - [x] Compliance & GRC engine (16 frameworks, 110 non-duplicated controls, automated evidence collection, 5×5 risk register, 16 security policies, human-reviewed RBI/CERT-In/DPDP drafts)
+  - [x] Deterministic Zero Trust & PAM break-glass, AES-256-GCM vault encryption & key rotation, HMAC-SHA256 Merkle audit checkpoints, DPDP erasure legal-hold enforcement, sanitized Prometheus metrics, encrypted SQLite backups & isolated dual-control DR drills, CycloneDX 1.5 SBOM, and Profile B infra/CI templates (reference/not live executed)
 
 - [ ] **Phase 10: Final Validation & E2E Scenarios A–E**
   - [ ] Integration, E2E (Playwright), Locust load tests, OWASP ZAP/Semgrep/Gitleaks/Syft/Grype reports

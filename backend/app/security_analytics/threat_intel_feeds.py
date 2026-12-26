@@ -269,12 +269,10 @@ def fetch_optional_feed_with_ssrf_guard(
     transport._pool._network_backend = _PinnedPublicSyncBackend()
     try:
         with httpx.Client(
-            transport=transport, timeout=3.0, follow_redirects=False
+            transport=transport, timeout=3.0, follow_redirects=False, trust_env=False
         ) as client:
             for _hop in range(3):
-                ok, reason = validate_external_url_safe(
-                    current_url, allowed_hosts=allowed_hosts
-                )
+                ok, reason = validate_external_url_safe(current_url, allowed_hosts=allowed_hosts)
                 if not ok:
                     return {"status": "BLOCKED_SSRF_GUARD", "error": reason}
                 with client.stream("GET", current_url) as resp:

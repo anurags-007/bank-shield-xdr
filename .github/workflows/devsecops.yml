@@ -1,0 +1,54 @@
+name: BANK-SHIELD XDR DevSecOps Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-security-and-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+      - name: Static analysis & security scans (Ruff, Bandit, pip-audit)
+        run: |
+          cd backend
+          ruff check app tests
+          bandit -r app -q
+          pip check
+          pip-audit
+      - name: Run full pytest suite (Phases 1-9)
+        run: |
+          cd backend
+          alembic upgrade head
+          python -m app.core.seed
+          pytest -v
+
+  frontend-security-and-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install & audit frontend dependencies
+        run: |
+          cd frontend
+          npm ci
+          npm audit --omit=dev
+      - name: Unit tests & production build
+        run: |
+          cd frontend
+          npm test
+          npm run build

@@ -1260,3 +1260,156 @@ def run_soar_benchmark(
         "queue_throughput_eps": q_eps,
         "evidence_hash_throughput_per_sec": round(evidence_count / ev_dur, 1),
     }
+
+
+def run_soar_complete_e2e_benchmark(
+    db: Session,
+    *,
+    workflows: int = 25,
+    requester_user_id: str,
+    approver_user_id: str,
+) -> dict[str, Any]:
+    """Measure all 12 real DB-backed SOAR steps separating machine latency from approval wait."""
+    from app.forensics.reports_and_export import generate_incident_report
+    from app.forensics.vault_engine import register_forensic_evidence
+    from app.soar.incidents_engine import create_incident
+    from app.soar.response_executor import decide_response_approval, execute_approved_response
+
+    ensure_default_soar_playbooks(db)
+    pb1 = db.execute(
+        select(SoarPlaybook).where(SoarPlaybook.playbook_code == "PB-001")
+    ).scalar_one()
+
+    tracemalloc.start()
+    wall_t0 = time.perf_counter()
+    cpu_t0 = time.process_time()
+
+    machine_lats_ms: list[float] = []
+    approval_step_lats_ms: list[float] = []
+    completed = 0
+    failed = 0
+
+    for idx in range(workflows):
+        m_t0 = time.perf_counter()
+        try:
+            cust_ref = f"CUST-E2ESOAR-{idx:04d}"
+            # 1. Incident creation
+            inc = create_incident(
+                db,
+                title=f"SOAR E2E Workflow #{idx}",
+                category="ACCOUNT_TAKEOVER",
+                severity="HIGH",
+                primary_entity_type="CUSTOMER",
+                primary_entity_id=cust_ref,
+                summary="End-to-end 12-step SOAR benchmark workflow",
+                actor_user_id=requester_user_id,
+                actor_email="soar-e2e@bankshield.local",
+                unified_risk_score=84.0,
+                risk_confidence=0.88,
+            )
+            # 2. Playbook scheduling
+            ex_meta = execute_or_dry_run_playbook(
+                db,
+                playbook_id=pb1.id,
+                target_entity_type="CUSTOMER",
+                target_entity_id=cust_ref,
+                trigger_source="E2E_BENCHMARK",
+                actor_user_id=requester_user_id,
+                actor_roles=["soc_analyst_l3"],
+                incident_id=inc.id,
+                idempotency_key=f"e2e-soar-{uuid.uuid4().hex[:12]}",
+            )
+            # 3-6. Worker job claim + enrichment + policy eval + approval request creation
+            process_soar_job_queue(db, max_jobs=1)
+            from app.models.soar_forensics import ResponseActionRequest
+
+            reqs = (
+                db.execute(
+                    select(ResponseActionRequest).where(
+                        ResponseActionRequest.execution_id == ex_meta["execution_id"],
+                        ResponseActionRequest.status == "PENDING_APPROVAL",
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            m_elapsed_pre = time.perf_counter() - m_t0
+
+            # 7. Independent simulated human approval (timed separately!)
+            h_t0 = time.perf_counter()
+            for rq in reqs:
+                decide_response_approval(
+                    db,
+                    request_id=rq.id,
+                    approver_user_id=approver_user_id,
+                    approver_email="soc.manager@bankshield.local",
+                    decision="APPROVED",
+                    mfa_verified=True,
+                    comments="Benchmark independent approval",
+                )
+            h_elapsed = time.perf_counter() - h_t0
+            approval_step_lats_ms.append(h_elapsed * 1000.0)
+
+            # 8-12. Action execution + verification + forensic preservation + audit + PDF report
+            m_post_t0 = time.perf_counter()
+            for rq in reqs:
+                execute_approved_response(
+                    db,
+                    request_id=rq.id,
+                    executor_user_id=approver_user_id,
+                    executor_email="soc.manager@bankshield.local",
+                    executor_roles=["soc_manager"],
+                )
+            register_forensic_evidence(
+                db,
+                raw_bytes=json.dumps({"wf": idx, "inc": inc.incident_code}).encode("utf-8"),
+                file_name=f"e2e_wf_{idx}.json",
+                evidence_type="WORKFLOW_BUNDLE",
+                original_source="SOAR_E2E_BENCH",
+                collection_method="BENCHMARK",
+                collector_user_id=requester_user_id,
+                collector_identity="soar-e2e@bankshield.local",
+                incident_id=inc.id,
+            )
+            generate_incident_report(
+                db,
+                incident_id=inc.id,
+                report_type="EXECUTIVE",
+                report_format="PDF",
+                author_user_id=requester_user_id,
+                author_email="soar-e2e@bankshield.local",
+            )
+            m_total_ms = (m_elapsed_pre + (time.perf_counter() - m_post_t0)) * 1000.0
+            machine_lats_ms.append(m_total_ms)
+            completed += 1
+        except Exception:
+            failed += 1
+
+    wall_s = max(1e-6, time.perf_counter() - wall_t0)
+    cpu_s = max(0.0, time.process_time() - cpu_t0)
+    _, peak_bytes = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    return {
+        "benchmark_type": "COMPLETE_12_STEP_SOAR_WORKFLOW",
+        "workflows_requested": workflows,
+        "workflows_completed": completed,
+        "workflows_failed": failed,
+        "wall_clock_seconds": round(wall_s, 3),
+        "cpu_seconds": round(cpu_s, 3),
+        "peak_tracemalloc_mb": round(peak_bytes / (1024 * 1024), 2),
+        "machine_processing_latency_ms": {
+            "p50": round(float(np.percentile(machine_lats_ms, 50)), 2) if machine_lats_ms else 0.0,
+            "p95": round(float(np.percentile(machine_lats_ms, 95)), 2) if machine_lats_ms else 0.0,
+            "p99": round(float(np.percentile(machine_lats_ms, 99)), 2) if machine_lats_ms else 0.0,
+        },
+        "simulated_human_approval_step_ms": {
+            "p50": round(float(np.percentile(approval_step_lats_ms, 50)), 2)
+            if approval_step_lats_ms
+            else 0.0,
+            "p95": round(float(np.percentile(approval_step_lats_ms, 95)), 2)
+            if approval_step_lats_ms
+            else 0.0,
+        },
+        "end_to_end_workflows_per_sec": round(completed / wall_s, 2),
+    }

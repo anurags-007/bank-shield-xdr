@@ -13,6 +13,12 @@ from app.core.rbac import PERMISSIONS, ROLE_DEFINITIONS
 from app.core.security import hash_password, utc_now
 from app.correlation.correlation_engine import ensure_default_correlation_rules
 from app.correlation.unified_risk_engine import ensure_default_unified_risk_policy
+from app.enterprise.compliance_grc import ensure_compliance_catalog
+from app.enterprise.observability_dr_devsecops import ensure_bcp_slos_and_plans
+from app.enterprise.zero_trust_crypto_privacy import (
+    ensure_default_keys_and_secrets,
+    ensure_privacy_assets_and_baselines,
+)
 from app.forensics.vault_engine import ensure_default_retention_policies
 from app.fraud.model_lifecycle import ensure_feature_schema_version
 from app.fraud.risk_engine import ensure_default_fraud_policy_and_rules
@@ -245,6 +251,12 @@ def seed_rbac_and_users(db: Session, *, demo_password: str | None = None) -> dic
             3,
             '{"phase": "phase-8", "playbooks": 15, "vault": "sha256", "simulation_default": true}',
         ),
+        (
+            "enterprise_grc_engine",
+            "HEALTHY",
+            3,
+            '{"phase": "phase-9", "controls": 110, "frameworks": 16, "encryption": "aes-256-gcm"}',
+        ),
     ]
     for comp, comp_status, latency_ms, details in components:
         row = db.execute(
@@ -267,6 +279,7 @@ def seed_rbac_and_users(db: Session, *, demo_password: str | None = None) -> dic
             "security_analytics_engine",
             "unified_correlation_engine",
             "soar_forensics_engine",
+            "enterprise_grc_engine",
         }:
             row.status = comp_status
             row.latency_ms = latency_ms
@@ -290,6 +303,10 @@ def seed_rbac_and_users(db: Session, *, demo_password: str | None = None) -> dic
     ensure_default_response_policy(db)
     ensure_default_soar_playbooks(db)
     ensure_default_retention_policies(db)
+    ensure_compliance_catalog(db)
+    ensure_default_keys_and_secrets(db)
+    ensure_privacy_assets_and_baselines(db)
+    ensure_bcp_slos_and_plans(db)
 
     if created_users:
         record_audit_log(

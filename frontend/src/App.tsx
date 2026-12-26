@@ -129,6 +129,21 @@ const ForensicsReportsView = lazy(() =>
     default: m.ForensicsReportsView,
   })),
 );
+const EnterpriseOverviewGrcView = lazy(() =>
+  import("./features/enterprise/EnterpriseOverviewGrcView").then((m) => ({
+    default: m.EnterpriseOverviewGrcView,
+  })),
+);
+const ZeroTrustCryptoPrivacyView = lazy(() =>
+  import("./features/enterprise/ZeroTrustCryptoPrivacyView").then((m) => ({
+    default: m.ZeroTrustCryptoPrivacyView,
+  })),
+);
+const ObservabilityDrView = lazy(() =>
+  import("./features/enterprise/ObservabilityDrView").then((m) => ({
+    default: m.ObservabilityDrView,
+  })),
+);
 
 const queryClient = new QueryClient();
 
@@ -253,6 +268,14 @@ function AppShell() {
       case "digital-forensics":
       case "reports":
         return <ForensicsReportsView currentUser={user} />;
+      case "ciso-overview":
+        return <EnterpriseOverviewGrcView currentUser={user} initialTab="ciso" />;
+      case "compliance":
+        return <EnterpriseOverviewGrcView currentUser={user} initialTab="controls" />;
+      case "zero-trust-crypto":
+        return <ZeroTrustCryptoPrivacyView currentUser={user} />;
+      case "observability-dr":
+        return <ObservabilityDrView currentUser={user} />;
       case "operator-security":
         return (
           <MfaSettingsView

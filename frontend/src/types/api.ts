@@ -968,4 +968,67 @@ export interface IncidentReportItem {
   created_at: string;
 }
 
+export interface ComplianceOverview {
+  total_controls: number;
+  assessed_controls: number;
+  verified_in_lab_controls: number;
+  evidence_available_controls: number;
+  failed_or_missing_controls: number;
+  unassessed_controls: number;
+  approved_exceptions: number;
+  assessment_coverage_pct: number;
+  evidence_coverage_pct: number;
+  verified_lab_coverage_pct: number;
+  disclaimer: string;
+}
+
+export interface ComplianceControlItem {
+  id: string;
+  control_code: string;
+  title: string;
+  domain: string;
+  control_nature: string;
+  assessment_status: string;
+  automation_supported: boolean;
+  owner_role: string;
+  evidence_requirement: string;
+  review_cadence_days: number;
+}
+
+export interface EnterpriseRiskItem {
+  id: string;
+  risk_code: string;
+  title: string;
+  affected_assets: string;
+  inherent_score: number;
+  residual_score: number;
+  treatment: string;
+  status: string;
+  owner_user_id: string | null;
+}
+
+export interface ZeroTrustDecision {
+  decision: "ALLOW" | "STEP_UP_REQUIRED" | "MANUAL_REVIEW_REQUIRED" | "DENY";
+  reasons: string[];
+  note: string;
+}
+
+export interface BackupJobItem {
+  id: string;
+  backup_code: string;
+  scope: string;
+  status: string;
+  created_at: string;
+}
+
+export interface RecoveryDrillItem {
+  id: string;
+  drill_code: string;
+  scenario_name: string;
+  passed: boolean;
+  rto_measured_seconds: number;
+  findings: string;
+}
+
+
 

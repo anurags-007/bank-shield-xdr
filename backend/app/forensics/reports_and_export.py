@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import textwrap
 import uuid
 import zipfile
 from pathlib import Path
@@ -38,34 +39,72 @@ def _safe_csv_cell(val: str) -> str:
     return val
 
 
-def _build_minimal_pdf_bytes(lines: list[str]) -> bytes:
-    """Build a valid RFC-compliant PDF 1.4 document with zero external C/image dependencies."""
-    sanitized = [
-        ln.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")[:100] for ln in lines[:52]
-    ]
-    text_cmds = ["BT", "/F1 10 Tf", "40 760 Td", "13 TL"]
-    for idx, ln in enumerate(sanitized):
-        if idx == 0:
-            text_cmds.append(f"({ln}) Tj")
-        else:
-            text_cmds.append(f"T* ({ln}) Tj")
-    text_cmds.append("ET")
-    stream_bytes = "\n".join(text_cmds).encode("latin-1", errors="replace")
+def _normalize_pdf_text(text: str) -> str:
+    """Normalize common Unicode currency/punctuation into Latin-1 Helvetica safe text."""
+    repls = {
+        "₹": "INR ",
+        "€": "EUR ",
+        "—": "--",
+        "–": "-",
+        "…": "...",
+        "“": '"',
+        "”": '"',
+        "’": "'",
+    }
+    out = text
+    for k, v in repls.items():
+        out = out.replace(k, v)
+    return out
 
-    objs = [
+
+def _build_minimal_pdf_bytes(lines: list[str]) -> bytes:
+    """Build a valid multi-page wrapped PDF 1.4 document using standard Type1 Helvetica."""
+    wrapped: list[str] = []
+    for raw_ln in lines:
+        norm = _normalize_pdf_text(str(raw_ln))
+        chunks = textwrap.wrap(norm, width=88) or [""]
+        wrapped.extend(chunks)
+
+    lines_per_page = 48
+    pages = [
+        wrapped[i : i + lines_per_page] for i in range(0, max(1, len(wrapped)), lines_per_page)
+    ]
+
+    # Object allocation:
+    # 1 = Catalog, 2 = Pages, 3 = Font Helvetica
+    # For each page idx p: page_obj_id = 4 + p*2, content_obj_id = 5 + p*2
+    n_pages = len(pages)
+    page_ids = [4 + p * 2 for p in range(n_pages)]
+    kids_str = " ".join(f"{pid} 0 R" for pid in page_ids)
+
+    objs: list[bytes] = [
         b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
-        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
-        (
-            b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-            b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n"
-        ),
-        b"4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
-        (
-            f"5 0 obj << /Length {len(stream_bytes)} >>\nstream\n".encode("ascii")
+        f"2 0 obj << /Type /Pages /Kids [{kids_str}] /Count {n_pages} >> endobj\n".encode("ascii"),
+        b"3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+    ]
+
+    for p_idx, page_lines in enumerate(pages):
+        pid = 4 + p_idx * 2
+        cid = pid + 1
+        cmds = ["BT", "/F1 9.5 Tf", "42 758 Td", "14 TL"]
+        for l_idx, ln in enumerate(page_lines):
+            esc = ln.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+            cmds.append(f"({esc}) Tj" if l_idx == 0 else f"T* ({esc}) Tj")
+        cmds.append(f"T* (-- Page {p_idx + 1} of {n_pages} --) Tj")
+        cmds.append("ET")
+        stream_bytes = "\n".join(cmds).encode("latin-1", errors="replace")
+        objs.append(
+            (
+                f"{pid} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                f"/Resources << /Font << /F1 3 0 R >> >> /Contents {cid} 0 R >> endobj\n"
+            ).encode("ascii")
+        )
+        objs.append(
+            f"{cid} 0 obj << /Length {len(stream_bytes)} >>\nstream\n".encode("ascii")
             + stream_bytes
             + b"\nendstream endobj\n"
-        ),
-    ]
+        )
+
     buf = io.BytesIO()
     buf.write(b"%PDF-1.4\n")
     offsets: list[int] = [0]
@@ -187,11 +226,27 @@ def generate_incident_report(
             f"BANK-SHIELD XDR REPORT {report_code} ({report_type.upper()})",
             f"Incident: {inc.incident_code} | Severity: {inc.severity} | Status: {inc.status}",
             f"Title: {inc.title}",
+            f"Summary: {inc.summary}",
             f"Unified Risk: {inc.unified_risk_score}/100 (Confidence: {inc.risk_confidence:.2f})",
-            f"Exposure Attempted: {inc.attempted_paise} paise | Held: {inc.held_paise} paise",
+            (
+                f"Exposure Attempted: INR {inc.attempted_paise / 100:.2f} | "
+                f"Held: INR {inc.held_paise / 100:.2f}"
+            ),
             f"Evidence Count: {len(evs)} | Timeline Events: {len(tl)}",
-            f"RCA: {payload['rca_summary'][:90]}",
-            f"Disclaimer: {payload['disclaimer'][:90]}",
+            *[
+                f"Evidence {e.evidence_code}: {e.file_name} SHA256={e.sha256_hash}"
+                for e in evs[:25]
+            ],
+            *[
+                (
+                    f"Timeline [{row['timestamp_utc']}] {row['source_module']} "
+                    f"{row['stage']}: {row['description']}"
+                )
+                for row in tl[:50]
+            ],
+            f"RCA: {payload['rca_summary']}",
+            f"PIR: {payload['pir_summary']}",
+            f"Disclaimer: {payload['disclaimer']}",
         ]
         raw = _build_minimal_pdf_bytes(lines)
 

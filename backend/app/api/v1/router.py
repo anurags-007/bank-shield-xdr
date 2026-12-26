@@ -8,11 +8,13 @@ from app.api.v1.beneficiaries import router as beneficiaries_router
 from app.api.v1.correlation_api import router as correlation_router
 from app.api.v1.customers import router as customers_router
 from app.api.v1.detection_rules import router as detection_rules_router
+from app.api.v1.enterprise_api import router as enterprise_router
 from app.api.v1.forensics_api import router as forensics_router
 from app.api.v1.fraud_api import router as fraud_router
 from app.api.v1.graph_api import router as graph_router
 from app.api.v1.incidents_api import router as incidents_router
 from app.api.v1.ledger_api import router as ledger_router
+from app.api.v1.resilience_api import router as resilience_router
 from app.api.v1.roles import router as roles_router
 from app.api.v1.security_analytics_api import router as security_analytics_router
 from app.api.v1.security_events import router as security_events_router
@@ -46,3 +48,5 @@ api_v1_router.include_router(incidents_router)
 api_v1_router.include_router(soar_router)
 api_v1_router.include_router(forensics_router)
 api_v1_router.include_router(simulation_router)
+api_v1_router.include_router(enterprise_router)
+api_v1_router.include_router(resilience_router)

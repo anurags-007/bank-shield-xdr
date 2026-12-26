@@ -18,6 +18,7 @@ All dependencies are selected to ensure compatibility with free, open-source, of
 | PyJWT | JWT encoding/decoding | MIT | Permissive |
 | argon2-cffi | Argon2id password hashing | MIT | Permissive |
 | pyotp | TOTP MFA generation & verification | MIT | Permissive |
+| cryptography (`51.0.1`) | AES-256-GCM vault/backup encryption & HMAC-SHA256 checkpoints | Apache-2.0 / BSD-3-Clause | Dual permissive (pinned) |
 | python-multipart | Form/file parsing | Apache-2.0 | Permissive |
 | httpx | Async HTTP client & FastAPI test client | BSD-3-Clause | Permissive |
 | structlog | Structured JSON logging | MIT / Apache-2.0 | Dual permissive |

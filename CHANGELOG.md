@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0] - 2026-12-26 (Phase 9: Enterprise Security Hardening, GRC, Zero Trust, Vault Crypto & DR)
+### Added
+- **Phase 8 Remediation Gate:** Resolved `pytest_asyncio` loop scope warning in `pyproject.toml`; independently validated graph detection on unseen seed `20261229` (`precision: 0.5667`, `recall: 0.9714`, `stealth_mule_recall: 0.9091`, `legitimate_hub_fpr: 0.02`); executed complete 12-step DB-backed SOAR benchmark (25 workflows, `8.54 workflows/s`, machine p95 `132.35 ms`); upgraded PDF builder to multi-page `INR` wrapped rendering; implemented 90s TOTP replay protection; and enforced `trust_env=False` proxy isolation on pinned SSRF feeds.
+- **Alembic Migration `20261225_0009`:** Added 50 enterprise tables (`app/models/enterprise_grc.py`) for compliance frameworks, 110 controls, risk register, policies, PAM JIT/break-glass, AES-256-GCM key versioning & vault encryption, signed Merkle checkpoints, DPDP privacy, config drift, SLOs, backups, isolated DR drills, third-party risks & CycloneDX SBOM.
+- **Compliance, GRC, Zero Trust, Cryptography & Resilience (`app/enterprise/*`, `enterprise_api.py`, `resilience_api.py`):** 16 regulatory frameworks (RBI IT Gov 2023, CERT-In 2022, DPDP 2023, ISO 27001, NIST CSF 2.0/800-53, PCI DSS 4.0, OWASP, MITRE, SWIFT, PMLA), dual-control GRC workflows, deterministic Zero Trust gate, AES-256-GCM encryption & key rotation, HMAC-SHA256 Merkle checkpoints, sanitized Prometheus exposition, consistent encrypted SQLite backup & isolated DR drills with ledger parity verification (`delta == 0`), CycloneDX 1.5 SBOM, and Profile B infra templates (`docker-compose.enterprise-lab.yml`, `nginx/nginx.conf`, `observability/`, `.github/workflows/devsecops.yml`).
+- **Lazy-Loaded Phase 9 UI (`features/enterprise/*`):** `EnterpriseOverviewGrcView`, `ZeroTrustCryptoPrivacyView`, and `ObservabilityDrView`.
+
 ## [0.8.0] - 2026-12-26 (Phase 8: SOAR, Incident Response, Dual Control & Digital Forensics)
 ### Added
 - **Phase 7 Remediation Gate:** Contextual stealth mule graph detection improved (`20261226`: stealth recall `0.8571`; `20261227`: stealth recall `0.1250 -> 0.6250`, Hub FPR `0.0000`; `20261228`: `1.0000`); added DB-backed 10,000-event E2E benchmark (`6.209s`, `1,610.5 eps`) + persistent multi-domain scenario (`CUST-DEMO-MD01` -> `INV7-B9D2E03B`) + `_PinnedPublicSyncBackend` SSRF DNS rebinding prevention (`api_security.py`, `threat_intel_feeds.py`).

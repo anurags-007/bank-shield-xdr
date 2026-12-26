@@ -765,6 +765,7 @@ def approve_response_request(
             approver_email=principal.user.email,
             decision="APPROVED",
             mfa_verified=stepup_ok,
+            mfa_code=payload.mfa_code,
             comments=payload.comments,
         )
     except PermissionError as exc:

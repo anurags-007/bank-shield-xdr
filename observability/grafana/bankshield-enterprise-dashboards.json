@@ -1,0 +1,59 @@
+{
+  "metadata": {
+    "platform": "BANK-SHIELD XDR",
+    "profile": "Profile B Optional Grafana Provisioning Bundle (Not Live Tested)",
+    "dashboard_count": 10
+  },
+  "dashboards": [
+    {
+      "uid": "bs-soc-exec",
+      "title": "01 - Executive SOC & CISO Risk Overview",
+      "panels": ["compliance_controls_total", "compliance_controls_assessed", "open_incidents_total", "ledger_parity_delta_paise"]
+    },
+    {
+      "uid": "bs-iam-zt",
+      "title": "02 - Zero Trust, Authentication & PAM",
+      "panels": ["auth_failures_total", "jit_grants_active", "mfa_stepup_rate"]
+    },
+    {
+      "uid": "bs-banking-ledger",
+      "title": "03 - Core Banking & Double-Entry Ledger Integrity",
+      "panels": ["transactions_executed_total", "ledger_debits_paise", "ledger_credits_paise", "maker_checker_rejections"]
+    },
+    {
+      "uid": "bs-fraud-ml",
+      "title": "04 - Hybrid Fraud ML & XAI Telemetry",
+      "panels": ["fraud_scoring_latency_p95_ms", "high_risk_transactions_total", "shap_top_drivers"]
+    },
+    {
+      "uid": "bs-graph-aml",
+      "title": "05 - Financial Knowledge Graph & Mule Networks",
+      "panels": ["graph_entities_total", "mule_clusters_flagged", "graph_query_latency_p95_ms"]
+    },
+    {
+      "uid": "bs-siem-corr",
+      "title": "06 - SIEM Ingestion & Cross-Domain Correlation",
+      "panels": ["siem_events_ingested", "correlation_rules_active", "unified_alerts_by_severity"]
+    },
+    {
+      "uid": "bs-soar-ir",
+      "title": "07 - SOAR Playbooks, Approvals & Forensics",
+      "panels": ["soar_workflows_completed", "pending_human_approvals", "vault_evidence_encrypted_total"]
+    },
+    {
+      "uid": "bs-grc-compliance",
+      "title": "08 - Regulatory Frameworks, Controls & Risk Register",
+      "panels": ["controls_verified_in_lab", "high_residual_risks", "dpdp_requests_status"]
+    },
+    {
+      "uid": "bs-backup-dr",
+      "title": "09 - Encrypted Backups & Isolated DR Drills",
+      "panels": ["backup_jobs_total", "isolated_restore_ledger_delta", "dr_drill_rto_seconds"]
+    },
+    {
+      "uid": "bs-api-health",
+      "title": "10 - API Latency, SLOs & Operational Alerts",
+      "panels": ["http_request_duration_seconds", "slo_compliance_status", "config_drift_findings"]
+    }
+  ]
+}

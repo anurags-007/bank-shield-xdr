@@ -203,4 +203,36 @@ describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
     expect(screen.getByText("Response Approvals")).toBeInTheDocument();
     expect(screen.getByText("Digital Forensics")).toBeInTheDocument();
   });
+
+  it("renders Phase 9 CISO GRC, Compliance, Zero Trust & Observability/DR modules", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <SocLayout
+          user={{
+            id: "u7",
+            email: "soc.admin@bankshield.local",
+            full_name: "Aarav Sharma (Synthetic Admin)",
+            is_active: true,
+            is_locked: false,
+            mfa_enabled: false,
+            is_synthetic: true,
+            roles: ["super_admin"],
+            permissions: ["compliance:assess", "governance:report", "observability:read"],
+            created_at: "2026-12-25T12:00:00Z",
+          }}
+          activeModule="ciso-overview"
+          onSelectModule={vi.fn()}
+          onLogout={vi.fn()}
+        >
+          <div>Phase 9 GRC & Resilience Content</div>
+        </SocLayout>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("CISO & Enterprise GRC")).toBeInTheDocument();
+    expect(screen.getByText("Compliance & Controls")).toBeInTheDocument();
+    expect(screen.getByText("Zero Trust, Vault & DPDP")).toBeInTheDocument();
+    expect(screen.getByText("Observability, DR & SBOM")).toBeInTheDocument();
+    expect(screen.getByText(/Simulation Mode · Phase 9/i)).toBeInTheDocument();
+  });
 });

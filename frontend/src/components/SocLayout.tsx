@@ -64,7 +64,10 @@ export const SOC_NAV_MODULES: NavModule[] = [
   { id: "soar-playbooks", label: "SOAR Playbooks", phase: 8, icon: Workflow },
   { id: "response-approvals", label: "Response Approvals", phase: 8, icon: CheckSquare },
   { id: "digital-forensics", label: "Digital Forensics", phase: 8, icon: FileSearch },
-  { id: "compliance", label: "Compliance", phase: 9, icon: Scale },
+  { id: "ciso-overview", label: "CISO & Enterprise GRC", phase: 9, icon: Shield },
+  { id: "compliance", label: "Compliance & Controls", phase: 9, icon: Scale },
+  { id: "zero-trust-crypto", label: "Zero Trust, Vault & DPDP", phase: 9, icon: KeyRound },
+  { id: "observability-dr", label: "Observability, DR & SBOM", phase: 9, icon: Server },
   { id: "reports", label: "Reports", phase: 8, icon: FileSearch },
   { id: "system-health", label: "System Health", phase: 1, icon: Activity },
   { id: "administration", label: "Administration", phase: 1, icon: Users },
@@ -102,7 +105,7 @@ export function SocLayout({
           <div>
             <div className="text-sm font-bold tracking-tight">BANK-SHIELD XDR</div>
             <div className="text-[10px] uppercase tracking-wider text-amber-400">
-              Simulation Mode · Phase 8
+              Simulation Mode · Phase 9
             </div>
           </div>
         </div>
@@ -111,7 +114,7 @@ export function SocLayout({
           {SOC_NAV_MODULES.map((mod) => {
             const Icon = mod.icon;
             const active = activeModule === mod.id;
-            const ready = mod.phase <= 8;
+            const ready = mod.phase <= 9;
             return (
               <button
                 key={mod.id}

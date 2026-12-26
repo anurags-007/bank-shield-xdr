@@ -1,0 +1,14 @@
+# BANK-SHIELD XDR — Profile B Prometheus Scrape Configuration (Template — Not Live Tested)
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "bankshield-xdr-api"
+    metrics_path: "/api/v1/observability/prometheus"
+    scheme: http
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
+        labels:
+          profile: "profile_b_enterprise_lab"
+    # Configure bearer_token_file via secrets volume before enabling live scrape
