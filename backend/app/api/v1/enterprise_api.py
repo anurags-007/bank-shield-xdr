@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
-from app.core.security import utc_now, verify_totp_code
+from app.core.security import utc_now, verify_and_consume_totp_step
 from app.enterprise.compliance_grc import (
     accept_enterprise_risk,
     approve_security_policy,
@@ -31,13 +31,16 @@ from app.enterprise.zero_trust_crypto_privacy import (
     ensure_default_keys_and_secrets,
     ensure_privacy_assets_and_baselines,
     evaluate_zero_trust_decision,
+    export_ed25519_public_keys,
     request_jit_access,
+    rotate_ed25519_signing_key,
     rotate_encryption_key,
     run_config_drift_scan,
     run_security_control_tests,
     submit_privacy_subject_request,
     validate_oidc_claims_structure,
     verify_audit_checkpoint,
+    verify_oidc_id_token,
 )
 from app.models.enterprise_grc import (
     AccessReview,
@@ -125,6 +128,19 @@ class OidcValidateRequest(StrictModel):
     expected_issuer: str = Field(default="https://sso.bankshield.local/realms/bankshield")
 
 
+class OidcJwksVerifyRequest(StrictModel):
+    id_token: str = Field(min_length=20, max_length=8000)
+    expected_issuer: str = Field(min_length=4, max_length=255)
+    expected_audience: str = Field(min_length=2, max_length=128)
+    expected_nonce: str | None = Field(default=None, max_length=128)
+    jwks_data: dict[str, Any] | None = None
+    jwks_uri: str | None = Field(default=None, max_length=500)
+    pkce_verifier: str | None = Field(default=None, max_length=256)
+    pkce_challenge: str | None = Field(default=None, max_length=256)
+    expected_state: str | None = Field(default=None, max_length=128)
+    received_state: str | None = Field(default=None, max_length=128)
+
+
 class RequestJitRequest(StrictModel):
     target_privilege: str = Field(min_length=3, max_length=64)
     grant_type: str = Field(default="JIT_STANDARD", max_length=32)
@@ -158,8 +174,16 @@ def _verify_optional_totp(
         return bool(principal.mfa_verified)
     user = db.get(User, principal.user.id)
     if user and user.mfa_secret:
-        if not verify_totp_code(user.mfa_secret, mfa_code):
-            raise HTTPException(status_code=403, detail="Invalid TOTP MFA code.")
+        if not verify_and_consume_totp_step(
+            db,
+            user_id=user.id,
+            secret=user.mfa_secret,
+            code=mfa_code,
+            purpose="ENTERPRISE_STEPUP",
+        ):
+            raise HTTPException(
+                status_code=403, detail="Invalid or replayed TOTP MFA code for current step."
+            )
         return True
     return bool(principal.mfa_verified)
 
@@ -181,9 +205,11 @@ def list_compliance_frameworks(
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, Any]:
     ensure_compliance_catalog(db)
-    rows = db.execute(
-        select(ComplianceFramework).order_by(ComplianceFramework.framework_code.asc())
-    ).scalars().all()
+    rows = (
+        db.execute(select(ComplianceFramework).order_by(ComplianceFramework.framework_code.asc()))
+        .scalars()
+        .all()
+    )
     db.commit()
     return {
         "total": len(rows),
@@ -326,7 +352,9 @@ def list_compliance_evidence(
 ) -> dict[str, Any]:
     rows = (
         db.execute(
-            select(ControlEvidenceLink).order_by(ControlEvidenceLink.collected_at.desc()).limit(limit)
+            select(ControlEvidenceLink)
+            .order_by(ControlEvidenceLink.collected_at.desc())
+            .limit(limit)
         )
         .scalars()
         .all()
@@ -398,7 +426,9 @@ def list_regulatory_obligations(
     obs = db.execute(select(RegulatoryObligation)).scalars().all()
     drafts = (
         db.execute(
-            select(RegulatoryReportDraft).order_by(RegulatoryReportDraft.created_at.desc()).limit(25)
+            select(RegulatoryReportDraft)
+            .order_by(RegulatoryReportDraft.created_at.desc())
+            .limit(25)
         )
         .scalars()
         .all()
@@ -633,7 +663,9 @@ def list_privileged_access(
 ) -> dict[str, Any]:
     grants = (
         db.execute(
-            select(PrivilegedAccessGrant).order_by(PrivilegedAccessGrant.created_at.desc()).limit(50)
+            select(PrivilegedAccessGrant)
+            .order_by(PrivilegedAccessGrant.created_at.desc())
+            .limit(50)
         )
         .scalars()
         .all()
@@ -860,6 +892,52 @@ def rotate_key(
     }
 
 
+@router.get("/audit/checkpoints/public-keys")
+def get_checkpoint_public_keys(
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("audit:read"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    keys = export_ed25519_public_keys(db)
+    db.commit()
+    return {"algorithm": "Ed25519", "keys": keys}
+
+
+@router.post("/audit/checkpoints/rotate-signing-key")
+def rotate_checkpoint_signing_key(
+    payload: RotateKeyRequest,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("keys:rotate"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    _verify_optional_totp(db, principal, payload.mfa_code)
+    res = rotate_ed25519_signing_key(
+        db, actor_user_id=principal.user.id, actor_email=principal.user.email
+    )
+    db.commit()
+    return res
+
+
+@router.post("/zero-trust/oidc-verify-jwks")
+def verify_oidc_token_jwks(
+    payload: OidcJwksVerifyRequest,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("compliance:read"))],
+) -> dict[str, Any]:
+    try:
+        return verify_oidc_id_token(
+            payload.id_token,
+            expected_issuer=payload.expected_issuer,
+            expected_audience=payload.expected_audience,
+            expected_nonce=payload.expected_nonce,
+            jwks_data=payload.jwks_data,
+            jwks_uri=payload.jwks_uri,
+            pkce_verifier=payload.pkce_verifier,
+            pkce_challenge=payload.pkce_challenge,
+            expected_state=payload.expected_state,
+            received_state=payload.received_state,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
 @router.post("/audit/checkpoints")
 def create_audit_checkpoint(
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("audit:anchor"))],
@@ -872,9 +950,30 @@ def create_audit_checkpoint(
     return {
         "id": chk.id,
         "checkpoint_code": chk.checkpoint_code,
+        "signature_algorithm": chk.signature_algorithm,
+        "signing_key_id": chk.signing_key_id,
         "merkle_root_sha256": chk.merkle_root_sha256,
         "audit_count": chk.audit_count,
         "evidence_count": chk.evidence_count,
+    }
+
+
+@router.get("/audit/checkpoints/{checkpoint_id}/export-bundle")
+def export_checkpoint_bundle(
+    checkpoint_id: str,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("audit:read"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    chk = db.get(AuditCheckpoint, checkpoint_id)
+    if chk is None:
+        raise HTTPException(status_code=404, detail="Audit checkpoint not found.")
+    return {
+        "checkpoint_code": chk.checkpoint_code,
+        "signature_algorithm": chk.signature_algorithm,
+        "signature_b64": chk.signature_b64,
+        "public_key_pem": chk.public_key_pem,
+        "manifest": json.loads(chk.manifest_json),
+        "is_true_worm": False,
     }
 
 
@@ -883,9 +982,12 @@ def verify_checkpoint(
     checkpoint_id: str,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("audit:read"))],
     db: Annotated[Session, Depends(get_db)],
+    public_key_pem: str | None = Query(default=None),
 ) -> dict[str, Any]:
     try:
-        return verify_audit_checkpoint(db, checkpoint_id=checkpoint_id)
+        return verify_audit_checkpoint(
+            db, checkpoint_id=checkpoint_id, public_key_pem=public_key_pem
+        )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -901,7 +1003,9 @@ def privacy_overview(
     ret = db.execute(select(RetentionPolicyVersion)).scalars().all()
     reqs = (
         db.execute(
-            select(PrivacySubjectRequest).order_by(PrivacySubjectRequest.created_at.desc()).limit(30)
+            select(PrivacySubjectRequest)
+            .order_by(PrivacySubjectRequest.created_at.desc())
+            .limit(30)
         )
         .scalars()
         .all()

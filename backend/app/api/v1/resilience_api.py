@@ -20,7 +20,13 @@ from app.enterprise.observability_dr_devsecops import (
     render_prometheus_metrics,
     request_isolated_restore,
     run_dr_drill_suite,
+    run_full_application_recovery_drill,
     verify_backup_integrity,
+)
+from app.enterprise.phase10_assurance import (
+    ensure_integration_registry,
+    ensure_security_findings_register,
+    get_consolidated_command_center,
 )
 from app.models.enterprise_grc import (
     BackupJob,
@@ -377,3 +383,95 @@ def build_sbom(
         "component_count": art.components_count,
         "sha256_hash": art.sha256_hash,
     }
+
+
+@router.post("/disaster-recovery/drills/full-recovery")
+def execute_full_recovery_drill(
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("restore:approve"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    peer_user_id = db.execute(
+        select(User.id).where(User.id != principal.user.id).order_by(User.created_at.asc()).limit(1)
+    ).scalar_one_or_none()
+    if peer_user_id is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Dual-control DR drill requires a distinct second user account.",
+        )
+    res = run_full_application_recovery_drill(
+        db,
+        requester_id=peer_user_id,
+        approver_id=principal.user.id,
+        approver_email=principal.user.email,
+    )
+    db.commit()
+    return res
+
+
+@router.get("/integrations/registry")
+def get_integrations_verification_registry(
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("integrations:read"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    rows = ensure_integration_registry(db)
+    db.commit()
+    return {
+        "total": len(rows),
+        "integrations": [
+            {
+                "integration_name": r.integration_name,
+                "installed_version": r.installed_version,
+                "deployment_profile": r.deployment_profile,
+                "configuration_status": r.configuration_status,
+                "authentication_status": r.authentication_status,
+                "tls_status": r.tls_status,
+                "verification_status": r.verification_status,
+                "verification_method": r.verification_method,
+                "test_evidence": r.test_evidence,
+                "known_limitations": r.known_limitations,
+                "last_health_check_at": r.last_health_check_at.isoformat(),
+                "last_verified_at": r.last_verified_at.isoformat() if r.last_verified_at else None,
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.get("/security/findings-register")
+def get_security_findings(
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("governance:report"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    rows = ensure_security_findings_register(db)
+    db.commit()
+    return {
+        "total": len(rows),
+        "open_release_blockers": sum(
+            1 for r in rows if r.is_release_blocker and r.status == "OPEN"
+        ),
+        "findings": [
+            {
+                "finding_code": r.finding_code,
+                "affected_component": r.affected_component,
+                "severity": r.severity,
+                "cwe_id": r.cwe_id,
+                "title": r.title,
+                "remediation": r.remediation,
+                "retest_result": r.retest_result,
+                "residual_risk": r.residual_risk,
+                "is_release_blocker": r.is_release_blocker,
+                "status": r.status,
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.get("/command-center/enterprise-summary")
+def get_enterprise_command_summary(
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("system:read"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    summary = get_consolidated_command_center(db)
+    db.commit()
+    return summary

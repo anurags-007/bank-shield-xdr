@@ -582,9 +582,7 @@ class VulnerabilityIntelligence(Base):
 
 class EndpointVulnerability(Base):
     __tablename__ = "endpoint_vulnerabilities"
-    __table_args__ = (
-        UniqueConstraint("endpoint_id", "vulnerability_id", name="uq_endpoint_vuln"),
-    )
+    __table_args__ = (UniqueConstraint("endpoint_id", "vulnerability_id", name="uq_endpoint_vuln"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     endpoint_id: Mapped[str] = mapped_column(
@@ -615,9 +613,7 @@ class ThreatIntelligenceSource(Base):
     )
     fixture_verified: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     indicator_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    last_synced_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 

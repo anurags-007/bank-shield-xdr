@@ -307,9 +307,7 @@ def seed_persistent_multidomain_demo(db: Session) -> dict[str, Any]:
 
     corr_res = run_temporal_correlation_pass(db, job_type="INCREMENTAL", window_hours=720)
     cons_res = consolidate_matches_into_investigations(db)
-    risk_res = compute_unified_risk_and_confidence(
-        db, entity_type="CUSTOMER", entity_id=cust.id
-    )
+    risk_res = compute_unified_risk_and_confidence(db, entity_type="CUSTOMER", entity_id=cust.id)
     invs = (
         db.execute(
             select(CyberFraudInvestigation).where(

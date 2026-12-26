@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 
@@ -22,10 +23,13 @@ def build_engine(database_url: str | None = None) -> Engine:
 
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
+        connect_args["timeout"] = 30.0
         engine_kwargs["connect_args"] = connect_args
+        if ":memory:" not in url:
+            engine_kwargs["poolclass"] = NullPool
     else:
-        engine_kwargs["pool_size"] = 10
-        engine_kwargs["max_overflow"] = 20
+        engine_kwargs["pool_size"] = 20
+        engine_kwargs["max_overflow"] = 30
 
     eng = create_engine(url, **engine_kwargs)
 
@@ -35,6 +39,9 @@ def build_engine(database_url: str | None = None) -> Engine:
         def _set_sqlite_pragma(dbapi_connection: Any, _: Any) -> None:
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA busy_timeout=15000")
+            if ":memory:" not in url:
+                cursor.execute("PRAGMA journal_mode=WAL")
             cursor.close()
 
     return eng

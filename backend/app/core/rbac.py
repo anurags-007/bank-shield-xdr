@@ -941,15 +941,27 @@ def get_current_principal(
 
     session_row = db.get(UserSession, session_id)
     now = utc_now()
-    if (
-        session_row is None
-        or session_row.is_revoked
-        or session_row.user_id != user_id
-        or session_row.expires_at.replace(tzinfo=now.tzinfo) <= now
-    ):
+    if session_row is None or session_row.is_revoked or session_row.user_id != user_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Session is revoked or expired.",
+            detail="Session is revoked or invalid.",
+        )
+
+    exp_utc = (
+        session_row.expires_at
+        if session_row.expires_at.tzinfo is not None
+        else session_row.expires_at.replace(tzinfo=now.tzinfo)
+    )
+    created_utc = (
+        session_row.created_at
+        if session_row.created_at.tzinfo is not None
+        else session_row.created_at.replace(tzinfo=now.tzinfo)
+    )
+    # Zero Trust maximum 8-hour session lifetime check
+    if exp_utc <= now or (now - created_utc).total_seconds() > 28800:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session lifetime exceeded 8-hour Zero Trust window or expired.",
         )
 
     user = db.get(User, user_id)
@@ -976,11 +988,43 @@ def get_current_principal(
 
 
 def require_permissions(*required: str):
-    """Dependency enforcing that the authenticated user holds all specified permissions."""
+    """Dependency enforcing RBAC permissions plus runtime Zero Trust policy checks."""
 
     def _checker(
+        request: Request,
         principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+        db: Annotated[Session, Depends(get_db)],
     ) -> AuthenticatedPrincipal:
+        # 1. Defense-in-depth Zero Trust check: read-only auditor role cannot mutate via HTTP
+        if (
+            "auditor" in principal.roles
+            and request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}
+            and not request.url.path.endswith(("/verify", "/auth/logout", "/auth/refresh"))
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Zero Trust policy: auditor role is strictly read-only.",
+            )
+
+        # 2. Contextual Zero Trust risk gate: critical entity risk blocks unverified mutations
+        if request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}:
+            from app.models.security_analytics import SecurityEntityProfile
+
+            profile = db.execute(
+                select(SecurityEntityProfile).where(
+                    SecurityEntityProfile.external_id.in_(
+                        [principal.user.id, principal.user.email]
+                    ),
+                    SecurityEntityProfile.latest_risk_score >= 85.0,
+                )
+            ).scalar_one_or_none()
+            if profile is not None and not principal.mfa_verified:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Zero Trust risk gate: high entity risk requires verified MFA session.",
+                )
+
+        # 3. Deterministic permission check
         missing = [perm for perm in required if perm not in principal.permissions]
         if missing:
             raise HTTPException(

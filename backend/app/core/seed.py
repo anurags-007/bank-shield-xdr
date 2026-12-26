@@ -15,7 +15,12 @@ from app.correlation.correlation_engine import ensure_default_correlation_rules
 from app.correlation.unified_risk_engine import ensure_default_unified_risk_policy
 from app.enterprise.compliance_grc import ensure_compliance_catalog
 from app.enterprise.observability_dr_devsecops import ensure_bcp_slos_and_plans
+from app.enterprise.phase10_assurance import (
+    ensure_integration_registry,
+    ensure_security_findings_register,
+)
 from app.enterprise.zero_trust_crypto_privacy import (
+    _ensure_ed25519_signing_key,
     ensure_default_keys_and_secrets,
     ensure_privacy_assets_and_baselines,
 )
@@ -305,8 +310,11 @@ def seed_rbac_and_users(db: Session, *, demo_password: str | None = None) -> dic
     ensure_default_retention_policies(db)
     ensure_compliance_catalog(db)
     ensure_default_keys_and_secrets(db)
+    _ensure_ed25519_signing_key(db)
     ensure_privacy_assets_and_baselines(db)
     ensure_bcp_slos_and_plans(db)
+    ensure_integration_registry(db)
+    ensure_security_findings_register(db)
 
     if created_users:
         record_audit_log(

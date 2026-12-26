@@ -11,6 +11,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Menu,
   Moon,
   Network,
   Scale,
@@ -22,6 +23,7 @@ import {
   UserCheck,
   Users,
   Workflow,
+  X,
 } from "lucide-react";
 import type { UserSummary } from "../types/api";
 
@@ -90,6 +92,7 @@ export function SocLayout({
   children,
 }: SocLayoutProps) {
   const [dark, setDark] = useState(true);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   function toggleTheme() {
     const next = !dark;
@@ -98,14 +101,33 @@ export function SocLayout({
   }
 
   return (
-    <div className="min-h-screen flex bg-slate-100 dark:bg-soc-bg text-slate-900 dark:text-slate-100">
-      <aside className="w-64 shrink-0 border-r border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface flex flex-col">
+    <div className="min-h-screen flex flex-col md:flex-row bg-slate-100 dark:bg-soc-bg text-slate-900 dark:text-slate-100">
+      <div className="md:hidden flex items-center justify-between px-4 py-2.5 border-b border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface">
+        <div className="flex items-center gap-2">
+          <Shield className="w-5 h-5 text-sky-400" />
+          <span className="text-sm font-bold tracking-tight">BANK-SHIELD XDR</span>
+        </div>
+        <button
+          type="button"
+          aria-label="Toggle navigation"
+          onClick={() => setMobileNavOpen((prev) => !prev)}
+          className="rounded-lg border border-slate-300 dark:border-soc-border p-1.5"
+        >
+          {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+        </button>
+      </div>
+
+      <aside
+        className={`${
+          mobileNavOpen ? "flex fixed inset-y-0 left-0 z-40" : "hidden"
+        } md:flex md:static w-64 shrink-0 border-r border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface flex-col`}
+      >
         <div className="p-4 border-b border-slate-200 dark:border-soc-border flex items-center gap-2.5">
           <Shield className="w-6 h-6 text-sky-400" />
           <div>
             <div className="text-sm font-bold tracking-tight">BANK-SHIELD XDR</div>
             <div className="text-[10px] uppercase tracking-wider text-amber-400">
-              Simulation Mode · Phase 9
+              Simulation Mode · v1.0 Lab
             </div>
           </div>
         </div>
@@ -118,7 +140,10 @@ export function SocLayout({
             return (
               <button
                 key={mod.id}
-                onClick={() => onSelectModule(mod.id)}
+                onClick={() => {
+                  onSelectModule(mod.id);
+                  setMobileNavOpen(false);
+                }}
                 className={`w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition ${
                   active
                     ? "bg-sky-500/15 text-sky-500 dark:text-sky-300 border border-sky-500/30"

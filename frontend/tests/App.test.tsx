@@ -233,6 +233,6 @@ describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
     expect(screen.getByText("Compliance & Controls")).toBeInTheDocument();
     expect(screen.getByText("Zero Trust, Vault & DPDP")).toBeInTheDocument();
     expect(screen.getByText("Observability, DR & SBOM")).toBeInTheDocument();
-    expect(screen.getByText(/Simulation Mode · Phase 9/i)).toBeInTheDocument();
+    expect(screen.getByText(/Simulation Mode · v1\.0 Lab/i)).toBeInTheDocument();
   });
 });

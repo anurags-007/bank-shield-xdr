@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
-from app.core.security import verify_totp_code
+from app.core.security import verify_and_consume_totp_step
 from app.models.soar_forensics import (
     ForensicEvidence,
     Incident,
@@ -751,12 +751,16 @@ def approve_response_request(
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("response:approve"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
-    stepup_ok = principal.mfa_verified or (
-        principal.user.totp_enabled
-        and principal.user.totp_secret is not None
-        and bool(payload.mfa_code)
-        and verify_totp_code(principal.user.totp_secret, payload.mfa_code or "")
-    )
+    if payload.mfa_code and principal.user.mfa_secret:
+        stepup_ok = verify_and_consume_totp_step(
+            db,
+            user_id=principal.user.id,
+            secret=principal.user.mfa_secret,
+            code=payload.mfa_code,
+            purpose="RESPONSE_APPROVAL",
+        )
+    else:
+        stepup_ok = bool(principal.mfa_verified)
     try:
         req = decide_response_approval(
             db,

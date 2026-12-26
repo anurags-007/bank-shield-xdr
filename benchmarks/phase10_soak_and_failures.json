@@ -1,0 +1,28 @@
+{
+  "soak_duration_seconds": 30.0,
+  "soak_requests_total": 10652,
+  "soak_non_ratelimit_errors": 0,
+  "rss_start_mb": 376.36,
+  "rss_peak_mb": 377.66,
+  "rss_end_mb": 377.66,
+  "rss_growth_mb": 1.3,
+  "failure_injections": {
+    "corrupted_backup_rejected": {
+      "passed": true,
+      "reason": "Ciphertext tampered."
+    },
+    "ssrf_egress_blocked": {
+      "passed": true,
+      "blocked": 4,
+      "total": 4
+    },
+    "missing_ml_artifact_isolated": {
+      "passed": true,
+      "ledger_unaffected": true
+    },
+    "ledger_zero_drift_after_faults": {
+      "passed": true,
+      "delta_paise": 0
+    }
+  }
+}

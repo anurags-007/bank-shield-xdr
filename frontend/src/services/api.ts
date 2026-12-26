@@ -1305,4 +1305,18 @@ export const api = {
     }>("/api/v1/devsecops/sbom-and-scans"),
   generateCyclonedxSbom: () =>
     apiFetch<Record<string, unknown>>("/api/v1/devsecops/sbom/generate", { method: "POST" }),
+  getEnterpriseCommandSummary: () =>
+    apiFetch<Record<string, unknown>>("/api/v1/command-center/enterprise-summary"),
+  listIntegrationRegistry: () =>
+    apiFetch<{ total: number; integrations: Array<Record<string, unknown>> }>(
+      "/api/v1/integrations/registry",
+    ),
+  listSecurityFindings: () =>
+    apiFetch<{ total: number; open_release_blockers: number; findings: Array<Record<string, unknown>> }>(
+      "/api/v1/security/findings-register",
+    ),
+  runFullRecoveryDrill: () =>
+    apiFetch<Record<string, unknown>>("/api/v1/disaster-recovery/drills/full-recovery", {
+      method: "POST",
+    }),
 };

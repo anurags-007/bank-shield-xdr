@@ -87,9 +87,7 @@ def compute_behavioural_baselines(db: Session, *, window_days: int = 14) -> dict
             db.flush()
 
         grp_code = (
-            "CORPORATE_CUSTOMERS"
-            if cust.segment.upper() == "CORPORATE"
-            else "RETAIL_CUSTOMERS"
+            "CORPORATE_CUSTOMERS" if cust.segment.upper() == "CORPORATE" else "RETAIL_CUSTOMERS"
         )
         pg = groups.get(grp_code)
         if pg is not None:

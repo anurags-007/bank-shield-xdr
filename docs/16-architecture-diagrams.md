@@ -1,0 +1,265 @@
+# BANK-SHIELD XDR v1.0 — Architecture & Security Diagrams
+
+This document contains 18 architecture, data-flow, security-control, and operational diagrams covering Phases 1 through 10 of BANK-SHIELD XDR.
+
+## 1. Platform Logical Architecture
+
+```mermaid
+flowchart TB
+    VB["Virtual Banking Simulator (Customer, Account, Beneficiary, UPI/IMPS/NEFT/RTGS)"] --> LEDGER["Double-Entry Ledger (Paise Precision, Atomic Tx)"]
+    VB --> TELEM["Security Event Producer"]
+    TELEM --> SIEM["SIEM Engine (84 Rules, Sigma Subset, 6 Correlation Rules)"]
+    LEDGER --> FRAUD["Fraud ML Engine (XGBoost / Random Forest / SHAP)"]
+    LEDGER --> GRAPH["Graph Intelligence (NetworkX / Experimental Shadow ML)"]
+    SIEM --> ANALYTICS["Phase 6 Security Analytics (ATO, UEBA, Insider, API, TI)"]
+    SIEM --> CORR["Phase 7 Unified Correlation Engine (28 Cross-Domain Rules)"]
+    FRAUD --> CORR
+    GRAPH --> CORR
+    ANALYTICS --> CORR
+    CORR --> INC["Incident Management & Evidence Graphs"]
+    INC --> SOAR["Phase 8 SOAR & Dual-Control TOTP Response"]
+    SOAR --> VAULT["Digital Forensics Vault (AES-256-GCM + Custody)"]
+    VAULT --> GRC["Phase 9/10 GRC, Ed25519 Audit, Zero Trust & 13-Stage DR"]
+    GRC --> UI["SOC Command Center (React + TypeScript + Vite)"]
+```
+
+## 2. Deployment Topology (Profiles A, B, and C)
+
+```mermaid
+flowchart LR
+    subgraph PA["Profile A - Lightweight Lab (LIVE VERIFIED on Windows 11, 16 GB RAM)"]
+        FE["Vite / React UI"] --> API["FastAPI Monolith (Uvicorn)"]
+        API --> SQLITE["SQLite + SQLAlchemy + Alembic"]
+        API --> NX["In-Process NetworkX & Scikit-Learn / XGBoost"]
+        API -->FS["Local Encrypted Vault & Backups"]
+    end
+    subgraph PB["Profile B - Docker Enterprise Lab (CONFIGURED / NOT LIVE ON HOST)"]
+        NGINX["Nginx Reverse Proxy"] --> PAPI["FastAPI Container"]
+        PAPI --> PG["PostgreSQL 16"]
+        PAPI --> VK["Valkey"]
+        PAPI --> PROM["Prometheus & Grafana"]
+        PAPI --> OPT["Optional Wazuh / OpenSearch / Neo4j / Shuffle"]
+    end
+    subgraph PC["Profile C - Production HA Target (REFERENCE DESIGN ONLY)"]
+        HA["Multi-AZ Load Balancer"] --> WORK["Distributed Workers + Kafka + HA Postgres"]
+    end
+```
+
+## 3. Double-Entry Ledger & Maker-Checker Transaction Flow
+
+```mermaid
+flowchart LR
+    M["Maker Creates & Submits Tx"] --> HASH["Compute Immutable Payload Hash"]
+    HASH --> PC{"Same User as Maker?"}
+    PC -- Yes --> DENY["HTTP 403 Maker Self-Approval Blocked + Audit Log"]
+    PC -- No --> CHK["Authorized Checker Approves"]
+    CHK --> MFA{"High Value / Step-Up?"}
+    MFA -- Verified --> RISK["Fraud Risk Scoring Gate"]
+    RISK --> EXEC["Atomic Double-Entry Transfer (DEBIT Source / CREDIT Dest)"]
+    EXEC --> RECON["Zero-Drift Parity Check (Sum Debits == Sum Credits)"]
+```
+
+## 4. Maker-Checker Transaction State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> CREATED
+    CREATED --> PENDING_APPROVAL: Maker Submits
+    PENDING_APPROVAL --> APPROVED: Checker Approves
+    PENDING_APPROVAL --> REJECTED: Checker Rejects
+    PENDING_APPROVAL --> EXPIRED: TTL Elapsed
+    PENDING_APPROVAL --> CANCELLED: Maker Cancels
+    APPROVED --> RISK_REVIEW: Scoring Pipeline
+    RISK_REVIEW --> EXECUTED: Balanced Ledger Commit
+    RISK_REVIEW --> ON_HOLD: High Risk Hold
+    ON_HOLD --> EXECUTED: Analyst Release
+    ON_HOLD --> FAILED: Blocked / Reversed
+```
+
+## 5. SIEM Ingestion, Normalization, Detection & Correlation Pipeline
+
+```mermaid
+flowchart LR
+    SRC["18 Event Sources (Banking, Auth, Suricata, Zeek, Wazuh, API)"] --> ING["Authenticated Batch/Single Ingestion"]
+    ING --> VAL["Schema Validation & Redaction"]
+    VAL --> NORM["ECS/OCSF-Inspired Normalizer + Raw SHA-256"]
+    NORM --> RULES["84 YAML/JSON Detection Rules (Safe Parser)"]
+    RULES --> CORR["Deterministic Correlation & Deduplication"]
+    CORR --> ALERT["Prioritized SOC Alerts & MITRE Mapping"]
+```
+
+## 6. Fraud Detection & Explainable AI Scoring Pipeline
+
+```mermaid
+flowchart TB
+    TX["Pending Transaction + Context"] --> FEAT["32 Point-in-Time Features (No Leakage)"]
+    FEAT --> DET["Deterministic Banking Rules"]
+    FEAT --> ML["Supervised Classifier (Random Forest / XGBoost)"]
+    FEAT --> ANOM["Unsupervised Anomaly Signal"]
+    DET --> HYB["Hybrid Risk Score (0-100)"]
+    ML --> HYB
+    ANOM --> HYB
+    HYB --> SHAP["SHAP Feature Attributions"]
+    SHAP --> DEC["Review Policy (Approve / Hold / Reject)"]
+```
+
+## 7. Graph-Based Mule Intelligence & Shadow-Mode ML
+
+```mermaid
+flowchart LR
+    DB["Authoritative SQL Ledger & Accounts"] --> PROJ["Entity Resolution & Temporal Graph"]
+    PROJ --> DET["15 Contextual Mule Rules (Merchant/Corp Adjusted)"]
+    PROJ --> SML["Experimental Graph ML (SHADOW MODE ONLY)"]
+    DET --> WORK["AML Network Cases & Cytoscape Graph"]
+    SML -. Never Auto-Restricts .-> LOG["Shadow Comparison Metrics"]
+```
+
+## 8. Phase 6 Security Analytics Architecture (ATO, UEBA, Insider, API, TI)
+
+```mermaid
+flowchart TB
+    EV["Normalized Security Telemetry"] --> ENT["Unified Security Entity Profiles (Non-Merging Identity Guard)"]
+    ENT --> ATO["ATO Engine (18 Indicators + Travel/VPN Context)"]
+    ENT --> UEBA["UEBA Baselines (10 Peer Groups)"]
+    ENT --> INS["Insider Threat (18 Behavioral Indicators)"]
+    ENT --> APIS["API Security & SSRF Validator"]
+    ENT --> TI["Open Threat Intel Feeds (Cache + Allowlist)"]
+    ATO --> FIND["Standardized Phase 6 Findings"]
+    UEBA --> FIND
+    INS --> FIND
+    APIS --> FIND
+    TI --> FIND
+```
+
+## 9. Unified Cyber-Fraud Cross-Domain Correlation
+
+```mermaid
+flowchart LR
+    S["SIEM Alerts"] --> USIG["Unified Security Signal Schema"]
+    F["Fraud Predictions"] --> USIG
+    G["Mule Graph Signals"] --> USIG
+    A["ATO / UEBA / Insider / API"] --> USIG
+    USIG --> TCOR["Temporal & Graph Evidence Correlation (28 Rules)"]
+    TCOR --> URS["Unified Risk Score & Confidence"]
+    URS --> INV["Consolidated Cyber-Fraud Investigation"]
+    INV --> REC["Phase 8 SOAR Recommendation Payload"]
+```
+
+## 10. SOAR Dual-Control Response Execution Lifecycle
+
+```mermaid
+sequenceDiagram
+    participant L3 as SOC L3 Analyst
+    participant POL as Response Policy Engine
+    participant MGR as SOC Manager
+    participant TOTP as Atomic TOTP Store
+    participant EXE as Controlled Executor
+    L3->>POL: Request RESTRICT_SYNTHETIC_ACCOUNT + Evidence
+    POL-->>L3: Status PENDING_APPROVAL (Policy Active)
+    MGR->>TOTP: Submit 6-Digit TOTP Code
+    TOTP-->>MGR: Step Verified & Consumed (No Replay)
+    MGR->>EXE: Approve & Execute Request
+    EXE->>EXE: Simulated Action + Post-Action Verification
+    EXE-->>MGR: Verified & Audited
+```
+
+## 11. Digital Forensics Vault & Chain of Custody Flow
+
+```mermaid
+flowchart LR
+    INC["Security Incident"] --> EV["Ingest Evidence + SHA-256 Digest"]
+    EV --> ENC["Encrypt with AES-256-GCM (Unique 96-bit Nonce + AAD)"]
+    ENC --> COC["Append Immutable Chain-of-Custody Record"]
+    LH{"Legal Hold Active?"} --> DEC["Authorized Access / Redacted Bundle Export"]
+    COC --> LH
+```
+
+## 12. Ed25519 Asymmetric Audit Checkpoint & Offline Verification
+
+```mermaid
+flowchart TB
+    LOG["Hash-Chained Audit Log Slice"] --> MERKLE["Compute Merkle Root"]
+    MERKLE --> KEY["Unwrap Active Ed25519 Private Key (AES-256-GCM)"]
+    KEY --> SIGN["Sign Canonical Manifest + Assign key_id"]
+    SIGN --> STORE["Persist AuditCheckpoint & Anchor Receipt"]
+    STORE --> EXPORT["Export Signed Bundle JSON"]
+    PUB["Exportable Ed25519 Public Key"] --> CLI["scripts/verify_checkpoint.py (Offline CLI)"]
+    EXPORT --> CLI
+```
+
+## 13. Zero Trust Request & OIDC JWKS Verification Flow
+
+```mermaid
+flowchart LR
+    REQ["HTTP API Request"] --> JWT["Validate Bearer JWT & Revocation"]
+    JWT --> TTL{"Session Age <= 8 Hours?"}
+    TTL -- No --> R401["HTTP 401 Zero Trust Expired"]
+    TTL -- Yes --> RO{"Role == Auditor & Mutating Method?"}
+    RO -- Yes --> R403["HTTP 403 Read-Only Enforcement"]
+    RO -- No --> RISK{"Entity Risk >= 85 & Unverified MFA Mutation?"}
+    RISK -- Yes --> R403B["HTTP 403 Step-Up MFA Required"]
+    RISK -- No --> ALLOW["Proceed to Endpoint RBAC"]
+```
+
+## 14. Enterprise Compliance 5-Track Status Governance
+
+```mermaid
+flowchart LR
+    CTRL["110 Compliance Controls (16 Frameworks)"] --> T["Track 1: Technical Status (Live DB Collectors)"]
+    CTRL --> L["Track 2: Lab Verification (Phase 10 Automated Tests)"]
+    CTRL --> O["Track 3: Organizational Assessment (Manual Review Required)"]
+    CTRL --> A["Track 4: Independent Audit (Pending External Assessor)"]
+    CTRL --> F["Track 5: Formal Certification (NOT CLAIMED)"]
+```
+
+## 15. 13-Stage Complete Application Disaster Recovery Drill
+
+```mermaid
+flowchart TB
+    S1["1. Backup Prep"] --> S2["2. SQLite Snapshot"]
+    S2 --> S3["3. AES-256-GCM Encrypt"]
+    S3 --> S4["4. SHA-256 Verify"]
+    S4 --> S5["5. Dual-Control Approval"]
+    S5 --> S6["6. Isolated DB Restore"]
+    S6 --> S7["7. Evidence Decryption Check"]
+    S7 --> S8["8. Key Availability"]
+    S8 --> S9["9. FastAPI ASGI Boot"]
+    S9 --> S10["10. Auth Store Check"]
+    S10 --> S11["11. Ledger Reconciliation (Delta 0)"]
+    S11 --> S12["12. Security Modules Check"]
+    S12 --> S13["13. /api/v1/system/health Ready"]
+```
+
+## 16. Observability & Prometheus Telemetry Boundary
+
+```mermaid
+flowchart LR
+    APP["FastAPI Application"] --> LOG["Structlog JSON (No PII/Tokens)"]
+    APP --> MET["Prometheus /metrics (Low-Cardinality Gauges)"]
+    APP --> DR["Operational Alerts & SLOs"]
+    MET --> EXT["Optional Profile B Prometheus/Grafana (Not Active in Profile A)"]
+```
+
+## 17. SSRF & Egress Boundary Protection
+
+```mermaid
+flowchart LR
+    URL["External Threat Feed URL"] --> SCHEME{"HTTPS/HTTP Scheme Only?"}
+    SCHEME -- No --> BLOCK["Block SSRF Attempt"]
+    SCHEME -- Yes --> DNS["Resolve DNS & Check Every IP"]
+    DNS --> PRIV{"Loopback / Private / Link-Local / IPv4-Mapped?"}
+    PRIV -- Yes --> BLOCK
+    PRIV -- No --> PIN["Pin Resolved IP & Verify TLS SNI/Cert"]
+    PIN --> REDIR["Validate Redirects (<=3 Hops, Bounded Size)"]
+```
+
+## 18. Automated Profile A Release & Verification Pipeline
+
+```mermaid
+flowchart LR
+    CODE["Clean Git Workspace"] --> LINT["Ruff Lint + Bandit SAST + Secret Scan"]
+    LINT --> TEST["Pytest (Phases 1-10) + Vitest + Vite Build"]
+    TEST --> DR["Run Demo + 30s Soak + Load Suite"]
+    DR --> ART["Generate SHA256SUMS + Ed25519 Signed Manifest"]
+    ART --> REL["Tag Profile A Laboratory Release"]
+```

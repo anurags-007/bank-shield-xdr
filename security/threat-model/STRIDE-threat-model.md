@@ -102,3 +102,16 @@
 
 - **Hash Chaining Limitation:** SHA-256 hash chaining on `audit_logs` provides tamper-evidence against application-level or partial DB modification, **not** cryptographic immutability against an attacker who compromises host root or DB superuser credentials and recomputes the entire chain. Enterprise Profile C should ship audit logs to external append-only/WORM storage.
 - **Profile A Local Fallback:** Running SQLite in zero-Docker local development disables PostgreSQL row-level locking and network isolation; PostgreSQL via Docker Compose is required for concurrent multi-worker testing.
+
+---
+
+## 5. Phase 10 Threat Additions (T-61 through T-65)
+
+| ID | Category | Threat Scenario | Control & Verification |
+| :--- | :--- | :--- | :--- |
+| **T-61** | Spoofing / Tampering | **Forged Audit Checkpoints via Shared HMAC Key:** Attacker with verification read access or leaked shared secret forges audit checkpoint signatures. | **Ed25519 Asymmetric Signatures:** Checkpoints signed with AES-256-GCM wrapped Ed25519 private keys (`key_id`, `algorithm`), verifiable offline via exported public key bundles (`scripts/verify_checkpoint.py`). Historical HMAC records remain explicitly distinguished (`FIND-003` remediated). |
+| **T-62** | Spoofing | **OIDC JWKS Algorithm Confusion (`alg: none` / HS256-with-public-key) & Auth Code Interception:** Malicious IdP response or CSRF attack injects forged OIDC token. | **Strict JWKS Allowlist & PKCE:** `verify_oidc_id_token` enforces `ALLOWED_OIDC_ALGS = ("RS256", "ES256", "EdDSA")`, `kid` lookup, issuer/audience/exp/nbf/nonce/state validation, and S256 PKCE (`test_phase10_security_rbac_crypto.py`). |
+| **T-63** | Repudiation / Elevation | **TOTP Step-Up Replay Within Validity Window:** Insider replays captured 6-digit TOTP code across multiple SOAR approvals within the same 30s window. | **Atomic Single-Use Time-Step Lock:** `totp_used_steps` unique constraint `(user_id, time_step, purpose)` consumes accepted step atomically and never logs plaintext or unsalted OTP digests (`FIND-001` & `FIND-002` remediated). |
+| **T-64** | Elevation of Privilege | **Stale Session / Auditor Mutating Access / High-Risk Session Mutation:** Compromised high-risk user or read-only `auditor` bypasses standalone policy check on API endpoints. | **Live Zero Trust Middleware/RBAC Guard:** `app/core/rbac.py` enforces 8h max session age (`401`), denies `auditor` HTTP mutating verbs (`403`), and blocks `SecurityEntityProfile.latest_risk_score >= 85.0` mutations without step-up MFA (`403`). |
+| **T-65** | Tampering | **Supply-Chain & Release Bundle Modification:** Tampering with released binaries, SBOM, or scripts after verification gate. | **Release Manifest + SHA256SUMS + Ed25519 Signature:** `release/SHA256SUMS.txt` and `release/release-manifest.json` signed & verified by `scripts/verify-release.ps1` / `.sh`. |
+

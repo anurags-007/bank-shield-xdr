@@ -85,9 +85,7 @@ class Incident(Base):
     sla_triage_due_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    acknowledged_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     triaged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     declared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     contained_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -340,9 +338,7 @@ class SoarExecution(Base):
     __tablename__ = "soar_executions"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
-    execution_code: Mapped[str] = mapped_column(
-        String(40), unique=True, index=True, nullable=False
-    )
+    execution_code: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
     playbook_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("soar_playbooks.id", ondelete="RESTRICT"), nullable=False
     )
@@ -594,9 +590,7 @@ class ResponsePolicyVersion(Base):
 
 class ForensicEvidence(Base):
     __tablename__ = "forensic_evidence"
-    __table_args__ = (
-        Index("ix_forensic_ev_inc_type", "incident_id", "evidence_type"),
-    )
+    __table_args__ = (Index("ix_forensic_ev_inc_type", "incident_id", "evidence_type"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
     evidence_code: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)

@@ -1,8 +1,10 @@
 """Cryptographic helpers: Argon2id password hashing, JWT, refresh tokens, TOTP, SHA-256."""
 
 import hashlib
+import hmac
 import json
 import secrets
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -11,6 +13,8 @@ import jwt
 import pyotp
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 
@@ -107,10 +111,47 @@ def build_totp_uri(email: str, secret: str) -> str:
 
 def verify_totp_code(secret: str, code: str) -> bool:
     """Validate a 6-digit TOTP code with +-1 step drift allowance."""
+    ok, _ = verify_totp_code_with_step(secret, code)
+    return ok
+
+
+def verify_totp_code_with_step(secret: str, code: str) -> tuple[bool, int | None]:
+    """Constant-time 6-digit TOTP validation returning the matched 30s time step."""
     sanitized = code.strip().replace(" ", "")
     if not sanitized.isdigit() or len(sanitized) != 6:
+        return False, None
+    totp = pyotp.TOTP(secret)
+    cur_step = int(time.time() // 30)
+    for offset in (0, -1, 1):
+        candidate_step = cur_step + offset
+        expected = totp.at(candidate_step * 30)
+        if hmac.compare_digest(expected, sanitized):
+            return True, candidate_step
+    return False, None
+
+
+def verify_and_consume_totp_step(
+    db: Session,
+    *,
+    user_id: str,
+    secret: str,
+    code: str,
+    purpose: str = "SENSITIVE_ACTION",
+) -> bool:
+    """Atomically verify TOTP and consume (user_id, time_step, purpose) to prevent replay."""
+    ok, step = verify_totp_code_with_step(secret, code)
+    if not ok or step is None:
         return False
-    return bool(pyotp.TOTP(secret).verify(sanitized, valid_window=1))
+
+    from app.models.enterprise_grc import TotpUsedStep
+
+    try:
+        with db.begin_nested():
+            db.add(TotpUsedStep(user_id=user_id, time_step=step, purpose=purpose[:48]))
+            db.flush()
+    except IntegrityError:
+        return False
+    return True
 
 
 def canonical_sha256(payload: dict[str, Any]) -> str:

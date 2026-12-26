@@ -290,8 +290,7 @@ def generate_synthetic_financial_network(
                     in_e
                     and out_e
                     and any(
-                        sub_dg.out_degree(v) >= 1 and sub_dg.in_degree(v) >= 1
-                        for _, v, _ in out_e
+                        sub_dg.out_degree(v) >= 1 and sub_dg.in_degree(v) >= 1 for _, v, _ in out_e
                     )
                 )
                 else 0.0
@@ -357,9 +356,7 @@ def generate_synthetic_financial_network(
     return df, g, meta
 
 
-def evaluate_graph_ml_experiment(
-    *, profile: str = "small", seed: int = 20261226
-) -> dict[str, Any]:
+def evaluate_graph_ml_experiment(*, profile: str = "small", seed: int = 20261226) -> dict[str, Any]:
     """Compare Naive vs Contextual Graph Rules and ML on unseen noisy communities."""
     t0 = time.perf_counter()
     df, _, meta = generate_synthetic_financial_network(profile=profile, seed=seed)

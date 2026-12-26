@@ -1,4 +1,8 @@
-# BANK-SHIELD XDR — Profile B Integrated Enterprise Lab (Reference / Not Live Executed on Windows Host)
+# BANK-SHIELD XDR — Profile B Integrated Enterprise Lab (Hardened Reference / Not Live Executed on Windows Host)
+# Use Docker Compose profiles so heavy groups do not overload a 16 GB RAM host:
+#   docker compose -f docker-compose.enterprise-lab.yml --profile core-db up -d
+#   docker compose -f docker-compose.enterprise-lab.yml --profile observability up -d
+#   docker compose -f docker-compose.enterprise-lab.yml --profile iam-kms up -d
 name: bankshield-enterprise-lab
 
 networks:
@@ -17,9 +21,16 @@ networks:
     driver: bridge
     internal: true
 
+volumes:
+  pg_enterprise_data:
+  valkey_enterprise_data:
+  prometheus_data:
+  grafana_data:
+
 services:
   nginx-gateway:
-    image: nginx:1.27-alpine
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    profiles: ["core-db", "all"]
     restart: unless-stopped
     read_only: true
     volumes:
@@ -29,54 +40,142 @@ services:
     networks:
       - edge_net
       - app_net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 256M
 
   postgres:
     image: postgres:16-alpine
+    profiles: ["core-db", "all"]
     restart: unless-stopped
     environment:
       POSTGRES_DB: bankshield_xdr
       POSTGRES_USER: bankshield
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME_LOCAL_ONLY}
+    volumes:
+      - pg_enterprise_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bankshield -d bankshield_xdr"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - data_net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
 
   valkey:
     image: valkey/valkey:8.0-alpine
+    profiles: ["core-db", "all"]
     restart: unless-stopped
     command: ["valkey-server", "--save", "60", "1"]
+    volumes:
+      - valkey_enterprise_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - data_net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 256M
 
   prometheus:
     image: prom/prometheus:v2.55.1
+    profiles: ["observability", "all"]
     restart: unless-stopped
+    read_only: true
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
     ports:
       - "127.0.0.1:9090:9090"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
     networks:
       - obs_net
       - app_net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 512M
 
   grafana:
     image: grafana/grafana-oss:11.3.1
+    profiles: ["observability", "all"]
     restart: unless-stopped
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-CHANGE_ME_LOCAL_ONLY}
+    volumes:
+      - grafana_data:/var/lib/grafana
     ports:
       - "127.0.0.1:3001:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
     networks:
       - obs_net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 512M
 
   otel-collector:
     image: otel/opentelemetry-collector:0.114.0
+    profiles: ["observability", "all"]
     restart: unless-stopped
+    read_only: true
     networks:
       - obs_net
       - app_net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 256M
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0.6
+    profiles: ["iam-kms", "all"]
     command: ["start-dev"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -86,9 +185,20 @@ services:
     networks:
       - iam_net
       - app_net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
 
   openbao:
     image: openbao/openbao:2.0.2
+    profiles: ["iam-kms", "all"]
+    cap_drop:
+      - ALL
     cap_add:
       - IPC_LOCK
     ports:
@@ -96,3 +206,9 @@ services:
     networks:
       - iam_net
       - app_net
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 256M

@@ -391,8 +391,8 @@ def test_dual_control_mfa_stepup_tamper_replay_hold_verification_and_compensatio
         select(User).where(User.email == "soc.manager@bankshield.local")
     ).scalar_one()
     secret = generate_totp_secret()
-    mgr_user.totp_secret = secret
-    mgr_user.totp_enabled = True
+    mgr_user.mfa_secret = secret
+    mgr_user.mfa_enabled = True
 
     c = Customer(
         customer_code="CUST-P8-RSP",

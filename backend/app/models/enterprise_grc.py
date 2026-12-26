@@ -96,6 +96,19 @@ class ComplianceControl(Base):
         DateTime(timezone=True), nullable=True
     )
     reviewer_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    technical_status: Mapped[str] = mapped_column(
+        String(32), default="IMPLEMENTED_UNVERIFIED", nullable=False
+    )
+    lab_verification_status: Mapped[str] = mapped_column(
+        String(32), default="NOT_VERIFIED", nullable=False
+    )
+    org_assessment_status: Mapped[str] = mapped_column(
+        String(32), default="PENDING_MANUAL_REVIEW", nullable=False
+    )
+    audit_status: Mapped[str] = mapped_column(String(32), default="NOT_AUDITED", nullable=False)
+    formal_compliance_status: Mapped[str] = mapped_column(
+        String(32), default="NOT_CERTIFIED_LAB_ONLY", nullable=False
+    )
 
 
 class ControlMapping(Base):
@@ -123,6 +136,19 @@ class ControlAssessment(Base):
     )
     assessor_user_id: Mapped[str] = mapped_column(String(36), nullable=False)
     reviewer_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    technical_status: Mapped[str] = mapped_column(
+        String(32), default="IMPLEMENTED_UNVERIFIED", nullable=False
+    )
+    lab_verification_status: Mapped[str] = mapped_column(
+        String(32), default="NOT_VERIFIED", nullable=False
+    )
+    org_assessment_status: Mapped[str] = mapped_column(
+        String(32), default="PENDING_MANUAL_REVIEW", nullable=False
+    )
+    audit_status: Mapped[str] = mapped_column(String(32), default="NOT_AUDITED", nullable=False)
+    formal_compliance_status: Mapped[str] = mapped_column(
+        String(32), default="NOT_CERTIFIED_LAB_ONLY", nullable=False
+    )
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     findings: Mapped[str] = mapped_column(Text, default="", nullable=False)
     remediation_required: Mapped[str] = mapped_column(String(255), default="", nullable=False)
@@ -211,6 +237,19 @@ class RegulatoryReportDraft(Base):
     content_json: Mapped[str] = mapped_column(Text, nullable=False)
     deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     reviewer_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    technical_status: Mapped[str] = mapped_column(
+        String(32), default="IMPLEMENTED_UNVERIFIED", nullable=False
+    )
+    lab_verification_status: Mapped[str] = mapped_column(
+        String(32), default="NOT_VERIFIED", nullable=False
+    )
+    org_assessment_status: Mapped[str] = mapped_column(
+        String(32), default="PENDING_MANUAL_REVIEW", nullable=False
+    )
+    audit_status: Mapped[str] = mapped_column(String(32), default="NOT_AUDITED", nullable=False)
+    formal_compliance_status: Mapped[str] = mapped_column(
+        String(32), default="NOT_CERTIFIED_LAB_ONLY", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
@@ -345,6 +384,19 @@ class AccessRequest(Base):
     justification: Mapped[str] = mapped_column(String(255), nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="PENDING", nullable=False)
     reviewer_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    technical_status: Mapped[str] = mapped_column(
+        String(32), default="IMPLEMENTED_UNVERIFIED", nullable=False
+    )
+    lab_verification_status: Mapped[str] = mapped_column(
+        String(32), default="NOT_VERIFIED", nullable=False
+    )
+    org_assessment_status: Mapped[str] = mapped_column(
+        String(32), default="PENDING_MANUAL_REVIEW", nullable=False
+    )
+    audit_status: Mapped[str] = mapped_column(String(32), default="NOT_AUDITED", nullable=False)
+    formal_compliance_status: Mapped[str] = mapped_column(
+        String(32), default="NOT_CERTIFIED_LAB_ONLY", nullable=False
+    )
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
@@ -453,6 +505,12 @@ class AuditCheckpoint(Base):
     evidence_count: Mapped[int] = mapped_column(Integer, nullable=False)
     merkle_root_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     signature_hmac_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    signature_algorithm: Mapped[str] = mapped_column(
+        String(32), default="HMAC-SHA256", nullable=False
+    )
+    signature_b64: Mapped[str | None] = mapped_column(Text, nullable=True)
+    public_key_pem: Mapped[str | None] = mapped_column(Text, nullable=True)
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     signing_key_id: Mapped[str] = mapped_column(String(48), nullable=False)
     manifest_json: Mapped[str] = mapped_column(Text, nullable=False)
     created_by_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
@@ -472,6 +530,10 @@ class EvidenceAnchorRecord(Base):
     anchor_location: Mapped[str] = mapped_column(String(255), nullable=False)
     receipt_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     is_true_worm: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    external_worm_status: Mapped[str] = mapped_column(
+        String(32), default="NOT_LIVE_VERIFIED", nullable=False
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
@@ -511,6 +573,19 @@ class PrivacyAssessment(Base):
     risk_level: Mapped[str] = mapped_column(String(24), nullable=False)
     summary: Mapped[str] = mapped_column(String(255), nullable=False)
     reviewer_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    technical_status: Mapped[str] = mapped_column(
+        String(32), default="IMPLEMENTED_UNVERIFIED", nullable=False
+    )
+    lab_verification_status: Mapped[str] = mapped_column(
+        String(32), default="NOT_VERIFIED", nullable=False
+    )
+    org_assessment_status: Mapped[str] = mapped_column(
+        String(32), default="PENDING_MANUAL_REVIEW", nullable=False
+    )
+    audit_status: Mapped[str] = mapped_column(String(32), default="NOT_AUDITED", nullable=False)
+    formal_compliance_status: Mapped[str] = mapped_column(
+        String(32), default="NOT_CERTIFIED_LAB_ONLY", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
@@ -799,6 +874,75 @@ class ControlTestResult(Base):
     actual_result: Mapped[str] = mapped_column(String(255), nullable=False)
     limitations: Mapped[str] = mapped_column(String(255), nullable=False)
     executed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+
+class TotpUsedStep(Base):
+    """Atomic time-step replay prevention without storing OTP values or unsalted hashes."""
+
+    __tablename__ = "totp_used_steps"
+    __table_args__ = (
+        UniqueConstraint("user_id", "time_step", "purpose", name="uq_totp_used_user_step_purpose"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    time_step: Mapped[int] = mapped_column(Integer, nullable=False)
+    purpose: Mapped[str] = mapped_column(String(48), default="SENSITIVE_ACTION", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+
+class IntegrationRegistryRecord(Base):
+    """Centralized integration verification status registry (Phase 10 Section 41)."""
+
+    __tablename__ = "integration_registry"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    integration_name: Mapped[str] = mapped_column(
+        String(64), unique=True, nullable=False, index=True
+    )
+    installed_version: Mapped[str] = mapped_column(String(48), nullable=False)
+    deployment_profile: Mapped[str] = mapped_column(String(32), nullable=False)
+    configuration_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    authentication_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    tls_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    verification_status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    verification_method: Mapped[str] = mapped_column(String(64), nullable=False)
+    test_evidence: Mapped[str] = mapped_column(String(255), nullable=False)
+    known_limitations: Mapped[str] = mapped_column(Text, nullable=False)
+    last_health_check_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+    last_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class SecurityFindingRecord(Base):
+    """Centralized application security findings & release blocker register (Section 50)."""
+
+    __tablename__ = "security_findings_register"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    finding_code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False, index=True)
+    affected_component: Mapped[str] = mapped_column(String(96), nullable=False)
+    severity: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    cwe_id: Mapped[str] = mapped_column(String(24), nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    preconditions: Mapped[str] = mapped_column(String(255), nullable=False)
+    reproduction_summary: Mapped[str] = mapped_column(Text, nullable=False)
+    security_impact: Mapped[str] = mapped_column(Text, nullable=False)
+    remediation: Mapped[str] = mapped_column(Text, nullable=False)
+    retest_result: Mapped[str] = mapped_column(String(64), nullable=False)
+    residual_risk: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_release_blocker: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="OPEN", nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
 

@@ -538,6 +538,204 @@ def run_dr_drill_suite(
     }
 
 
+def run_full_application_recovery_drill(
+    db: Session, *, requester_id: str, approver_id: str, approver_email: str
+) -> dict[str, Any]:
+    """Measure complete 13-stage DR recovery distinguishing DB restore vs full service RTO."""
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core.database import get_db
+    from app.enterprise.zero_trust_crypto_privacy import decrypt_vault_evidence
+    from app.main import create_app
+    from app.models.enterprise_grc import EncryptionKeyVersion, EvidenceEncryptionMetadata
+    from app.models.iam import User
+
+    ensure_bcp_slos_and_plans(db)
+    stages_ms: dict[str, float] = {}
+    t_total = time.perf_counter()
+
+    # Stage 1: Backup preparation
+    t0 = time.perf_counter()
+    active_bkp_key = _get_active_key(db, "BACKUP_AES_GCM")
+    active_vault_key = _get_active_key(db, "VAULT_AES_GCM")
+    stages_ms["01_backup_preparation_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    # Stage 2 & 3: Consistent SQLite snapshot + AES-256-GCM encryption
+    t0 = time.perf_counter()
+    pt_bytes = _snapshot_db_bytes(db)
+    stages_ms["02_database_snapshot_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    t0 = time.perf_counter()
+    bcode = f"BKP-{uuid.uuid4().hex[:8].upper()}"
+    nonce = os.urandom(12)
+    ct_bytes = AESGCM(base64.b64decode(active_bkp_key.wrapped_key_b64)).encrypt(
+        nonce, pt_bytes, bcode.encode("utf-8")
+    )
+    _safe_backup_path(f"{bcode.lower()}.enc.bin").write_bytes(ct_bytes)
+    pt_sha = hashlib.sha256(pt_bytes).hexdigest()
+    ct_sha = hashlib.sha256(ct_bytes).hexdigest()
+    job = BackupJob(
+        backup_code=bcode,
+        backup_scope="FULL_APP_RECOVERY_DRILL",
+        status="COMPLETED",
+        duration_ms=stages_ms["02_database_snapshot_ms"],
+        created_by_user_id=requester_id,
+    )
+    db.add(job)
+    db.flush()
+    db.add(
+        BackupArtifact(
+            backup_job_id=job.id,
+            storage_key=f"{bcode.lower()}.enc.bin",
+            size_bytes=len(ct_bytes),
+            ciphertext_sha256=ct_sha,
+            plaintext_sha256=pt_sha,
+            key_id=active_bkp_key.key_id,
+            nonce_b64=base64.b64encode(nonce).decode("ascii"),
+            is_encrypted=True,
+        )
+    )
+    db.flush()
+    stages_ms["03_backup_encryption_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    # Stage 4: Integrity verification
+    t0 = time.perf_counter()
+    ver = verify_backup_integrity(db, backup_job_id=job.id)
+    stages_ms["04_backup_verification_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    # Stage 5: Recovery dual-control request & simulated approval
+    t0 = time.perf_counter()
+    req = request_isolated_restore(db, backup_job_id=job.id, requester_user_id=requester_id)
+    if req.requested_by_user_id == approver_id:
+        raise PermissionError("Requester cannot self-approve isolated DR drill.")
+    req.approved_by_user_id = approver_id
+    req.status = "APPROVED"
+    stages_ms["05_recovery_approval_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    # Stage 6: Isolated DB restoration
+    t0 = time.perf_counter()
+    art = db.execute(
+        select(BackupArtifact).where(BackupArtifact.backup_job_id == job.id)
+    ).scalar_one()
+    pt_restored = AESGCM(base64.b64decode(active_bkp_key.wrapped_key_b64)).decrypt(
+        base64.b64decode(art.nonce_b64),
+        _safe_backup_path(art.storage_key).read_bytes(),
+        bcode.encode("utf-8"),
+    )
+    target_dir = DR_ISOLATED_ROOT / req.restore_code
+    target_dir.mkdir(parents=True, exist_ok=True)
+    restored_db_path = target_dir / "restored_bankshield.db"
+    restored_db_path.write_bytes(pt_restored)
+    stages_ms["06_database_restore_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    # Stage 7 & 8: Evidence decryption check + Key availability check
+    t0 = time.perf_counter()
+    enc_items = db.execute(select(EvidenceEncryptionMetadata).limit(5)).scalars().all()
+    ev_verified = 0
+    for em in enc_items:
+        _ = decrypt_vault_evidence(db, evidence_id=em.evidence_id)
+        ev_verified += 1
+    stages_ms["07_evidence_restoration_check_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    t0 = time.perf_counter()
+    active_keys = int(
+        db.execute(
+            select(func.count())
+            .select_from(EncryptionKeyVersion)
+            .where(EncryptionKeyVersion.status == "ACTIVE")
+        ).scalar_one()
+    )
+    _ = active_vault_key.key_id
+    stages_ms["08_key_availability_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    # Stage 9, 10, 11, 12, 13: Boot FastAPI against restored DB + Auth + Ledger + Health
+    t0 = time.perf_counter()
+    restored_eng = create_engine(
+        f"sqlite:///{restored_db_path}", connect_args={"check_same_thread": False}
+    )
+    RestoredSess = sessionmaker(bind=restored_eng, autoflush=False, autocommit=False)
+    app_r = create_app()
+
+    def _override():
+        s = RestoredSess()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app_r.dependency_overrides[get_db] = _override
+    stages_ms["09_application_startup_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    with RestoredSess() as rs:
+        t10 = time.perf_counter()
+        u_cnt = int(rs.execute(select(func.count()).select_from(User)).scalar_one())
+        stages_ms["10_auth_store_verify_ms"] = round((time.perf_counter() - t10) * 1000.0, 2)
+
+        t11 = time.perf_counter()
+        deb = int(
+            rs.execute(
+                select(func.coalesce(func.sum(LedgerEntry.amount_paise), 0)).where(
+                    LedgerEntry.entry_type == "DEBIT"
+                )
+            ).scalar_one()
+        )
+        cred = int(
+            rs.execute(
+                select(func.coalesce(func.sum(LedgerEntry.amount_paise), 0)).where(
+                    LedgerEntry.entry_type == "CREDIT"
+                )
+            ).scalar_one()
+        )
+        stages_ms["11_ledger_reconciliation_ms"] = round((time.perf_counter() - t11) * 1000.0, 2)
+
+    t12 = time.perf_counter()
+    with TestClient(app_r) as tc:
+        h_resp = tc.get("/api/v1/system/health")
+        health_ok = h_resp.status_code == 200 and h_resp.json().get("status") == "ok"
+    restored_eng.dispose()
+    stages_ms["12_security_modules_and_api_ready_ms"] = round(
+        (time.perf_counter() - t12) * 1000.0, 2
+    )
+    stages_ms["13_final_service_availability_ok"] = 1.0 if health_ok else 0.0
+
+    full_rto_s = round(time.perf_counter() - t_total, 3)
+    db_restore_s = round(stages_ms["06_database_restore_ms"] / 1000.0, 3)
+    measured_rpo_s = 0.0  # Synchronous snapshot at drill timestamp
+
+    drill = RecoveryDrill(
+        drill_code=f"FULLDR-{uuid.uuid4().hex[:8].upper()}",
+        scenario="PHASE10_13_STAGE_FULL_APPLICATION_DR",
+        passed=bool(ver["passed"] and health_ok and deb == cred and active_keys >= 2),
+        duration_ms=round(full_rto_s * 1000.0, 2),
+        summary_json=json.dumps(
+            {
+                "db_restore_seconds": db_restore_s,
+                "complete_application_rto_seconds": full_rto_s,
+                "measured_rpo_seconds": measured_rpo_s,
+                "ledger_delta_paise": deb - cred,
+                "users_restored": u_cnt,
+                "encrypted_evidence_checked": ev_verified,
+                "stages_ms": stages_ms,
+            }
+        ),
+    )
+    db.add(drill)
+    db.flush()
+    return {
+        "drill_code": drill.drill_code,
+        "passed": drill.passed,
+        "db_restore_only_seconds": db_restore_s,
+        "complete_application_rto_seconds": full_rto_s,
+        "measured_rpo_seconds": measured_rpo_s,
+        "ledger_delta_paise": deb - cred,
+        "users_restored": u_cnt,
+        "encrypted_evidence_checked": ev_verified,
+        "stages_ms": stages_ms,
+    }
+
+
 def generate_cyclonedx_sbom(db: Session) -> SbomArtifact:
     """Generate machine-readable CycloneDX 1.5 JSON SBOM from installed Python + JS deps."""
     components: list[dict[str, str]] = []

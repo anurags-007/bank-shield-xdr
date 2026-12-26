@@ -10,6 +10,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import jwt
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -41,6 +45,7 @@ from app.models.enterprise_grc import (
 from app.models.governance import AuditLog
 from app.models.iam import User
 from app.models.soar_forensics import ForensicEvidence, ResponseNotification
+from app.security_analytics.threat_intel_feeds import validate_external_url_safe
 
 ANCHOR_ROOT = (Path(__file__).resolve().parents[2] / "data" / "audit_anchors").resolve()
 
@@ -113,7 +118,7 @@ def evaluate_zero_trust_decision(
 def validate_oidc_claims_structure(
     claims: dict[str, Any], *, expected_issuer: str
 ) -> dict[str, Any]:
-    """Validate OIDC token structure (Profile B Keycloak stub; not live-verified)."""
+    """Validate OIDC token structure (legacy fixture helper; see verify_oidc_id_token)."""
     required = {"sub", "iss", "aud", "exp", "iat", "nonce"}
     missing = sorted(required - set(claims.keys()))
     if missing:
@@ -124,6 +129,93 @@ def validate_oidc_claims_structure(
         "valid": True,
         "status": "FIXTURE_STRUCTURE_VALID",
         "live_keycloak_verified": False,
+    }
+
+
+ALLOWED_OIDC_ALGS: tuple[str, ...] = ("RS256", "ES256", "EdDSA")
+
+
+def _b64url_nopad(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def verify_oidc_id_token(
+    id_token: str,
+    *,
+    expected_issuer: str,
+    expected_audience: str,
+    expected_nonce: str | None = None,
+    jwks_data: dict[str, Any] | None = None,
+    jwks_uri: str | None = None,
+    pkce_verifier: str | None = None,
+    pkce_challenge: str | None = None,
+    expected_state: str | None = None,
+    received_state: str | None = None,
+) -> dict[str, Any]:
+    """Verify OIDC ID token cryptographically using JWKS, algorithm allowlist & PKCE/state."""
+    if expected_state is not None or received_state is not None:
+        if not expected_state or not received_state:
+            raise ValueError("OIDC state validation failed: missing state parameter.")
+        if not hmac.compare_digest(expected_state, received_state):
+            raise ValueError("OIDC state validation failed: state mismatch.")
+
+    if pkce_verifier is not None or pkce_challenge is not None:
+        if not pkce_verifier or not pkce_challenge:
+            raise ValueError("PKCE S256 validation failed: missing verifier or challenge.")
+        computed = _b64url_nopad(hashlib.sha256(pkce_verifier.encode("ascii")).digest())
+        if not hmac.compare_digest(computed, pkce_challenge):
+            raise ValueError("PKCE S256 validation failed: code_verifier challenge mismatch.")
+
+    try:
+        header = jwt.get_unverified_header(id_token)
+    except jwt.InvalidTokenError as exc:
+        raise ValueError(f"Malformed OIDC JWT header: {exc}") from exc
+
+    alg = str(header.get("alg") or "")
+    if alg not in ALLOWED_OIDC_ALGS:
+        raise ValueError(
+            f"Disallowed OIDC signature algorithm '{alg}'. Allowed: {ALLOWED_OIDC_ALGS}"
+        )
+
+    if jwks_data is None and jwks_uri:
+        validate_external_url_safe(jwks_uri)
+        jwk_client = jwt.PyJWKClient(jwks_uri, timeout=5)
+        signing_key = jwk_client.get_signing_key_from_jwt(id_token).key
+    elif jwks_data is not None:
+        keys = jwks_data.get("keys") or []
+        kid = header.get("kid")
+        matched = [k for k in keys if (kid is None or k.get("kid") == kid)]
+        if not matched:
+            raise ValueError(f"No matching JWK found for kid='{kid}'.")
+        signing_key = jwt.PyJWK.from_dict(matched[0]).key
+    else:
+        raise ValueError("Either jwks_data or jwks_uri must be supplied for signature check.")
+
+    try:
+        claims = jwt.decode(
+            id_token,
+            key=signing_key,
+            algorithms=list(ALLOWED_OIDC_ALGS),
+            issuer=expected_issuer,
+            audience=expected_audience,
+            options={"require": ["exp", "iat", "sub", "iss", "aud"]},
+        )
+    except jwt.InvalidTokenError as exc:
+        raise ValueError(f"OIDC token verification failed: {exc}") from exc
+
+    if expected_nonce is not None:
+        tok_nonce = str(claims.get("nonce") or "")
+        if not tok_nonce or not hmac.compare_digest(tok_nonce, expected_nonce):
+            raise ValueError("OIDC nonce validation failed.")
+
+    return {
+        "valid": True,
+        "algorithm": alg,
+        "kid": header.get("kid"),
+        "subject": claims.get("sub"),
+        "issuer": claims.get("iss"),
+        "pkce_verified": pkce_verifier is not None,
+        "live_keycloak_verified": jwks_uri is not None,
     }
 
 
@@ -430,11 +522,209 @@ def _merkle_root(leaves: list[str]) -> str:
     return cur[0]
 
 
-def create_signed_audit_checkpoint(
+def _ensure_ed25519_signing_key(db: Session) -> EncryptionKeyVersion:
+    """Create or fetch active Ed25519 keypair whose private PKCS8 key is AES-GCM wrapped."""
+    ensure_default_keys_and_secrets(db)
+    existing = db.execute(
+        select(EncryptionKeyVersion)
+        .where(
+            EncryptionKeyVersion.purpose == "AUDIT_ED25519",
+            EncryptionKeyVersion.status == "ACTIVE",
+        )
+        .order_by(EncryptionKeyVersion.version.desc())
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+
+    wrap_row = _get_active_key(db, "AUDIT_SIGNING")
+    wrap_key = base64.b64decode(wrap_row.wrapped_key_b64)
+    priv = ed25519.Ed25519PrivateKey.generate()
+    priv_pem = priv.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    pub_pem = (
+        priv.public_key()
+        .public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        .decode("ascii")
+    )
+
+    key_id = f"KEY-ED25-V1-{uuid.uuid4().hex[:6].upper()}"
+    nonce = os.urandom(12)
+    enc_priv = AESGCM(wrap_key).encrypt(nonce, priv_pem, key_id.encode("utf-8"))
+    envelope = json.dumps(
+        {
+            "wrap_key_id": wrap_row.key_id,
+            "nonce_b64": base64.b64encode(nonce).decode("ascii"),
+            "enc_priv_b64": base64.b64encode(enc_priv).decode("ascii"),
+            "pub_pem": pub_pem,
+        }
+    )
+    row = EncryptionKeyVersion(
+        key_id=key_id,
+        purpose="AUDIT_ED25519",
+        algorithm="Ed25519",
+        version=1,
+        wrapped_key_b64=base64.b64encode(envelope.encode("utf-8")).decode("ascii"),
+        status="ACTIVE",
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+def _unwrap_ed25519_private_key(
+    db: Session, key_row: EncryptionKeyVersion
+) -> tuple[ed25519.Ed25519PrivateKey, str]:
+    env = json.loads(base64.b64decode(key_row.wrapped_key_b64).decode("utf-8"))
+    wrap_row = db.execute(
+        select(EncryptionKeyVersion).where(EncryptionKeyVersion.key_id == env["wrap_key_id"])
+    ).scalar_one()
+    priv_pem = AESGCM(base64.b64decode(wrap_row.wrapped_key_b64)).decrypt(
+        base64.b64decode(env["nonce_b64"]),
+        base64.b64decode(env["enc_priv_b64"]),
+        key_row.key_id.encode("utf-8"),
+    )
+    priv = serialization.load_pem_private_key(priv_pem, password=None)
+    if not isinstance(priv, ed25519.Ed25519PrivateKey):
+        raise ValueError("Unwrapped private key is not an Ed25519 key.")
+    return priv, str(env["pub_pem"])
+
+
+def rotate_ed25519_signing_key(
     db: Session, *, actor_user_id: str, actor_email: str
+) -> dict[str, Any]:
+    """Rotate active Ed25519 audit checkpoint signing key while keeping historical keys."""
+    cur = _ensure_ed25519_signing_key(db)
+    new_ver = cur.version + 1
+    cur.status = "ROTATED"
+    wrap_row = _get_active_key(db, "AUDIT_SIGNING")
+    priv = ed25519.Ed25519PrivateKey.generate()
+    priv_pem = priv.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    pub_pem = (
+        priv.public_key()
+        .public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        .decode("ascii")
+    )
+    key_id = f"KEY-ED25-V{new_ver}-{uuid.uuid4().hex[:6].upper()}"
+    nonce = os.urandom(12)
+    enc_priv = AESGCM(base64.b64decode(wrap_row.wrapped_key_b64)).encrypt(
+        nonce, priv_pem, key_id.encode("utf-8")
+    )
+    envelope = json.dumps(
+        {
+            "wrap_key_id": wrap_row.key_id,
+            "nonce_b64": base64.b64encode(nonce).decode("ascii"),
+            "enc_priv_b64": base64.b64encode(enc_priv).decode("ascii"),
+            "pub_pem": pub_pem,
+        }
+    )
+    row = EncryptionKeyVersion(
+        key_id=key_id,
+        purpose="AUDIT_ED25519",
+        algorithm="Ed25519",
+        version=new_ver,
+        wrapped_key_b64=base64.b64encode(envelope.encode("utf-8")).decode("ascii"),
+        status="ACTIVE",
+    )
+    db.add(row)
+    record_audit_log(
+        db,
+        action="ED25519_SIGNING_KEY_ROTATED",
+        resource_type="encryption_key",
+        resource_id=row.id,
+        outcome="SUCCESS",
+        actor_user_id=actor_user_id,
+        actor_email=actor_email,
+        details={"old_key_id": cur.key_id, "new_key_id": key_id, "version": new_ver},
+    )
+    db.flush()
+    return {
+        "old_key_id": cur.key_id,
+        "new_key_id": key_id,
+        "version": new_ver,
+        "public_key_pem": pub_pem,
+    }
+
+
+def export_ed25519_public_keys(db: Session) -> list[dict[str, Any]]:
+    """Export all public verification keys (active + rotated) for offline auditors."""
+    _ensure_ed25519_signing_key(db)
+    rows = (
+        db.execute(
+            select(EncryptionKeyVersion)
+            .where(EncryptionKeyVersion.purpose == "AUDIT_ED25519")
+            .order_by(EncryptionKeyVersion.version.desc())
+        )
+        .scalars()
+        .all()
+    )
+    out = []
+    for r in rows:
+        env = json.loads(base64.b64decode(r.wrapped_key_b64).decode("utf-8"))
+        out.append(
+            {
+                "key_id": r.key_id,
+                "algorithm": r.algorithm,
+                "version": r.version,
+                "status": r.status,
+                "public_key_pem": env["pub_pem"],
+            }
+        )
+    return out
+
+
+def verify_checkpoint_bundle_offline(
+    bundle: dict[str, Any], *, expected_public_key_pem: str | None = None
+) -> dict[str, Any]:
+    """Verify an exported checkpoint JSON bundle completely offline using Ed25519."""
+    manifest = bundle.get("manifest")
+    sig_b64 = bundle.get("signature_b64")
+    pub_pem = expected_public_key_pem or bundle.get("public_key_pem")
+    alg = bundle.get("signature_algorithm")
+    if alg != "Ed25519" or not isinstance(manifest, dict) or not sig_b64 or not pub_pem:
+        return {
+            "valid": False,
+            "algorithm": alg or "UNKNOWN",
+            "reason": "Missing Ed25519 bundle fields.",
+        }
+
+    raw_manifest = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    try:
+        pub = serialization.load_pem_public_key(str(pub_pem).encode("ascii"))
+        if not isinstance(pub, ed25519.Ed25519PublicKey):
+            return {"valid": False, "algorithm": alg, "reason": "Public key is not Ed25519."}
+        pub.verify(base64.b64decode(sig_b64), raw_manifest)
+        return {
+            "valid": True,
+            "algorithm": "Ed25519",
+            "checkpoint_code": manifest.get("checkpoint_code"),
+            "merkle_root_sha256": manifest.get("merkle_root_sha256"),
+            "signing_key_id": manifest.get("signing_key_id"),
+        }
+    except (InvalidSignature, ValueError) as exc:
+        return {"valid": False, "algorithm": "Ed25519", "reason": f"Invalid signature: {exc}"}
+
+
+def create_signed_audit_checkpoint(
+    db: Session, *, actor_user_id: str | None, actor_email: str
 ) -> AuditCheckpoint:
-    """Build deterministic Merkle root over AuditLogs & ForensicEvidence + HMAC signature."""
-    sign_key = _get_active_key(db, "AUDIT_SIGNING")
+    """Build Merkle root over AuditLogs & ForensicEvidence with Ed25519 asymmetric signature."""
+    ed_key = _ensure_ed25519_signing_key(db)
+    hmac_key = _get_active_key(db, "AUDIT_SIGNING")
+    priv, pub_pem = _unwrap_ed25519_private_key(db, ed_key)
+
     audits = db.execute(select(AuditLog).order_by(AuditLog.created_at.asc())).scalars().all()
     evs = (
         db.execute(select(ForensicEvidence).order_by(ForensicEvidence.acquired_at.asc()))
@@ -445,21 +735,24 @@ def create_signed_audit_checkpoint(
     leaves = [a.entry_hash for a in audits] + [e.sha256_hash for e in evs]
     root_hash = _merkle_root(leaves)
     code = f"CHK-{uuid.uuid4().hex[:8].upper()}"
+    now = utc_now()
     manifest = {
         "checkpoint_code": code,
         "audit_count": len(audits),
         "evidence_count": len(evs),
         "merkle_root_sha256": root_hash,
-        "signing_key_id": sign_key.key_id,
-        "generated_at": utc_now().isoformat(),
+        "signing_key_id": ed_key.key_id,
+        "signature_algorithm": "Ed25519",
+        "generated_at": now.isoformat(),
         "trust_boundary_note": (
-            "Signed locally via HMAC-SHA256; local filesystem/DB storage is NOT true WORM "
+            "Signed with Ed25519 asymmetric key; local filesystem/DB storage is NOT true WORM "
             "without independent external anchoring."
         ),
     }
     raw_manifest = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    sig = hmac.new(
-        base64.b64decode(sign_key.wrapped_key_b64), raw_manifest, hashlib.sha256
+    ed_sig_b64 = base64.b64encode(priv.sign(raw_manifest)).decode("ascii")
+    hmac_sig = hmac.new(
+        base64.b64decode(hmac_key.wrapped_key_b64), raw_manifest, hashlib.sha256
     ).hexdigest()
 
     chk = AuditCheckpoint(
@@ -467,8 +760,12 @@ def create_signed_audit_checkpoint(
         audit_count=len(audits),
         evidence_count=len(evs),
         merkle_root_sha256=root_hash,
-        signature_hmac_sha256=sig,
-        signing_key_id=sign_key.key_id,
+        signature_hmac_sha256=hmac_sig,
+        signature_algorithm="Ed25519",
+        signature_b64=ed_sig_b64,
+        public_key_pem=pub_pem,
+        signed_at=now,
+        signing_key_id=ed_key.key_id,
         manifest_json=raw_manifest.decode("utf-8"),
         created_by_user_id=actor_user_id,
     )
@@ -477,17 +774,24 @@ def create_signed_audit_checkpoint(
 
     ANCHOR_ROOT.mkdir(parents=True, exist_ok=True)
     anchor_file = ANCHOR_ROOT / f"{code}.anchor.json"
-    anchor_payload = {"manifest": manifest, "signature_hmac_sha256": sig}
+    anchor_payload = {
+        "manifest": manifest,
+        "signature_algorithm": "Ed25519",
+        "signature_b64": ed_sig_b64,
+        "public_key_pem": pub_pem,
+    }
     anchor_bytes = json.dumps(anchor_payload, indent=2).encode("utf-8")
     anchor_file.write_bytes(anchor_bytes)
 
     db.add(
         EvidenceAnchorRecord(
             checkpoint_id=chk.id,
-            anchor_mode="LOCAL_SIGNED_CHECKPOINT",
+            anchor_mode="LOCAL_ED25519_CHECKPOINT",
             anchor_location=f"data/audit_anchors/{code}.anchor.json",
             receipt_sha256=hashlib.sha256(anchor_bytes).hexdigest(),
             is_true_worm=False,
+            external_worm_status="NOT_LIVE_VERIFIED",
+            verified_at=now,
         )
     )
     record_audit_log(
@@ -498,16 +802,61 @@ def create_signed_audit_checkpoint(
         outcome="SUCCESS",
         actor_user_id=actor_user_id,
         actor_email=actor_email,
-        details={"checkpoint_code": code, "merkle_root": root_hash},
+        details={"checkpoint_code": code, "merkle_root": root_hash, "algorithm": "Ed25519"},
     )
     db.flush()
     return chk
 
 
-def verify_audit_checkpoint(db: Session, *, checkpoint_id: str) -> dict[str, Any]:
+def verify_audit_checkpoint(
+    db: Session, *, checkpoint_id: str, public_key_pem: str | None = None
+) -> dict[str, Any]:
     chk = db.get(AuditCheckpoint, checkpoint_id)
     if chk is None:
         raise ValueError("Audit checkpoint not found.")
+
+    anchor = db.execute(
+        select(EvidenceAnchorRecord).where(EvidenceAnchorRecord.checkpoint_id == chk.id)
+    ).scalar_one_or_none()
+    anchor_present = False
+    anchor_receipt_valid = False
+    anchor_age_hours: float | None = None
+    if anchor is not None:
+        p = (ANCHOR_ROOT / f"{chk.checkpoint_code}.anchor.json").resolve()
+        if p.exists() and p.is_relative_to(ANCHOR_ROOT.resolve()):
+            anchor_present = True
+            actual_sha = hashlib.sha256(p.read_bytes()).hexdigest()
+            anchor_receipt_valid = hmac.compare_digest(actual_sha, anchor.receipt_sha256)
+            anchor_age_hours = round(
+                (utc_now() - _ensure_utc(anchor.created_at)).total_seconds() / 3600.0, 3
+            )
+
+    if chk.signature_algorithm == "Ed25519" and chk.signature_b64:
+        use_pub = public_key_pem or chk.public_key_pem
+        try:
+            pub = serialization.load_pem_public_key(str(use_pub).encode("ascii"))
+            if not isinstance(pub, ed25519.Ed25519PublicKey):
+                raise ValueError("Non-Ed25519 key")
+            pub.verify(base64.b64decode(chk.signature_b64), chk.manifest_json.encode("utf-8"))
+            sig_ok = True
+        except (InvalidSignature, ValueError):
+            sig_ok = False
+        return {
+            "checkpoint_code": chk.checkpoint_code,
+            "signature_algorithm": "Ed25519",
+            "signature_valid": sig_ok,
+            "asymmetric_verified": sig_ok,
+            "legacy_symmetric_verified": False,
+            "signing_key_id": chk.signing_key_id,
+            "merkle_root_sha256": chk.merkle_root_sha256,
+            "anchor_present": anchor_present,
+            "anchor_receipt_valid": anchor_receipt_valid,
+            "anchor_age_hours": anchor_age_hours,
+            "external_worm_status": anchor.external_worm_status if anchor else "NOT_CONFIGURED",
+            "is_true_worm": False,
+        }
+
+    # Historical HMAC-SHA256 records preserved without mislabeling as asymmetric
     key_row = db.execute(
         select(EncryptionKeyVersion).where(EncryptionKeyVersion.key_id == chk.signing_key_id)
     ).scalar_one()
@@ -519,8 +868,17 @@ def verify_audit_checkpoint(db: Session, *, checkpoint_id: str) -> dict[str, Any
     sig_ok = hmac.compare_digest(expected_sig, chk.signature_hmac_sha256)
     return {
         "checkpoint_code": chk.checkpoint_code,
+        "signature_algorithm": "HMAC-SHA256",
         "signature_valid": sig_ok,
+        "asymmetric_verified": False,
+        "legacy_symmetric_verified": sig_ok,
+        "signing_key_id": chk.signing_key_id,
         "merkle_root_sha256": chk.merkle_root_sha256,
+        "anchor_present": anchor_present,
+        "anchor_receipt_valid": anchor_receipt_valid,
+        "anchor_age_hours": anchor_age_hours,
+        "external_worm_status": anchor.external_worm_status if anchor else "NOT_LIVE_VERIFIED",
+        "is_true_worm": False,
     }
 
 

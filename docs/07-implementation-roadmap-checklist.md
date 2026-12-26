@@ -51,8 +51,11 @@
   - [x] Compliance & GRC engine (16 frameworks, 110 non-duplicated controls, automated evidence collection, 5×5 risk register, 16 security policies, human-reviewed RBI/CERT-In/DPDP drafts)
   - [x] Deterministic Zero Trust & PAM break-glass, AES-256-GCM vault encryption & key rotation, HMAC-SHA256 Merkle audit checkpoints, DPDP erasure legal-hold enforcement, sanitized Prometheus metrics, encrypted SQLite backups & isolated dual-control DR drills, CycloneDX 1.5 SBOM, and Profile B infra/CI templates (reference/not live executed)
 
-- [ ] **Phase 10: Final Validation & E2E Scenarios A–E**
-  - [ ] Integration, E2E (Playwright), Locust load tests, OWASP ZAP/Semgrep/Gitleaks/Syft/Grype reports
+- [x] **Phase 10: Final Validation, Hardening, Operations & v1.0 Profile A Lab Release** *(Profile A Verified Locally; Profile B/C Pending Containerized Linux Lab)*
+  - [x] Phase 9 Remediation Gate (`20261225_0010`): Ed25519 asymmetric checkpoints & offline CLI (`scripts/verify_checkpoint.py`), honest anchor status, 13-stage full application DR benchmark, runtime Zero Trust enforcement, OIDC RS256/ES256/EdDSA JWKS + PKCE verifier, 5-track compliance status separation, and atomic `totp_used_steps` replay lock (`FIND-001`..`FIND-006`)
+  - [x] Security, 5-thread concurrency, 84-rule SIEM, multi-prevalence ML (`0.1%`..`2%`), concurrent HTTP API load tiers, 30s soak + failure injection, and live Google Chrome browser E2E verification
+  - [x] Cross-platform automation scripts (`setup`, `start`, `stop`, `healthcheck`, `backup`, `verify-release`, `run-demo`), SQLite-to-PostgreSQL migration script (`scripts/migrate_sqlite_to_postgres.py`), hardened `docker-compose.enterprise-lab.yml`, 18 Mermaid architecture diagrams (`docs/16-architecture-diagrams.md`), assessment docs, and signed release bundle (`release/`)
+  - [ ] External Profile B / CLI tooling not installed on this Windows host (`Docker`, `PostgreSQL`, `Wazuh`, `OpenSearch`, `Neo4j`, `Shuffle`, `Semgrep`, `Gitleaks`, `Trivy`, `Grype`, `OWASP ZAP`, `Locust`) — tracked transparently in `release/acceptance-matrix.json` and the Integration Verification Registry
 
 ---
 

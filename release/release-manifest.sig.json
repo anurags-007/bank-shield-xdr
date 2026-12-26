@@ -1,0 +1,7 @@
+{
+  "algorithm": "Ed25519",
+  "manifest_sha256": "7309ac6f27f07c44cc10863326ac6ddc3b3440a92b7a124c221db4bbf2246fe7",
+  "signature_b64": "QwGIfoGyhYoJo0ixZBlZrztUzecl5CmwFXIsSa4Jw8S+rk/2PKWyeyNPVMJqxKVtAFiYq7V1IvjXn9WJqOA+BA==",
+  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAT3NhFGLOQU5NnJLTRI8wRVyVM4rW7Ez8tJdUI7sVeyc=\n-----END PUBLIC KEY-----\n",
+  "ephemeral_release_signing_note": "Private key destroyed in memory immediately after signing release-manifest.json; verify signature against public_key_pem and manifest_sha256."
+}

@@ -15,6 +15,9 @@ If you discover a security issue in BANK-SHIELD XDR:
 ## Cryptographic & Secret Hygiene
 - Secrets must never be committed to Git. Use `.env` (gitignored) derived from `.env.example`.
 - Password hashing uses **Argon2id**.
-- Forensic vault blobs and database backups support **AES-256-GCM** envelope encryption with unique 96-bit nonces and key-version rotation metadata (`key_id`).
-- Audit logs use **SHA-256 hash chaining** plus signed **HMAC-SHA256 Merkle Checkpoints** (`audit_anchors/`) for tamper-evidence (note: local checkpoints set `is_true_worm=False`; external WORM/HSM storage via Profile C is required to protect against privileged host/DB root compromise).
+- TOTP step-up MFA uses atomic single-use `totp_used_steps` tracking (`(user_id, time_step, purpose)`) to prevent intra-window replay; OTP codes and unsalted OTP hashes are never stored or logged.
+- Forensic vault blobs and database backups use **AES-256-GCM** envelope encryption with unique 96-bit nonces and AAD (`key_id`) rotation metadata.
+- Audit logs use **SHA-256 hash chaining** plus **Ed25519 asymmetrically signed Merkle Checkpoints** (`audit_anchors/`), offline verifiable via `scripts/verify_checkpoint.py`. Historical HMAC checkpoints are preserved with explicit algorithm distinction; local anchors remain explicitly marked `is_true_worm=False` / `external_worm_status="NOT_LIVE_VERIFIED"` until connected to external WORM storage.
+- OIDC JWKS verification restricts tokens to `("RS256", "ES256", "EdDSA")` with PKCE S256, `state`, `nonce`, and key rotation checks.
+- Live RBAC enforces Zero Trust runtime policies: 8-hour session TTL, read-only `auditor` mutating denial, and step-up MFA requirement when entity risk >= 85.
 - Technical compliance mappings and laboratory DR drills do **not** constitute regulatory approval or certification by RBI, CERT-In, PCI SSC, or ISO auditors.

@@ -195,34 +195,12 @@ def decide_response_approval(
         db.flush()
         raise PermissionError("Request parameters modified after creation; re-submission required.")
 
-    totp_digest: str | None = None
     if dec == "APPROVED" and req.action_type in APPROVAL_REQUIRED_SIMULATED_ACTIONS:
         if not mfa_verified:
             raise PermissionError(
-                "MFA step-up verification is required to approve simulated containment actions."
+                "MFA step-up verification or non-replayed TOTP step is required to approve "
+                "simulated containment actions."
             )
-        if mfa_code:
-            from app.models.governance import AuditLog
-
-            totp_digest = canonical_sha256({"uid": approver_user_id, "code": mfa_code.strip()})
-            cutoff = now - timedelta(seconds=90)
-            recent_logs = (
-                db.execute(
-                    select(AuditLog).where(
-                        AuditLog.action == "RESPONSE_ACTION_APPROVED",
-                        AuditLog.actor_user_id == approver_user_id,
-                        AuditLog.created_at >= cutoff,
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            for al in recent_logs:
-                if (
-                    f'"totp_digest":"{totp_digest}"' in al.details_json
-                    or totp_digest in al.details_json
-                ):
-                    raise PermissionError("TOTP step-up code replay detected within active window.")
 
     app_rec = ResponseActionApproval(
         request_id=req.id,
@@ -246,7 +224,7 @@ def decide_response_approval(
         details={
             "request_code": req.request_code,
             "mfa_verified": mfa_verified,
-            "totp_digest": totp_digest,
+            "totp_replay_protection": "ATOMIC_TIME_STEP",
         },
     )
     db.flush()

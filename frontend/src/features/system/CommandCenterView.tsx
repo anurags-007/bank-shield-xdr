@@ -9,6 +9,16 @@ export function CommandCenterView() {
     queryFn: api.getDeepHealth,
     refetchInterval: 15000,
   });
+  const entQuery = useQuery({
+    queryKey: ["enterprise-command-summary"],
+    queryFn: api.getEnterpriseCommandSummary,
+    refetchInterval: 30000,
+  });
+  const regQuery = useQuery({
+    queryKey: ["integration-registry"],
+    queryFn: api.listIntegrationRegistry,
+    refetchInterval: 60000,
+  });
 
   if (healthQuery.isLoading) {
     return (
@@ -37,6 +47,9 @@ export function CommandCenterView() {
     { label: "Hash-Chained Audit Rows", value: obs.audit_logs_total, icon: Database },
   ];
 
+  const ent = entQuery.data as Record<string, unknown> | undefined;
+  const regItems = regQuery.data?.integrations || [];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -49,7 +62,11 @@ export function CommandCenterView() {
           </p>
         </div>
         <button
-          onClick={() => healthQuery.refetch()}
+          onClick={() => {
+            healthQuery.refetch();
+            entQuery.refetch();
+            regQuery.refetch();
+          }}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-soc-border px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-soc-panel"
         >
           <RefreshCw className="w-3.5 h-3.5" />
@@ -74,6 +91,57 @@ export function CommandCenterView() {
           );
         })}
       </div>
+
+      {ent && (
+        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold">
+              Consolidated Cyber-Fraud & Enterprise Assurance Telemetry
+            </h3>
+            <span className="text-[11px] font-mono text-emerald-400">
+              Ledger Delta: {String(ent.ledger_parity_delta_paise ?? 0)} paise
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
+            <div>
+              <div className="text-slate-400">SIEM Events</div>
+              <div className="text-base font-bold tabular-nums">
+                {String(ent.security_events_total ?? 0)}
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-400">Active Alerts</div>
+              <div className="text-base font-bold tabular-nums">
+                {String(ent.active_alerts ?? 0)}
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-400">Fraud Scored</div>
+              <div className="text-base font-bold tabular-nums">
+                {String(ent.fraud_predictions_total ?? 0)}
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-400">Active SIEM Rules</div>
+              <div className="text-base font-bold tabular-nums">
+                {String(ent.active_siem_rules ?? 0)}
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-400">Evidence Coverage</div>
+              <div className="text-base font-bold tabular-nums text-sky-400">
+                {String(ent.compliance_evidence_coverage_pct ?? 0)}%
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-400">Audit Checkpoints</div>
+              <div className="text-base font-bold tabular-nums">
+                {String(ent.audit_checkpoints_total ?? 0)}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-5">
         <h3 className="text-sm font-semibold mb-3">Platform Component Readiness</h3>
@@ -112,6 +180,53 @@ export function CommandCenterView() {
           </table>
         </div>
       </div>
+
+      {regItems.length > 0 && (
+        <div className="rounded-xl border border-slate-200 dark:border-soc-border bg-white dark:bg-soc-surface p-5">
+          <h3 className="text-sm font-semibold mb-3">
+            Integration Verification Registry ({regItems.length})
+          </h3>
+          <div className="overflow-x-auto max-h-80 overflow-y-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 dark:border-soc-border text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th className="py-2 pr-3">Integration</th>
+                  <th className="py-2 pr-3">Profile</th>
+                  <th className="py-2 pr-3">Verification Status</th>
+                  <th className="py-2 pr-3">Method</th>
+                  <th className="py-2">Known Limitations</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/70 dark:divide-soc-border">
+                {regItems.map((it) => {
+                  const st = String(it.verification_status);
+                  const cls =
+                    st === "LIVE_LAB_VERIFIED"
+                      ? "bg-emerald-500/15 text-emerald-400"
+                      : st === "FIXTURE_VERIFIED"
+                        ? "bg-amber-500/15 text-amber-400"
+                        : "bg-slate-500/15 text-slate-400";
+                  return (
+                    <tr key={String(it.integration_name)}>
+                      <td className="py-2 pr-3 font-mono font-medium">
+                        {String(it.integration_name)}
+                      </td>
+                      <td className="py-2 pr-3">{String(it.deployment_profile)}</td>
+                      <td className="py-2 pr-3">
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${cls}`}>
+                          {st}
+                        </span>
+                      </td>
+                      <td className="py-2 pr-3 text-slate-400">{String(it.verification_method)}</td>
+                      <td className="py-2 text-slate-400">{String(it.known_limitations)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

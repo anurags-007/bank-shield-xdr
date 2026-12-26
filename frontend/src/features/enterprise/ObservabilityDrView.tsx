@@ -166,14 +166,14 @@ export function ObservabilityDrView({ currentUser }: { currentUser: UserSummary 
             </button>
           </div>
           <div className="space-y-1 text-xs">
-            {slos.map((s) => (
+            {slos.map((s, idx) => (
               <div
-                key={String(s.slo_name)}
-                className="flex justify-between border-b border-slate-100 dark:border-soc-border/40 py-1"
+                key={String(s.code ?? s.slo_name ?? idx)}
+                className="flex justify-between gap-2 border-b border-slate-100 dark:border-soc-border/40 py-1"
               >
-                <span className="font-mono">{String(s.slo_name)}</span>
-                <span className="text-emerald-400">
-                  Target {String(s.target_value)} {String(s.unit)}
+                <span className="font-mono">{String(s.name ?? s.code ?? "SLO")}</span>
+                <span className={s.met === false ? "text-amber-400" : "text-emerald-400"}>
+                  Target {String(s.target ?? s.target_value ?? "-")} · Cur {String(s.value ?? "-")}
                 </span>
               </div>
             ))}

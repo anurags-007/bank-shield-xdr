@@ -1,0 +1,171 @@
+{
+  "alembic_head": "20261225_0010",
+  "base_commit_before_tag": "efb8a1db3a02ceeb4bfab722e9a09f0c7a345724",
+  "file_count": 32,
+  "files": [
+    {
+      "bytes": 17676,
+      "path": "CHANGELOG.md",
+      "sha256": "50ccda0766e62d03b2e137ba74cad054a66350aba9b53efd285db0c37b6e82d0"
+    },
+    {
+      "bytes": 7234,
+      "path": "README.md",
+      "sha256": "79fd7be54e6650cd11607c177ab206153f8068efe3c656ed517d538d3f15e6b9"
+    },
+    {
+      "bytes": 2139,
+      "path": "SECURITY.md",
+      "sha256": "45336741f0c4bd433f2fd04b1dc5142f725d8de28c35575bb46a59b071bda7ad"
+    },
+    {
+      "bytes": 7018,
+      "path": "backend/migrations/versions/20261225_0010_phase10_validation_release.py",
+      "sha256": "a6e2663f1c31ccdf394fdffdcf8820deb37c4305929df41823fa0772876edc59"
+    },
+    {
+      "bytes": 646,
+      "path": "benchmarks/phase10_soak_and_failures.json",
+      "sha256": "dfb5452c4a388c8c8e3f50568119632be1fd3b93e2e5d821ae18233b85dd2a8f"
+    },
+    {
+      "bytes": 125747,
+      "path": "benchmarks/phase10_validation_metrics.json",
+      "sha256": "2a3d1d1f08894e99a00ea5315de9102f6e92aefbdb32994b10fd698fcc6fbe7a"
+    },
+    {
+      "bytes": 10438,
+      "path": "benchmarks/run_phase10_load_and_eval.py",
+      "sha256": "49083759654315203f8363b9671ef42cc6e1c5a3020923d1a64423983feda24b"
+    },
+    {
+      "bytes": 8614,
+      "path": "benchmarks/run_soak_and_failure_injection.py",
+      "sha256": "04b661ba1491744704d3527f50286cf3cdf1eb98764bf73e4e715f37577e03e5"
+    },
+    {
+      "bytes": 4904,
+      "path": "docker-compose.enterprise-lab.yml",
+      "sha256": "b5d3567a8f27e37edec75329986da8396c72411caa2673ce9f85818565772833"
+    },
+    {
+      "bytes": 2381,
+      "path": "docker-compose.yml",
+      "sha256": "c046bf40b00fe6a341d8682cfce7ce04c865f4428815976c5404da59cce75323"
+    },
+    {
+      "bytes": 13800,
+      "path": "docs/15-phase10-validation-security-assessment.md",
+      "sha256": "33b9d0fefb36863187aa430291e860ae949748934c2b2a40cd34e06e3e779c78"
+    },
+    {
+      "bytes": 10373,
+      "path": "docs/16-architecture-diagrams.md",
+      "sha256": "7ede91ccae77dbc9e383c591bb9e9ec007b647da0a773c82de58a669375d28ed"
+    },
+    {
+      "bytes": 2589,
+      "path": "release/RELEASE_NOTES_v1.0.0.md",
+      "sha256": "e51f452fbf105a2ea50f709f2417fef4c292331f401fb3d0b3775e429a324789"
+    },
+    {
+      "bytes": 7954,
+      "path": "release/acceptance-matrix.json",
+      "sha256": "c05077c26610d2aa9207955767999ffb75e1f9f29cf6a9b33f1cf0c045f47536"
+    },
+    {
+      "bytes": 4952,
+      "path": "release/acceptance-matrix.md",
+      "sha256": "e6893c64fa31fc1619822b2f75ae275799e5fcea51929dcbeeb445c4e48f1e9a"
+    },
+    {
+      "bytes": 867,
+      "path": "scripts/backup.ps1",
+      "sha256": "a99570fdefaa95c1bf7c00ab0a11beb9d691da11dc9f85efed6714459edd431f"
+    },
+    {
+      "bytes": 639,
+      "path": "scripts/backup.sh",
+      "sha256": "0e40f524e2a0a5ca1ed9ce2f23080f316f5dacbcd2204b30dc07bd60aa7a2526"
+    },
+    {
+      "bytes": 1102,
+      "path": "scripts/healthcheck.ps1",
+      "sha256": "5bfb249c2d6efd81325fd706e35b9a3588ae1f1cd0700c5cbbf242b1108961cb"
+    },
+    {
+      "bytes": 767,
+      "path": "scripts/healthcheck.sh",
+      "sha256": "9710e532f2edb4042a52c77c4a09e0c5fb85b61b7a9993a1e5393d29c041c4fa"
+    },
+    {
+      "bytes": 2518,
+      "path": "scripts/migrate_sqlite_to_postgres.py",
+      "sha256": "dde9fddbcae35b57c0854799ef65d0a02aad5a6430c7e8a87565e45698c528d7"
+    },
+    {
+      "bytes": 326,
+      "path": "scripts/run-demo.ps1",
+      "sha256": "9390454a9e6b26ee130bd8378dc491a26c3caabcd26e9c53863b8cf9fd3ef162"
+    },
+    {
+      "bytes": 178,
+      "path": "scripts/run-demo.sh",
+      "sha256": "cbf44838b0ba80896e102aae2bde888cc2352ba4e03e0373a38b73fefd9d3f56"
+    },
+    {
+      "bytes": 11838,
+      "path": "scripts/run_demo.py",
+      "sha256": "0f462238b150636a8447c1cc08f8ef4a4665a4ba08506ae29c83f1aa0fab4eb3"
+    },
+    {
+      "bytes": 901,
+      "path": "scripts/setup.ps1",
+      "sha256": "333128f40582e0976c1e4e45e8b5ec19c99caeb5206bb74c80a24e1c49ac491c"
+    },
+    {
+      "bytes": 602,
+      "path": "scripts/setup.sh",
+      "sha256": "cb9851f33e0f1202d4613189ffabe7036b5784046245bfb8443fd55f1de012bc"
+    },
+    {
+      "bytes": 1518,
+      "path": "scripts/start.ps1",
+      "sha256": "0d2269d71aaa7acfcf7d08150817117c1c48053315f282966e08744a1e32ba5e"
+    },
+    {
+      "bytes": 698,
+      "path": "scripts/start.sh",
+      "sha256": "51b3e462183ad1c4c99cbd79718405168325526677fd8289ecae4ee45ca33df7"
+    },
+    {
+      "bytes": 754,
+      "path": "scripts/stop.ps1",
+      "sha256": "51f8f9dc683cbe654f45a02036af4b43930d1341beb2db7fd6966a8782eb238b"
+    },
+    {
+      "bytes": 415,
+      "path": "scripts/stop.sh",
+      "sha256": "bed422c2f5334231d28bca32095fceed657965f50cff82e338b0c545494c5e8f"
+    },
+    {
+      "bytes": 1764,
+      "path": "scripts/verify-release.ps1",
+      "sha256": "3c376366db1f1f00eb97ace41423e9187843c4838065438bb812e94021827fed"
+    },
+    {
+      "bytes": 717,
+      "path": "scripts/verify-release.sh",
+      "sha256": "6c4b3ef977a8ebec4301e61094e100792f7fb0eab073ae40861f67de494aa178"
+    },
+    {
+      "bytes": 2215,
+      "path": "scripts/verify_checkpoint.py",
+      "sha256": "e14f7ce82e91ca3c8092493e2c012427a1d9bd645f07bf778b7eba3ff5558c86"
+    }
+  ],
+  "generated_utc": "2026-12-26T16:06:18.895799+00:00",
+  "multi_profile_candidate": "1.0.0-rc.1",
+  "product": "BANK-SHIELD XDR",
+  "release_version": "1.0.0-profile-a-lab"
+}
