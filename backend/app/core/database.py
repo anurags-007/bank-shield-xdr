@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
-from sqlalchemy.pool import NullPool
+from sqlalchemy.pool import QueuePool
 
 from app.core.config import get_settings
 
@@ -26,7 +26,12 @@ def build_engine(database_url: str | None = None) -> Engine:
         connect_args["timeout"] = 30.0
         engine_kwargs["connect_args"] = connect_args
         if ":memory:" not in url:
-            engine_kwargs["poolclass"] = NullPool
+            # Reuse WAL-mode SQLite connections via sized QueuePool to avoid per-request
+            # file-open + PRAGMA overhead while preventing 50-worker pool exhaustion.
+            engine_kwargs["poolclass"] = QueuePool
+            engine_kwargs["pool_size"] = 30
+            engine_kwargs["max_overflow"] = 40
+            engine_kwargs["pool_timeout"] = 30
     else:
         engine_kwargs["pool_size"] = 20
         engine_kwargs["max_overflow"] = 30

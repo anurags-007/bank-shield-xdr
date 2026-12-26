@@ -25,6 +25,7 @@ class SecurityEvent(Base):
         Index("ix_security_events_account_occurred", "bank_account_id", "occurred_at"),
         Index("ix_security_events_dedup_hash", "dedup_hash"),
         Index("ix_security_events_source_type", "source_type"),
+        Index("ix_security_events_src_occurred", "source_type", "occurred_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)

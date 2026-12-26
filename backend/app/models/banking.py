@@ -213,6 +213,8 @@ class Transaction(Base):
         ),
         Index("ix_transactions_status_created", "status", "created_at"),
         Index("ix_transactions_channel_created", "channel", "created_at"),
+        Index("ix_transactions_src_created_at", "source_account_id", "created_at"),
+        Index("ix_transactions_dst_created_at", "destination_account_id", "created_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
@@ -269,6 +271,7 @@ class LedgerEntry(Base):
         CheckConstraint("amount_paise > 0", name="ck_ledger_entries_amount_pos"),
         CheckConstraint("entry_type IN ('DEBIT', 'CREDIT')", name="ck_ledger_entries_type"),
         Index("ix_ledger_entries_txn_batch", "transaction_id", "journal_batch_id"),
+        Index("ix_ledger_entries_acct_created", "ledger_account_id", "created_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)

@@ -506,6 +506,13 @@ CONTROL_DOMAINS: list[tuple[str, str, str, list[str]]] = [
 
 def ensure_compliance_catalog(db: Session) -> dict[str, int]:
     """Seed 16 authoritative frameworks, obligations & 110 non-duplicated controls."""
+    fw_cnt = int(db.execute(select(func.count()).select_from(ComplianceFramework)).scalar_one())
+    ctrl_cnt = int(db.execute(select(func.count()).select_from(ComplianceControl)).scalar_one())
+    pol_cnt = int(db.execute(select(func.count()).select_from(SecurityPolicyDoc)).scalar_one())
+    tp_cnt = int(db.execute(select(func.count()).select_from(ThirdPartyRisk)).scalar_one())
+    if fw_cnt >= 16 and ctrl_cnt >= 110 and pol_cnt >= 16 and tp_cnt >= 12:
+        return {"frameworks_seeded": 0, "controls_seeded": 0}
+
     fw_created = 0
     ctrl_created = 0
     today = utc_now().date().isoformat()
@@ -1019,14 +1026,69 @@ def assess_compliance_control(
 
 def get_compliance_dashboard(db: Session) -> dict[str, Any]:
     ensure_compliance_catalog(db)
-    ctrls = db.execute(select(ComplianceControl)).scalars().all()
-    total = len(ctrls)
-    assessed = sum(1 for c in ctrls if c.assessment_status != "NOT_ASSESSED")
-    verified_lab = sum(1 for c in ctrls if c.assessment_status == "VERIFIED_IN_LAB")
-    ev_avail = sum(
-        1 for c in ctrls if c.assessment_status in {"EVIDENCE_AVAILABLE", "VERIFIED_IN_LAB"}
-    )
-    failed = sum(1 for c in ctrls if c.assessment_status in {"NON_COMPLIANT", "NOT_IMPLEMENTED"})
+    from sqlalchemy import case
+
+    row = db.execute(
+        select(
+            func.count(ComplianceControl.id),
+            func.coalesce(
+                func.sum(case((ComplianceControl.assessment_status != "NOT_ASSESSED", 1), else_=0)),
+                0,
+            ),
+            func.coalesce(
+                func.sum(
+                    case((ComplianceControl.assessment_status == "VERIFIED_IN_LAB", 1), else_=0)
+                ),
+                0,
+            ),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            ComplianceControl.assessment_status.in_(
+                                ["EVIDENCE_AVAILABLE", "VERIFIED_IN_LAB"]
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            ComplianceControl.assessment_status.in_(
+                                ["NON_COMPLIANT", "NOT_IMPLEMENTED"]
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ),
+            func.coalesce(
+                func.sum(case((ComplianceControl.audit_status != "NOT_AUDITED", 1), else_=0)),
+                0,
+            ),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            ComplianceControl.formal_compliance_status
+                            != "NOT_CERTIFIED_LAB_ONLY",
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ),
+        )
+    ).one()
+    total, assessed, verified_lab, ev_avail, failed, audit_cnt, formal_cnt = [int(v) for v in row]
     open_ex = int(
         db.execute(
             select(func.count())
@@ -1045,10 +1107,8 @@ def get_compliance_dashboard(db: Session) -> dict[str, Any]:
         "assessment_coverage_pct": round(100.0 * assessed / max(1, total), 1),
         "evidence_coverage_pct": round(100.0 * ev_avail / max(1, total), 1),
         "verified_lab_coverage_pct": round(100.0 * verified_lab / max(1, total), 1),
-        "independent_audit_count": sum(1 for c in ctrls if c.audit_status != "NOT_AUDITED"),
-        "formal_certified_count": sum(
-            1 for c in ctrls if c.formal_compliance_status != "NOT_CERTIFIED_LAB_ONLY"
-        ),
+        "independent_audit_count": audit_cnt,
+        "formal_certified_count": formal_cnt,
         "disclaimer": (
             "Technical laboratory coverage metrics do NOT constitute RBI approval, ISO/PCI "
             "certification, or formal legal compliance."

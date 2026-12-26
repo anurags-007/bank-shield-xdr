@@ -138,12 +138,20 @@ def verify_and_consume_totp_step(
     code: str,
     purpose: str = "SENSITIVE_ACTION",
 ) -> bool:
-    """Atomically verify TOTP and consume (user_id, time_step, purpose) to prevent replay."""
+    """Atomically verify TOTP and enforce monotonic global single-use (user_id, time_step)."""
     ok, step = verify_totp_code_with_step(secret, code)
     if not ok or step is None:
         return False
 
+    from sqlalchemy import func, select
+
     from app.models.enterprise_grc import TotpUsedStep
+
+    max_step = db.execute(
+        select(func.max(TotpUsedStep.time_step)).where(TotpUsedStep.user_id == user_id)
+    ).scalar_one()
+    if max_step is not None and step <= int(max_step):
+        return False
 
     try:
         with db.begin_nested():

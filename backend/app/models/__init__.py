@@ -48,6 +48,7 @@ from app.models.correlation import (
 from app.models.enterprise_grc import (
     AccessRequest,
     AccessReview,
+    AsyncBackgroundJob,
     AuditCheckpoint,
     BackupArtifact,
     BackupJob,
@@ -435,6 +436,7 @@ __all__ = [
     "SoarWorkerLease",
     "AccessRequest",
     "AccessReview",
+    "AsyncBackgroundJob",
     "AuditCheckpoint",
     "BackupArtifact",
     "BackupJob",

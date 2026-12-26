@@ -1,0 +1,394 @@
+{
+  "phase": "phase11_after_optimization",
+  "hardware": {
+    "os": "Windows 11 Home (10.0.26300)",
+    "cpu_logical": 22,
+    "ram_gb": 15.43,
+    "db_engine": "SQLite 3 WAL + NullPool (file-backed)"
+  },
+  "endpoint_sql_profiles": {
+    "GET_health": {
+      "status": 200,
+      "wall_ms": 44.39,
+      "sql_count": 0,
+      "sql_write_count": 0,
+      "sql_total_ms": 0.0,
+      "top_queries": [],
+      "top_mem_alloc_kb": [
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py:142",
+          "kb": 21.73
+        },
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\asyncio\\windows_events.py:487",
+          "kb": 4.55
+        },
+        {
+          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\httpx\\_models.py:82",
+          "kb": 2.66
+        },
+        {
+          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\benchmarks\\profile_phase11_baseline.py:221",
+          "kb": 2.18
+        },
+        {
+          "loc": "<string>:2",
+          "kb": 2.15
+        }
+      ]
+    },
+    "GET_compliance_overview": {
+      "status": 200,
+      "wall_ms": 209.53,
+      "sql_count": 8,
+      "sql_write_count": 0,
+      "sql_total_ms": 2.11,
+      "top_queries": [
+        {
+          "sql": "SELECT count(compliance_controls.id) AS count_1, coalesce(sum(CASE WHEN (compliance_controls.assessment_status != ?) THEN ? ELSE ? END), ?) ",
+          "ms": 0.709,
+          "write": false
+        },
+        {
+          "sql": "SELECT sessions.id AS sessions_id, sessions.user_id AS sessions_user_id, sessions.refresh_token_hash AS sessions_refresh_token_hash, session",
+          "ms": 0.302,
+          "write": false
+        },
+        {
+          "sql": "SELECT count(*) AS count_1 FROM compliance_exceptions WHERE compliance_exceptions.status = ?",
+          "ms": 0.25,
+          "write": false
+        },
+        {
+          "sql": "SELECT users.id AS users_id, users.email AS users_email, users.full_name AS users_full_name, users.password_hash AS users_password_hash, use",
+          "ms": 0.236,
+          "write": false
+        },
+        {
+          "sql": "SELECT count(*) AS count_1 FROM compliance_frameworks",
+          "ms": 0.197,
+          "write": false
+        }
+      ],
+      "top_mem_alloc_kb": [
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py:142",
+          "kb": 89.33
+        },
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:558",
+          "kb": 66.76
+        },
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:193",
+          "kb": -66.61
+        },
+        {
+          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\util\\langhelpers.py:1254",
+          "kb": 44.76
+        },
+        {
+          "loc": "<string>:1",
+          "kb": 14.39
+        }
+      ]
+    },
+    "GET_enterprise_summary": {
+      "status": 200,
+      "wall_ms": 264.34,
+      "sql_count": 8,
+      "sql_write_count": 0,
+      "sql_total_ms": 10.97,
+      "top_queries": [
+        {
+          "sql": "SELECT sessions.id AS sessions_id, sessions.user_id AS sessions_user_id, sessions.refresh_token_hash AS sessions_refresh_token_hash, session",
+          "ms": 8.374,
+          "write": false
+        },
+        {
+          "sql": "SELECT (SELECT coalesce(sum(ledger_entries.amount_paise), ?) AS coalesce_1 FROM ledger_entries WHERE ledger_entries.entry_type = ?) AS anon_",
+          "ms": 0.988,
+          "write": false
+        },
+        {
+          "sql": "SELECT recovery_drills.drill_code, recovery_drills.passed FROM recovery_drills ORDER BY recovery_drills.executed_at DESC LIMIT ? OFFSET ?",
+          "ms": 0.345,
+          "write": false
+        },
+        {
+          "sql": "SELECT users.id AS users_id, users.email AS users_email, users.full_name AS users_full_name, users.password_hash AS users_password_hash, use",
+          "ms": 0.307,
+          "write": false
+        },
+        {
+          "sql": "SELECT count(*) AS count_1 FROM security_findings_register",
+          "ms": 0.288,
+          "write": false
+        }
+      ],
+      "top_mem_alloc_kb": [
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:193",
+          "kb": -72.47
+        },
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:558",
+          "kb": 59.34
+        },
+        {
+          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\util\\langhelpers.py:1254",
+          "kb": 54.05
+        },
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py:142",
+          "kb": 37.19
+        },
+        {
+          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\sql\\crud.py:423",
+          "kb": 18.69
+        }
+      ]
+    },
+    "GET_banking_accounts": {
+      "status": 200,
+      "wall_ms": 108.08,
+      "sql_count": 4,
+      "sql_write_count": 0,
+      "sql_total_ms": 1.4,
+      "top_queries": [
+        {
+          "sql": "SELECT bank_accounts.id, bank_accounts.customer_id, bank_accounts.account_number, bank_accounts.ifsc_code, bank_accounts.account_type, bank_",
+          "ms": 0.923,
+          "write": false
+        },
+        {
+          "sql": "SELECT count(bank_accounts.id) AS count_1 FROM bank_accounts",
+          "ms": 0.227,
+          "write": false
+        },
+        {
+          "sql": "SELECT sessions.id AS sessions_id, sessions.user_id AS sessions_user_id, sessions.refresh_token_hash AS sessions_refresh_token_hash, session",
+          "ms": 0.171,
+          "write": false
+        },
+        {
+          "sql": "SELECT users.id AS users_id, users.email AS users_email, users.full_name AS users_full_name, users.password_hash AS users_password_hash, use",
+          "ms": 0.083,
+          "write": false
+        }
+      ],
+      "top_mem_alloc_kb": [
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:193",
+          "kb": -93.52
+        },
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:558",
+          "kb": 30.03
+        },
+        {
+          "loc": "<frozen abc>:123",
+          "kb": 17.54
+        },
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py:142",
+          "kb": 16.87
+        },
+        {
+          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\pydantic\\type_adapter.py:581",
+          "kb": 9.97
+        }
+      ]
+    },
+    "GET_alerts": {
+      "status": 200,
+      "wall_ms": 117.09,
+      "sql_count": 4,
+      "sql_write_count": 0,
+      "sql_total_ms": 0.91,
+      "top_queries": [
+        {
+          "sql": "SELECT security_alerts.id, security_alerts.alert_code, security_alerts.rule_id, security_alerts.rule_code, security_alerts.rule_version, sec",
+          "ms": 0.35,
+          "write": false
+        },
+        {
+          "sql": "SELECT count(security_alerts.id) AS count_1 FROM security_alerts WHERE security_alerts.is_suppressed IS 0",
+          "ms": 0.254,
+          "write": false
+        },
+        {
+          "sql": "SELECT sessions.id AS sessions_id, sessions.user_id AS sessions_user_id, sessions.refresh_token_hash AS sessions_refresh_token_hash, session",
+          "ms": 0.193,
+          "write": false
+        },
+        {
+          "sql": "SELECT users.id AS users_id, users.email AS users_email, users.full_name AS users_full_name, users.password_hash AS users_password_hash, use",
+          "ms": 0.11,
+          "write": false
+        }
+      ],
+      "top_mem_alloc_kb": [
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:193",
+          "kb": -93.61
+        },
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py:142",
+          "kb": 43.57
+        },
+        {
+          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\pydantic\\plugin\\_schema_validator.py:50",
+          "kb": 5.43
+        },
+        {
+          "loc": "<string>:1",
+          "kb": 5.37
+        },
+        {
+          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\pydantic\\fields.py:208",
+          "kb": 3.69
+        }
+      ]
+    },
+    "GET_transactions": {
+      "status": 200,
+      "wall_ms": 127.66,
+      "sql_count": 4,
+      "sql_write_count": 0,
+      "sql_total_ms": 0.98,
+      "top_queries": [
+        {
+          "sql": "SELECT transactions.id, transactions.txn_reference, transactions.idempotency_key, transactions.source_account_id, transactions.destination_a",
+          "ms": 0.414,
+          "write": false
+        },
+        {
+          "sql": "SELECT count(transactions.id) AS count_1 FROM transactions",
+          "ms": 0.237,
+          "write": false
+        },
+        {
+          "sql": "SELECT sessions.id AS sessions_id, sessions.user_id AS sessions_user_id, sessions.refresh_token_hash AS sessions_refresh_token_hash, session",
+          "ms": 0.21,
+          "write": false
+        },
+        {
+          "sql": "SELECT users.id AS users_id, users.email AS users_email, users.full_name AS users_full_name, users.password_hash AS users_password_hash, use",
+          "ms": 0.115,
+          "write": false
+        }
+      ],
+      "top_mem_alloc_kb": [
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py:193",
+          "kb": -93.61
+        },
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py:142",
+          "kb": 37.79
+        },
+        {
+          "loc": "C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\pydantic\\type_adapter.py:581",
+          "kb": 22.12
+        },
+        {
+          "loc": "<frozen abc>:123",
+          "kb": 16.46
+        },
+        {
+          "loc": "C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\typing.py:395",
+          "kb": 9.34
+        }
+      ]
+    }
+  },
+  "explain_query_plans": {
+    "auth_role_perms": [
+      "(7, 0, 55, 'SEARCH user_roles USING COVERING INDEX sqlite_autoindex_user_roles_2 (user_id=?)')",
+      "(13, 0, 46, 'SEARCH roles USING INDEX sqlite_autoindex_roles_1 (id=?)')",
+      "(18, 0, 55, 'SEARCH role_permissions USING COVERING INDEX sqlite_autoindex_role_permissions_2 (role_id=?)')",
+      "(25, 0, 46, 'SEARCH permissions USING INDEX sqlite_autoindex_permissions_1 (id=?)')"
+    ],
+    "siem_pending_scan": [
+      "(5, 0, 202, 'SEARCH security_events USING INDEX ix_security_events_occurred_at (occurred_at>?)')"
+    ],
+    "entity_risk_lookup": [
+      "(3, 0, 72, 'SEARCH security_entity_profiles USING INDEX ix_security_entity_profiles_external_id (external_id=?)')"
+    ],
+    "tx_history_account": [
+      "(5, 0, 61, 'SEARCH transactions USING INDEX ix_transactions_src_created_at (source_account_id=?)')"
+    ]
+  },
+  "domain_timings_ms": {
+    "siem_500_ingest_ms": 42.96,
+    "siem_500_detect_ms": 462.67,
+    "siem_events_processed": 121,
+    "fraud_single_eval_ms": 51.59,
+    "graph_analytics_job_ms": 155.53,
+    "graph_neighborhood_ms": 8.04
+  },
+  "asgi_load_tiers": [
+    {
+      "tier": "ASGI Smoke (5 conc)",
+      "mode": "asgi",
+      "concurrency": 5,
+      "total_requests": 50,
+      "errors": 0,
+      "wall_seconds": 0.492,
+      "rps": 101.65,
+      "p50_ms": 43.98,
+      "p95_ms": 116.64,
+      "p99_ms": 123.03
+    },
+    {
+      "tier": "ASGI Normal (15 conc)",
+      "mode": "asgi",
+      "concurrency": 15,
+      "total_requests": 150,
+      "errors": 0,
+      "wall_seconds": 1.422,
+      "rps": 105.52,
+      "p50_ms": 147.23,
+      "p95_ms": 238.99,
+      "p99_ms": 283.12
+    },
+    {
+      "tier": "ASGI Elevated (30 conc)",
+      "mode": "asgi",
+      "concurrency": 30,
+      "total_requests": 240,
+      "errors": 0,
+      "wall_seconds": 2.028,
+      "rps": 118.32,
+      "p50_ms": 235.13,
+      "p95_ms": 438.83,
+      "p99_ms": 489.2
+    },
+    {
+      "tier": "ASGI Stress (50 conc)",
+      "mode": "asgi",
+      "concurrency": 50,
+      "total_requests": 300,
+      "errors": 0,
+      "wall_seconds": 2.73,
+      "rps": 109.88,
+      "p50_ms": 426.05,
+      "p95_ms": 1119.49,
+      "p99_ms": 1193.09
+    }
+  ],
+  "real_tcp_http_tier": {
+    "tier": "Real Loopback TCP HTTP (15 conc)",
+    "mode": "http",
+    "concurrency": 15,
+    "total_requests": 150,
+    "errors": 0,
+    "wall_seconds": 6.961,
+    "rps": 21.55,
+    "p50_ms": 227.24,
+    "p95_ms": 2428.93,
+    "p99_ms": 4435.63
+  },
+  "cprofile_top25_cumtime": "         166062 function calls (161192 primitive calls) in 0.863 seconds\n\n   Ordered by: cumulative time\n   List reduced from 1832 to 25 due to restriction <25>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n      330    0.014    0.000    0.861    0.003 C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\asyncio\\base_events.py:1922(_run_once)\n        6    0.000    0.000    0.854    0.142 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\httpx\\_client.py:879(send)\n  553/521    0.003    0.000    0.823    0.002 {method 'run' of '_contextvars.Context' objects}\n        6    0.000    0.000    0.792    0.132 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\httpx\\_client.py:930(_send_handling_auth)\n        6    0.000    0.000    0.792    0.132 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\httpx\\_client.py:964(_send_handling_redirects)\n        6    0.002    0.000    0.791    0.132 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\httpx\\_client.py:1001(_send_single_request)\n        6    0.002    0.000    0.683    0.114 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\starlette\\testclient.py:234(handle_request)\n      489    0.002    0.000    0.426    0.001 C:\\Users\\anura\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\asyncio\\events.py:86(_run)\n      257    0.002    0.000    0.347    0.001 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\anyio\\_core\\_tasks.py:322(_run_coro)\n      126    0.001    0.000    0.297    0.002 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\starlette\\middleware\\base.py:144(coro)\n      126    0.000    0.000    0.296    0.002 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\starlette\\middleware\\exceptions.py:47(__call__)\n  252/126    0.000    0.000    0.296    0.002 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\starlette\\_exception_handler.py:31(wrapped_app)\n      126    0.000    0.000    0.296    0.002 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\fastapi\\middleware\\asyncexitstack.py:15(__call__)\n      126    0.001    0.000    0.295    0.002 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\starlette\\routing.py:693(__call__)\n      126    0.001    0.000    0.295    0.002 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\fastapi\\routing.py:3119(app)\n        6    0.000    0.000    0.255    0.043 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\fastapi\\telemetry\\_api.py:247(_run_sync_endpoint)\n    29/28    0.000    0.000    0.241    0.009 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\session.py:2301(execute)\n    29/28    0.002    0.000    0.241    0.009 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\session.py:2134(_execute_internal)\n    29/28    0.000    0.000    0.233    0.008 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\orm\\context.py:295(orm_execute_statement)\n    31/29    0.000    0.000    0.228    0.008 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\engine\\base.py:1374(execute)\n    31/29    0.000    0.000    0.218    0.008 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\sql\\elements.py:506(_execute_on_connection)\n    31/29    0.002    0.000    0.216    0.007 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\engine\\base.py:1590(_execute_clauseelement)\n       31    0.001    0.000    0.205    0.007 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\sqlalchemy\\sql\\elements.py:668(_compile_w_cache)\n     81/6    0.001    0.000    0.165    0.028 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\fastapi\\routing.py:2008(matches)\n     81/6    0.004    0.000    0.165    0.027 C:\\Users\\anura\\OneDrive\\Desktop\\cyber project\\.venv\\Lib\\site-packages\\fastapi\\routing.py:1958(_match)\n\n\n"
+}

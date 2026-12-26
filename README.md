@@ -9,7 +9,7 @@ Open-Source AI-Powered Banking Cybersecurity Defense, Financial Fraud Intelligen
 
 ---
 
-## Current Status: Phase 10 — Validation, Hardening, Operations & v1.0 Profile A Lab Release
+## Current Status: Phase 11 (`v1.1.0-profile-a-lab`) — Performance Engineering & Independent Validation
 
 - [x] **Phase 1:** SRS, System Architecture, STRIDE Threat Model, Docker Profile A, FastAPI Core, Alembic, Argon2id + TOTP MFA + 12-role RBAC, SHA-256 Hash-Chained Audit Logs, SOC Shell
 - [x] **Phase 2:** Synthetic Indian Banking Simulator (UPI/IMPS/NEFT/RTGS/Corporate/ATM), Double-Entry Integer-Paise Ledger with Optimistic Concurrency & Reconciliation, Backend-Enforced Maker-Checker State Machine, Structured Security Events (`v1.0`), Reproducible Faker + NumPy Dataset Generator
@@ -21,6 +21,7 @@ Open-Source AI-Powered Banking Cybersecurity Defense, Financial Fraud Intelligen
 - [x] **Phase 8:** SOAR Orchestration, Incident Response & Digital Forensics (17-state NIST CSF 2.0 lifecycle, 15 DAG playbooks, durable worker queue, dual-control + TOTP MFA step-up response approvals, SHA-256 Forensic Vault, custody chain, legal holds, multi-page PDF/ZIP exports)
 - [x] **Phase 9:** Enterprise Compliance & GRC (16 frameworks, 110 controls, 5×5 risk register, 16 policy templates, human-reviewed regulatory drafts), Deterministic Zero Trust & PAM break-glass, AES-256-GCM Vault & Key Rotation, Signed Merkle Audit Checkpoints, DPDP Privacy/Legal Hold Governance, Sanitized Prometheus Metrics, Encrypted SQLite Backups & Isolated Dual-Control DR Drills, CycloneDX 1.5 SBOM, and Profile B Lab Templates (`docker-compose.enterprise-lab.yml`)
 - [x] **Phase 10:** Ed25519 Asymmetric Audit Checkpoints + Offline Verifier (`scripts/verify_checkpoint.py`), OIDC JWKS/PKCE Verifier, Atomic TOTP Step Replay Lock, Live Runtime Zero Trust Guard, 5-Track Compliance Status Separation, 13-Stage Full DR Recovery Benchmark, SQLite-to-PostgreSQL Migration Script (`scripts/migrate_sqlite_to_postgres.py`), Operational Scripts (`scripts/setup|start|stop|healthcheck|backup|verify-release|run-demo`), Real Chrome Browser E2E, Soak/Failure-Injection Validation, 18 Mermaid Diagrams, Security Assessment, and Signed Profile A Lab Release Bundle (`release/`)
+- [x] **Phase 11:** Baseline Profiling (`cProfile`, SQL probe, `tracemalloc`, `EQP`), Composite SQL Indexes (`20261225_0011`), Global Monotonic TOTP Replay Lock (`20261225_0012`), Async Telemetry Buffer, Durable Background Worker Queue, Bounded TTL Caches, Playwright Chrome E2E, Locust HTTP Load Suite, 10-Minute Sustained Soak, and Clean-Room Install Verification (`scripts/verify_clean_install.py`)
 
 ### Operations Scripts (`scripts/`)
 - Windows PowerShell: `.\scripts\setup.ps1`, `.\scripts\start.ps1`, `.\scripts\healthcheck.ps1`, `.\scripts\backup.ps1`, `.\scripts\run-demo.ps1`, `.\scripts\verify-release.ps1`, `.\scripts\stop.ps1`
@@ -83,6 +84,9 @@ docker compose up -d --build
 - [Phase 9 Enterprise Hardening, GRC, Zero Trust, Cryptography, Observability & DR](docs/14-phase9-enterprise-grc-resilience.md)
 - [Phase 10 Validation, Security Assessment, Load/DR Metrics & Release Guide](docs/15-phase10-validation-security-assessment.md)
 - [Architecture & Security Diagrams (18 Mermaid Diagrams)](docs/16-architecture-diagrams.md)
+- [Phase 11 Performance Engineering & Benchmarks](docs/17-phase11-performance-engineering.md)
+- [Phase 11 Independent Security Validation](docs/18-independent-security-validation.md)
+- [Phase 11 Clean Installation Verification](docs/19-clean-installation-verification.md)
 - [Release Acceptance Matrix](release/acceptance-matrix.md)
 - [Third-Party Licenses](THIRD_PARTY_LICENSES.md)
 - [Security Policy](SECURITY.md)

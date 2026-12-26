@@ -1,7 +1,7 @@
 {
   "algorithm": "Ed25519",
-  "manifest_sha256": "7309ac6f27f07c44cc10863326ac6ddc3b3440a92b7a124c221db4bbf2246fe7",
-  "signature_b64": "QwGIfoGyhYoJo0ixZBlZrztUzecl5CmwFXIsSa4Jw8S+rk/2PKWyeyNPVMJqxKVtAFiYq7V1IvjXn9WJqOA+BA==",
-  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAT3NhFGLOQU5NnJLTRI8wRVyVM4rW7Ez8tJdUI7sVeyc=\n-----END PUBLIC KEY-----\n",
-  "ephemeral_release_signing_note": "Private key destroyed in memory immediately after signing release-manifest.json; verify signature against public_key_pem and manifest_sha256."
+  "manifest_sha256": "e1ab2a73ad47ba6bb5fe2183e0dda2002b15945ab0f2c7ecbd345b5a947470f0",
+  "signature_b64": "KivtT2MdvBCCYqQh4gjAOTvxdV09NnvPsVEAQTY8y+TGy/8oQIVyOnHbpTojI8IClbw3sQ0DG27scJzDhMHSCw==",
+  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAyvyKWNRh2mPdKG9jGZCB2V/nCockjcxrL8qsOr7CBBs=\n-----END PUBLIC KEY-----\n",
+  "signer_trust_note": "Verifies cryptographic integrity against bundled public key; independent CA/HSM identity required for production distribution (FIND-P11-003)."
 }

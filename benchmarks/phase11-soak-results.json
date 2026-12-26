@@ -1,0 +1,169 @@
+{
+  "siem_scale": {
+    "10k": {
+      "events_count": 10000,
+      "ingest_seconds": 0.857,
+      "ingest_eps": 11666.83,
+      "detect_seconds": 0.057,
+      "detect_eps": 175809.03,
+      "alerts_created": 3,
+      "rss_delta_mb": 6.07
+    },
+    "100k": {
+      "events_count": 100000,
+      "ingest_seconds": 14.431,
+      "ingest_eps": 6929.41,
+      "detect_seconds": 0.128,
+      "detect_eps": 779466.97,
+      "alerts_created": 0,
+      "rss_delta_mb": 0.65
+    }
+  },
+  "fraud_ml_confidence_intervals": [
+    {
+      "model": "logistic_regression",
+      "precision": 0.875,
+      "precision_ci95": [
+        0.6398,
+        0.965
+      ],
+      "recall": 1.0,
+      "recall_ci95": [
+        0.7847,
+        1.0
+      ],
+      "pr_auc": 0.9911,
+      "brier_score": 0.00175,
+      "inference_p95_ms": 9.978
+    },
+    {
+      "model": "random_forest",
+      "precision": 1.0,
+      "precision_ci95": [
+        0.7847,
+        1.0
+      ],
+      "recall": 1.0,
+      "recall_ci95": [
+        0.7847,
+        1.0
+      ],
+      "pr_auc": 1.0,
+      "brier_score": 0.00039,
+      "inference_p95_ms": 196.119
+    },
+    {
+      "model": "xgboost",
+      "precision": 1.0,
+      "precision_ci95": [
+        0.7847,
+        1.0
+      ],
+      "recall": 1.0,
+      "recall_ci95": [
+        0.7847,
+        1.0
+      ],
+      "pr_auc": 1.0,
+      "brier_score": 0.00028,
+      "inference_p95_ms": 4.873
+    },
+    {
+      "model": "isolation_forest",
+      "precision": 0.6,
+      "precision_ci95": [
+        0.3575,
+        0.8018
+      ],
+      "recall": 0.6429,
+      "recall_ci95": [
+        0.3876,
+        0.8366
+      ],
+      "pr_auc": 0.768,
+      "brier_score": null,
+      "inference_p95_ms": 44.687
+    },
+    {
+      "model": "deterministic_baseline",
+      "precision": 0.5909,
+      "precision_ci95": [
+        0.3873,
+        0.7674
+      ],
+      "recall": 0.9286,
+      "recall_ci95": [
+        0.6853,
+        0.9873
+      ],
+      "pr_auc": 0.7317,
+      "brier_score": null,
+      "inference_p95_ms": 0.0
+    }
+  ],
+  "graph_shadow_unseen": {
+    "before_precision": 0.134,
+    "after_precision": 0.4545,
+    "before_fpr": 0.6263,
+    "after_fpr": 0.1246,
+    "before_legit_hub_fpr": 0.8772,
+    "after_legit_hub_fpr": 0.0351,
+    "fpr_reduction_pct": 80.11,
+    "legit_hub_fpr_reduction_pct": 96.0
+  },
+  "locust_http_tiers": [
+    {
+      "users": 5,
+      "requests": 139,
+      "failures": 0,
+      "p50_ms": 10.0,
+      "p95_ms": 25.0,
+      "p99_ms": 120.0,
+      "rps": 16.294012032580184
+    },
+    {
+      "users": 15,
+      "requests": 432,
+      "failures": 0,
+      "p50_ms": 3.0,
+      "p95_ms": 7.0,
+      "p99_ms": 24.0,
+      "rps": 48.38051814706664
+    },
+    {
+      "users": 30,
+      "requests": 845,
+      "failures": 0,
+      "p50_ms": 3.0,
+      "p95_ms": 7.0,
+      "p99_ms": 27.0,
+      "rps": 93.94337289234618
+    },
+    {
+      "users": 50,
+      "requests": 1314,
+      "failures": 0,
+      "p50_ms": 4.0,
+      "p95_ms": 12.0,
+      "p99_ms": 21.0,
+      "rps": 140.49607279742565
+    }
+  ],
+  "extended_soak": {
+    "duration_seconds": 600.18,
+    "total_requests": 960,
+    "http_200": 931,
+    "http_429_rate_limited": 29,
+    "unexpected_errors": 0,
+    "p50_ms": 11.41,
+    "p95_ms": 22.1,
+    "rss_start_mb": 402.64,
+    "rss_peak_mb": 404.8,
+    "rss_end_mb": 121.14,
+    "rss_growth_mb": -281.5,
+    "db_size_start_bytes": 51134464,
+    "db_size_end_bytes": 51134464,
+    "ledger_balanced": true,
+    "ledger_delta_paise": 0
+  }
+}

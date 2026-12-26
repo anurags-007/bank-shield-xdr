@@ -10,8 +10,10 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
+from app.core.database import SessionLocal
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import CorrelationAndSecurityMiddleware
+from app.core.telemetry_buffer import ensure_telemetry_worker, flush_telemetry_batch
 
 logger = get_logger("bankshield.main")
 
@@ -20,6 +22,7 @@ logger = get_logger("bankshield.main")
 async def lifespan(_: FastAPI):
     settings = get_settings()
     configure_logging(debug=settings.debug)
+    ensure_telemetry_worker(SessionLocal)
     logger.info(
         "bankshield_startup",
         version=settings.app_version,
@@ -27,6 +30,11 @@ async def lifespan(_: FastAPI):
         simulation_mode=settings.simulation_mode,
     )
     yield
+    try:
+        with SessionLocal() as s:
+            flush_telemetry_batch(s, max_items=4096)
+    except Exception as exc:
+        logger.debug("telemetry_shutdown_flush_skipped", error=str(exc))
     logger.info("bankshield_shutdown")
 
 

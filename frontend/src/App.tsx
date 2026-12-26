@@ -145,7 +145,16 @@ const ObservabilityDrView = lazy(() =>
   })),
 );
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 10_000,
+      gcTime: 120_000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
 
 function AppShell() {
   const [hasToken, setHasToken] = useState<boolean>(() => Boolean(getStoredTokens().access));
@@ -167,6 +176,7 @@ function AppShell() {
     }
     clearStoredTokens();
     queryClient.clear();
+    setActiveModule("command-center");
     setHasToken(false);
   }
 

@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.1",
+  "last_updated_utc": "2026-12-26T16:40:00Z",
+  "scope": "Independent Application Security Review, Control Verification, and Runtime Hardening (Phases 10-11)",
+  "release_blockers_open": 0,
+  "findings": [
+    {
+      "finding_code": "FIND-001",
+      "phase": 10,
+      "severity": "HIGH",
+      "cwe": "CWE-287",
+      "title": "Legacy totp_secret/totp_enabled field mismatch in step-up MFA checks",
+      "status": "REMEDIATED_AND_RETESTED",
+      "remediation": "Aligned soar_api.py and enterprise_api.py to canonical User.mfa_secret/mfa_enabled."
+    },
+    {
+      "finding_code": "FIND-002",
+      "phase": 10,
+      "severity": "MEDIUM",
+      "cwe": "CWE-532",
+      "title": "Unsalted TOTP digest logging in AuditLog details",
+      "status": "REMEDIATED_AND_RETESTED",
+      "remediation": "Removed totp_digest from audit logs and verified zero OTP/hash emission."
+    },
+    {
+      "finding_code": "FIND-003",
+      "phase": 10,
+      "severity": "MEDIUM",
+      "cwe": "CWE-345",
+      "title": "Shared-secret HMAC-only audit checkpoint verification",
+      "status": "REMEDIATED_AND_RETESTED",
+      "remediation": "Added Ed25519 asymmetric checkpoint signing, key rotation, and offline verification CLI while preserving legacy HMAC labels."
+    },
+    {
+      "finding_code": "FIND-004",
+      "phase": 10,
+      "severity": "HIGH",
+      "cwe": "CWE-863",
+      "title": "Zero Trust risk/session enforcement not wired on live mutating routes",
+      "status": "REMEDIATED_AND_RETESTED",
+      "remediation": "Enforced 8h session lifetime, auditor read-only guard, and entity-risk >= 85 step-up MFA block in app/core/rbac.py."
+    },
+    {
+      "finding_code": "FIND-005",
+      "phase": 10,
+      "severity": "HIGH",
+      "cwe": "CWE-347",
+      "title": "OIDC ID token verification required strict algorithm allowlist & PKCE",
+      "status": "REMEDIATED_AND_RETESTED",
+      "remediation": "Enforced ALLOWED_OIDC_ALGS=('RS256','ES256','EdDSA'), JWKS kid matching, and S256 PKCE."
+    },
+    {
+      "finding_code": "FIND-006",
+      "phase": 10,
+      "severity": "MEDIUM",
+      "cwe": "CWE-1059",
+      "title": "Compliance controls required separation of technical vs formal certification status",
+      "status": "REMEDIATED_AND_RETESTED",
+      "remediation": "Added 5-track status columns on ComplianceControl with formal_compliance_status='NOT_CERTIFIED_LAB_ONLY'."
+    },
+    {
+      "finding_code": "FIND-P11-001",
+      "phase": 11,
+      "severity": "HIGH",
+      "cwe": "CWE-294",
+      "title": "Cross-purpose and non-monotonic TOTP step replay bypass within 30s validity window",
+      "status": "REMEDIATED_AND_RETESTED",
+      "reproduction": "TotpUsedStep UniqueConstraint previously included purpose, permitting an OTP consumed under ENTERPRISE_STEPUP to replay under SOAR_APPROVAL or earlier time steps.",
+      "remediation": "Migration 20261225_0012 replaced constraint with global uq_totp_used_user_step(user_id, time_step) and verify_and_consume_totp_step enforces strict monotonic step > max(time_step). Verified by test_cross_purpose_and_monotonic_totp_replay_blocked."
+    },
+    {
+      "finding_code": "FIND-P11-002",
+      "phase": 11,
+      "severity": "MEDIUM",
+      "cwe": "CWE-1188",
+      "title": "Fresh-from-empty Alembic upgrade collided with dynamic Base.metadata creation in 0009",
+      "status": "REMEDIATED_AND_RETESTED",
+      "remediation": "Made 20261225_0010, 20261225_0011, and 20261225_0012 idempotent via sqlalchemy.inspect guards; verified clean upgrade 0001 -> 0012."
+    },
+    {
+      "finding_code": "FIND-P11-003",
+      "phase": 11,
+      "severity": "LOW",
+      "cwe": "CWE-322",
+      "title": "Release manifest Ed25519 signature demonstrates integrity, not independent CA signer trust",
+      "status": "DOCUMENTED_RESIDUAL",
+      "remediation": "Documented explicitly per Section 18: ephemeral Ed25519 release signing proves manifest-to-bundle consistency under the shipped public key, not independent PKI/HSM signer identity. External Sigstore/HSM signing required for production distribution."
+    },
+    {
+      "finding_code": "FIND-P11-004",
+      "phase": 11,
+      "severity": "INFO",
+      "cwe": "CWE-1059",
+      "title": "External DAST/SAST CLIs (OWASP ZAP, Semgrep, Gitleaks, Trivy, Grype, PostgreSQL, Docker) absent on Windows host",
+      "status": "BLOCKED_ON_HOST_ENV",
+      "remediation": "Executed Bandit, Ruff, pip-audit, npm audit, regex secret scan, and passive HTTP header/auth confusion Playwright/TestClient checks locally; full ZAP/Semgrep/PostgreSQL checks remain pending Linux/Docker CI runner."
+    }
+  ]
+}

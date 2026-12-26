@@ -40,6 +40,11 @@ from app.models.telemetry import SecurityEvent
 
 def ensure_integration_registry(db: Session) -> list[IntegrationRegistryRecord]:
     """Populate centralized integration verification registry with honest live vs fixture status."""
+    existing_cnt = int(
+        db.execute(select(func.count()).select_from(IntegrationRegistryRecord)).scalar_one()
+    )
+    if existing_cnt >= 18:
+        return list(db.execute(select(IntegrationRegistryRecord)).scalars().all())
     now = utc_now()
     entries: list[tuple[str, str, str, str, str, str, str, str, str, str]] = [
         (
@@ -456,132 +461,131 @@ def ensure_security_findings_register(db: Session) -> list[SecurityFindingRecord
 
 def get_consolidated_command_center(db: Session) -> dict[str, Any]:
     """Consolidated Enterprise Command Center metrics backed 100% by real DB tables."""
-    ensure_integration_registry(db)
-    ensure_security_findings_register(db)
+    reg_rows = ensure_integration_registry(db)
+    if int(db.execute(select(func.count()).select_from(SecurityFindingRecord)).scalar_one()) < 6:
+        ensure_security_findings_register(db)
 
-    debits = int(
-        db.execute(
-            select(func.coalesce(func.sum(LedgerEntry.amount_paise), 0)).where(
-                LedgerEntry.entry_type == "DEBIT"
-            )
-        ).scalar_one()
-    )
-    credits = int(
-        db.execute(
-            select(func.coalesce(func.sum(LedgerEntry.amount_paise), 0)).where(
-                LedgerEntry.entry_type == "CREDIT"
-            )
-        ).scalar_one()
-    )
-    ctrls_total = int(db.execute(select(func.count()).select_from(ComplianceControl)).scalar_one())
-    ctrls_ev = int(
-        db.execute(
+    summary_counts: dict[str, int] = {}
+    for r in reg_rows:
+        summary_counts[r.verification_status] = summary_counts.get(r.verification_status, 0) + 1
+
+    # Single-round-trip SQL scalar-subquery aggregation across all operational tables
+    row = db.execute(
+        select(
+            select(func.coalesce(func.sum(LedgerEntry.amount_paise), 0))
+            .where(LedgerEntry.entry_type == "DEBIT")
+            .scalar_subquery(),
+            select(func.coalesce(func.sum(LedgerEntry.amount_paise), 0))
+            .where(LedgerEntry.entry_type == "CREDIT")
+            .scalar_subquery(),
+            select(func.count()).select_from(ComplianceControl).scalar_subquery(),
             select(func.count())
             .select_from(ComplianceControl)
             .where(
                 ComplianceControl.assessment_status.in_(["EVIDENCE_AVAILABLE", "VERIFIED_IN_LAB"])
             )
-        ).scalar_one()
-    )
-    reg_rows = db.execute(select(IntegrationRegistryRecord)).scalars().all()
-    summary_counts: dict[str, int] = {}
-    for r in reg_rows:
-        summary_counts[r.verification_status] = summary_counts.get(r.verification_status, 0) + 1
+            .scalar_subquery(),
+            select(func.count()).select_from(SecurityEvent).scalar_subquery(),
+            select(func.count())
+            .select_from(SecurityAlert)
+            .where(SecurityAlert.status != "CLOSED")
+            .scalar_subquery(),
+            select(func.count())
+            .select_from(Incident)
+            .where(Incident.severity == "CRITICAL")
+            .scalar_subquery(),
+            select(func.count()).select_from(FraudPrediction).scalar_subquery(),
+            select(func.count()).select_from(MuleInvestigation).scalar_subquery(),
+            select(func.count()).select_from(AtoAssessment).scalar_subquery(),
+            select(func.count()).select_from(InsiderThreatFinding).scalar_subquery(),
+            select(func.count()).select_from(ApiSecurityFinding).scalar_subquery(),
+            select(func.count()).select_from(EndpointSecurityFinding).scalar_subquery(),
+            select(func.count()).select_from(EndpointVulnerability).scalar_subquery(),
+            select(func.count()).select_from(NetworkSecurityFinding).scalar_subquery(),
+            select(func.count()).select_from(ThreatIndicatorMatch).scalar_subquery(),
+            select(func.count())
+            .select_from(DetectionRule)
+            .where(DetectionRule.is_enabled.is_(True))
+            .scalar_subquery(),
+            select(func.count()).select_from(SoarExecution).scalar_subquery(),
+            select(func.count())
+            .select_from(ResponseActionRequest)
+            .where(ResponseActionRequest.status == "PENDING_APPROVAL")
+            .scalar_subquery(),
+            select(func.count()).select_from(ForensicEvidence).scalar_subquery(),
+            select(func.count()).select_from(AuditCheckpoint).scalar_subquery(),
+            select(func.count())
+            .select_from(UserSession)
+            .where(UserSession.is_revoked.is_(False))
+            .scalar_subquery(),
+            select(func.count())
+            .select_from(EnterpriseRisk)
+            .where(EnterpriseRisk.status == "OPEN")
+            .scalar_subquery(),
+        )
+    ).one()
+    (
+        debits,
+        credits,
+        ctrls_total,
+        ctrls_ev,
+        sec_events_tot,
+        active_alerts,
+        crit_inc,
+        fraud_tot,
+        mule_tot,
+        ato_tot,
+        insider_tot,
+        api_tot,
+        ep_find_tot,
+        ep_vuln_tot,
+        net_tot,
+        ti_tot,
+        rules_tot,
+        soar_tot,
+        pend_resp,
+        evid_tot,
+        chk_tot,
+        act_sess,
+        open_risks,
+    ) = [int(v or 0) for v in row]
 
     latest_drill = db.execute(
-        select(RecoveryDrill).order_by(RecoveryDrill.executed_at.desc()).limit(1)
-    ).scalar_one_or_none()
-    latest_bkp = db.execute(
-        select(BackupJob).order_by(BackupJob.created_at.desc()).limit(1)
+        select(RecoveryDrill.drill_code, RecoveryDrill.passed)
+        .order_by(RecoveryDrill.executed_at.desc())
+        .limit(1)
+    ).first()
+    latest_bkp_code = db.execute(
+        select(BackupJob.backup_code).order_by(BackupJob.created_at.desc()).limit(1)
     ).scalar_one_or_none()
 
     return {
-        "security_events_total": int(
-            db.execute(select(func.count()).select_from(SecurityEvent)).scalar_one()
-        ),
-        "active_alerts": int(
-            db.execute(
-                select(func.count())
-                .select_from(SecurityAlert)
-                .where(SecurityAlert.status != "CLOSED")
-            ).scalar_one()
-        ),
-        "critical_incidents": int(
-            db.execute(
-                select(func.count()).select_from(Incident).where(Incident.severity == "CRITICAL")
-            ).scalar_one()
-        ),
-        "fraud_predictions_total": int(
-            db.execute(select(func.count()).select_from(FraudPrediction)).scalar_one()
-        ),
-        "mule_investigations_total": int(
-            db.execute(select(func.count()).select_from(MuleInvestigation)).scalar_one()
-        ),
-        "ato_assessments_total": int(
-            db.execute(select(func.count()).select_from(AtoAssessment)).scalar_one()
-        ),
-        "insider_findings_total": int(
-            db.execute(select(func.count()).select_from(InsiderThreatFinding)).scalar_one()
-        ),
-        "api_security_findings_total": int(
-            db.execute(select(func.count()).select_from(ApiSecurityFinding)).scalar_one()
-        ),
-        "endpoint_findings_total": int(
-            db.execute(select(func.count()).select_from(EndpointSecurityFinding)).scalar_one()
-        ),
-        "endpoint_vulnerabilities_total": int(
-            db.execute(select(func.count()).select_from(EndpointVulnerability)).scalar_one()
-        ),
-        "network_findings_total": int(
-            db.execute(select(func.count()).select_from(NetworkSecurityFinding)).scalar_one()
-        ),
-        "ti_matches_total": int(
-            db.execute(select(func.count()).select_from(ThreatIndicatorMatch)).scalar_one()
-        ),
-        "active_siem_rules": int(
-            db.execute(
-                select(func.count())
-                .select_from(DetectionRule)
-                .where(DetectionRule.is_enabled.is_(True))
-            ).scalar_one()
-        ),
-        "soar_executions_total": int(
-            db.execute(select(func.count()).select_from(SoarExecution)).scalar_one()
-        ),
-        "pending_response_approvals": int(
-            db.execute(
-                select(func.count())
-                .select_from(ResponseActionRequest)
-                .where(ResponseActionRequest.status == "PENDING_APPROVAL")
-            ).scalar_one()
-        ),
-        "forensic_evidence_total": int(
-            db.execute(select(func.count()).select_from(ForensicEvidence)).scalar_one()
-        ),
-        "audit_checkpoints_total": int(
-            db.execute(select(func.count()).select_from(AuditCheckpoint)).scalar_one()
-        ),
-        "active_sessions": int(
-            db.execute(
-                select(func.count())
-                .select_from(UserSession)
-                .where(UserSession.is_revoked.is_(False))
-            ).scalar_one()
-        ),
+        "security_events_total": sec_events_tot,
+        "active_alerts": active_alerts,
+        "critical_incidents": crit_inc,
+        "fraud_predictions_total": fraud_tot,
+        "mule_investigations_total": mule_tot,
+        "ato_assessments_total": ato_tot,
+        "insider_findings_total": insider_tot,
+        "api_security_findings_total": api_tot,
+        "endpoint_findings_total": ep_find_tot,
+        "endpoint_vulnerabilities_total": ep_vuln_tot,
+        "network_findings_total": net_tot,
+        "ti_matches_total": ti_tot,
+        "active_siem_rules": rules_tot,
+        "soar_executions_total": soar_tot,
+        "pending_response_approvals": pend_resp,
+        "forensic_evidence_total": evid_tot,
+        "audit_checkpoints_total": chk_tot,
+        "active_sessions": act_sess,
         "ledger_parity_delta_paise": debits - credits,
         "compliance_controls_total": ctrls_total,
         "compliance_evidence_coverage_pct": round(100.0 * ctrls_ev / max(1, ctrls_total), 1),
-        "open_enterprise_risks": int(
-            db.execute(
-                select(func.count())
-                .select_from(EnterpriseRisk)
-                .where(EnterpriseRisk.status == "OPEN")
-            ).scalar_one()
-        ),
-        "latest_backup_code": latest_bkp.backup_code if latest_bkp else None,
+        "open_enterprise_risks": open_risks,
+        "latest_backup_code": latest_bkp_code,
         "latest_dr_drill": {
-            "drill_code": latest_drill.drill_code,
-            "passed": latest_drill.passed,
+            "drill_code": latest_drill[0],
+            "passed": latest_drill[1],
         }
         if latest_drill
         else None,

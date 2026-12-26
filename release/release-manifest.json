@@ -1,27 +1,52 @@
 {
-  "alembic_head": "20261225_0010",
-  "base_commit_before_tag": "efb8a1db3a02ceeb4bfab722e9a09f0c7a345724",
-  "file_count": 32,
+  "alembic_head": "20261225_0012",
+  "base_commit_before_tag": "9c285d211d0107e774ba985a555e03102929f292",
+  "file_count": 49,
   "files": [
     {
-      "bytes": 17676,
+      "bytes": 19315,
       "path": "CHANGELOG.md",
-      "sha256": "50ccda0766e62d03b2e137ba74cad054a66350aba9b53efd285db0c37b6e82d0"
+      "sha256": "31a659c46c9c2f835f03c2423e1fb927641f471350857e5421b3c5731d441b03"
     },
     {
-      "bytes": 7234,
+      "bytes": 7919,
       "path": "README.md",
-      "sha256": "79fd7be54e6650cd11607c177ab206153f8068efe3c656ed517d538d3f15e6b9"
+      "sha256": "0bfb0a531ed1d5f470854faa0b84abf911ec56c73988363febf6471dd4634bbd"
     },
     {
-      "bytes": 2139,
+      "bytes": 2437,
       "path": "SECURITY.md",
-      "sha256": "45336741f0c4bd433f2fd04b1dc5142f725d8de28c35575bb46a59b071bda7ad"
+      "sha256": "b90111e4e00ad9add9b0a87df1d3a4e06fdb00321e8af59f3777950f51da2944"
     },
     {
-      "bytes": 7018,
+      "bytes": 7559,
       "path": "backend/migrations/versions/20261225_0010_phase10_validation_release.py",
-      "sha256": "a6e2663f1c31ccdf394fdffdcf8820deb37c4305929df41823fa0772876edc59"
+      "sha256": "cd7abe3b79d5672ced0ce1a1c2dabacda6696e9206e4eff4dd2f3ba27a06847a"
+    },
+    {
+      "bytes": 4453,
+      "path": "backend/migrations/versions/20261225_0011_phase11_performance_indexes.py",
+      "sha256": "2ad2c5923ae133d60aa03ed7a8f0a0a90cd9c0aa690ffa9069569fe6755608cd"
+    },
+    {
+      "bytes": 1129,
+      "path": "backend/migrations/versions/20261225_0012_totp_global_step_lock.py",
+      "sha256": "7ed6e61b0c0aa45515ebb64668fa4c3084e7d232ad09c4338d89f2a3354fb27b"
+    },
+    {
+      "bytes": 162,
+      "path": "backend/requirements-dev.txt",
+      "sha256": "f59ecde91da2ddb8dc79e52113ec1a3f9cb95cd9de7f71951672973ea7782075"
+    },
+    {
+      "bytes": 518,
+      "path": "backend/requirements.txt",
+      "sha256": "492b4cac976f2bc9a515927fa4b434933840ae4959db970e36f505a276f1e5d6"
+    },
+    {
+      "bytes": 1300,
+      "path": "benchmarks/locustfile_phase11.py",
+      "sha256": "4d6a862840210511bff648cc6412340222c87ee86c7bf6a44a264e63c98cdb1a"
     },
     {
       "bytes": 646,
@@ -34,9 +59,34 @@
       "sha256": "2a3d1d1f08894e99a00ea5315de9102f6e92aefbdb32994b10fd698fcc6fbe7a"
     },
     {
+      "bytes": 18740,
+      "path": "benchmarks/phase11-baseline.json",
+      "sha256": "07e707b7a9beb9c77cd6b16afe94adb1e951282e7cbedcedbfe2bb593ec2de03"
+    },
+    {
+      "bytes": 17857,
+      "path": "benchmarks/phase11-optimized.json",
+      "sha256": "060197442056fcc51bddcd9db820807f84e417ee17b306d246441cf6de401d3a"
+    },
+    {
+      "bytes": 3660,
+      "path": "benchmarks/phase11-soak-results.json",
+      "sha256": "606b5b7a7dfceec6a3268021c49478a1958ad82b9efd4584597f9c7ccf3fd80a"
+    },
+    {
+      "bytes": 16221,
+      "path": "benchmarks/profile_phase11_baseline.py",
+      "sha256": "baf5ee44a3d7544a179a377bcddcb698bc920bbd5f7100ed95acfb9d94f7db66"
+    },
+    {
       "bytes": 10438,
       "path": "benchmarks/run_phase10_load_and_eval.py",
       "sha256": "49083759654315203f8363b9671ef42cc6e1c5a3020923d1a64423983feda24b"
+    },
+    {
+      "bytes": 14309,
+      "path": "benchmarks/run_phase11_extended_validation.py",
+      "sha256": "fbdde6589c8df02904df90f8280e594c9daab42a872282105dc23e08cf1c5916"
     },
     {
       "bytes": 8614,
@@ -64,19 +114,39 @@
       "sha256": "7ede91ccae77dbc9e383c591bb9e9ec007b647da0a773c82de58a669375d28ed"
     },
     {
-      "bytes": 2589,
-      "path": "release/RELEASE_NOTES_v1.0.0.md",
-      "sha256": "e51f452fbf105a2ea50f709f2417fef4c292331f401fb3d0b3775e429a324789"
+      "bytes": 7100,
+      "path": "docs/17-phase11-performance-engineering.md",
+      "sha256": "41100304ddb5c9a3b3fc06521d5d8cb75cdac1c3ecacd247d71e7a578d587eff"
     },
     {
-      "bytes": 7954,
+      "bytes": 4390,
+      "path": "docs/18-independent-security-validation.md",
+      "sha256": "9a6a2e8f68968b5ccb71ff2546373a5e80204a981c9a7ab0a8d8d219b5deeb10"
+    },
+    {
+      "bytes": 2575,
+      "path": "docs/19-clean-installation-verification.md",
+      "sha256": "9b6a1149e32eed32d8c56e8ccc1ec9b8bd291e28b569bb9c2ee705e44c9dbb1c"
+    },
+    {
+      "bytes": 2249,
+      "path": "release/RELEASE_NOTES_v1.1.0.md",
+      "sha256": "64cdc258dcf2b1d97ab8869b9251c10f47a47a26346c3f38cbe6d2cc318c8def"
+    },
+    {
+      "bytes": 4333,
       "path": "release/acceptance-matrix.json",
-      "sha256": "c05077c26610d2aa9207955767999ffb75e1f9f29cf6a9b33f1cf0c045f47536"
+      "sha256": "840b280360e047aedcf2f2f50e514114af0ef1e9e944b8bcc5d4b848a4ff399b"
     },
     {
-      "bytes": 4952,
+      "bytes": 1933,
       "path": "release/acceptance-matrix.md",
-      "sha256": "e6893c64fa31fc1619822b2f75ae275799e5fcea51929dcbeeb445c4e48f1e9a"
+      "sha256": "adb108a9265e5778c43de60342e07566eacce7ec413f257aacba2520f98ede5e"
+    },
+    {
+      "bytes": 52817,
+      "path": "release/sbom.cdx.json",
+      "sha256": "cf88c1c074c23e9be51740ab3713fd121ae6d3ff8c688304dc643c54e6e5f003"
     },
     {
       "bytes": 867,
@@ -162,10 +232,25 @@
       "bytes": 2215,
       "path": "scripts/verify_checkpoint.py",
       "sha256": "e14f7ce82e91ca3c8092493e2c012427a1d9bd645f07bf778b7eba3ff5558c86"
+    },
+    {
+      "bytes": 4808,
+      "path": "scripts/verify_clean_install.py",
+      "sha256": "1effda9691df61fa3ded3927cdc99c76b602d37f6c70c62d221bfb717d3fd177"
+    },
+    {
+      "bytes": 4649,
+      "path": "security/findings-register.json",
+      "sha256": "cf8ef1f1fa495ed83542adb9b2b37df0538d62676923524c9253a1a07bd597ac"
+    },
+    {
+      "bytes": 23668,
+      "path": "security/threat-model/STRIDE-threat-model.md",
+      "sha256": "e90d261e4b2533be7fa4941f24c0fb94bb8878bd270e2cf51063c72f2f7913f2"
     }
   ],
-  "generated_utc": "2026-12-26T16:06:18.895799+00:00",
-  "multi_profile_candidate": "1.0.0-rc.1",
+  "generated_utc": "2026-12-26T16:42:15.525088+00:00",
   "product": "BANK-SHIELD XDR",
-  "release_version": "1.0.0-profile-a-lab"
+  "release_version": "1.1.0-profile-a-lab",
+  "sbom_components": 398
 }

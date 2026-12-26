@@ -392,9 +392,18 @@ def _evaluate_rule_over_events(
     persist_alerts: bool = True,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
-    conditions = json.loads(rule.conditions_json)
-    group_fields: list[str] = json.loads(rule.group_by_fields_json or "[]")
-    allowlist: list[dict[str, Any]] = json.loads(rule.allowlist_json or "[]")
+    from app.core.cache import siem_rule_cache
+
+    cache_key = f"rule:{rule.id}:{rule.current_version}"
+    cached = siem_rule_cache.get(cache_key)
+    if cached is None:
+        conditions = json.loads(rule.conditions_json)
+        group_fields: list[str] = json.loads(rule.group_by_fields_json or "[]")
+        allowlist: list[dict[str, Any]] = json.loads(rule.allowlist_json or "[]")
+        cached = (conditions, group_fields, allowlist)
+        siem_rule_cache.set(cache_key, cached)
+    else:
+        conditions, group_fields, allowlist = cached
 
     matching: list[SecurityEvent] = []
     for evt in events:
@@ -548,10 +557,13 @@ def run_detection_pipeline(
             "elapsed_ms": round((time.perf_counter() - t0) * 1000, 2),
         }
 
-    # Pre-decode event dicts & metadata once for fast multi-rule evaluation
+    # Pre-decode event dicts & metadata once for fast multi-rule evaluation + index by source_type
     meta_cache: dict[str, dict[str, Any]] = {}
     event_dicts = {e.id: _event_to_dict(e, meta_cache) for e in events}
-    available_sources = {e.source_type for e in events}
+    events_by_source: dict[str, list[SecurityEvent]] = defaultdict(list)
+    for e in events:
+        events_by_source[e.source_type].append(e)
+    available_sources = set(events_by_source.keys())
 
     # Pre-load MITRE mappings and active suppressions
     mitre_rows = db.execute(
@@ -590,11 +602,20 @@ def run_detection_pipeline(
             rule.telemetry_available = True
         if not rule.telemetry_available and mode == "LIVE" and not rule_ids:
             continue
+        if req_sources and rule.rule_format != "SIGMA_SUBSET":
+            candidate_events = []
+            for src in req_sources:
+                candidate_events.extend(events_by_source.get(src, ()))
+            if not candidate_events:
+                rules_run += 1
+                continue
+        else:
+            candidate_events = events
 
         res = _evaluate_rule_over_events(
             db,
             rule=rule,
-            events=events,
+            events=candidate_events,
             event_dicts=event_dicts,
             mitre_ids=rule_mitre_map.get(rule.id, []),
             active_suppressions=active_suppressions,

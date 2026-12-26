@@ -163,6 +163,9 @@ def assign_roles(
         details={"roles": payload.role_names},
     )
     db.commit()
+    from app.core.rbac import invalidate_rbac_cache
+
+    invalidate_rbac_cache(user.id)
     return _to_summary(db, user)
 
 

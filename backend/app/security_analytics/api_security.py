@@ -244,6 +244,9 @@ def record_api_telemetry_safe(
 
 def analyze_api_security_telemetry(db: Session, *, window_minutes: int = 60) -> dict[str, Any]:
     """Detect OWASP API Top 10 telemetry patterns (separate from preventive enforcement)."""
+    from app.core.telemetry_buffer import flush_telemetry_batch
+
+    flush_telemetry_batch(db, max_items=4096)
     since = utc_now() - timedelta(minutes=max(1, min(1440, window_minutes)))
     rows = (
         db.execute(

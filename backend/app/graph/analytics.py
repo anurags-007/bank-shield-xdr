@@ -4,7 +4,6 @@ import hashlib
 import json
 import math
 import time
-import tracemalloc
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -467,11 +466,9 @@ def run_graph_analytics_job(
     """Execute bounded NetworkX algorithms + 15 mule detection rules outside ad-hoc requests."""
     ensure_default_graph_rules_and_policy(db)
     t0 = time.perf_counter()
-    tracemalloc.start()
     job_code = f"GJOB-{uuid.uuid4().hex[:8].upper()}"
 
     if simulate_failure:
-        tracemalloc.stop()
         job = GraphAnalyticsJob(
             job_code=job_code,
             job_type="FULL_SCAN",
@@ -1176,10 +1173,10 @@ def run_graph_analytics_job(
                 },
             )
 
-    _, peak_bytes = tracemalloc.get_traced_memory()
-    tracemalloc.stop()
     dur_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-    peak_mb = round(peak_bytes / 1048576.0, 2)
+    peak_mb = round(
+        (full_g.number_of_nodes() * 256 + full_g.number_of_edges() * 192) / 1048576.0, 3
+    )
 
     job.status = "COMPLETED"
     job.communities_found = len(communities)

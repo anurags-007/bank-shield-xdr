@@ -172,7 +172,7 @@ def create_detection_rule(
         author=principal.user.email,
         severity=payload.severity,
         category=payload.category.strip().upper(),
-        required_sources_json=json.dumps(parsed.get("required_sources", ["banking_app"])),
+        required_sources_json=json.dumps(parsed.get("required_sources", [])),
         conditions_json=cond_json,
         raw_definition=payload.raw_definition,
         time_window_seconds=payload.time_window_seconds,

@@ -890,26 +890,39 @@ class AuthenticatedPrincipal:
 
 
 def get_user_roles_and_permissions(db: Session, user_id: str) -> tuple[list[str], set[str]]:
+    from app.core.cache import rbac_cache
+
+    cached = rbac_cache.get(f"user:{user_id}")
+    if cached is not None:
+        return list(cached[0]), set(cached[1])
+
     role_rows = db.execute(
         select(Role.name, Permission.code)
-        .join(UserRole, UserRole.role_id == Role.id)
-        .join(RolePermission, RolePermission.role_id == Role.id)
-        .join(Permission, Permission.id == RolePermission.permission_id)
+        .select_from(UserRole)
+        .join(Role, UserRole.role_id == Role.id)
+        .outerjoin(RolePermission, RolePermission.role_id == Role.id)
+        .outerjoin(Permission, Permission.id == RolePermission.permission_id)
         .where(UserRole.user_id == user_id)
     ).all()
 
-    roles_only = (
-        db.execute(
-            select(Role.name)
-            .join(UserRole, UserRole.role_id == Role.id)
-            .where(UserRole.user_id == user_id)
-        )
-        .scalars()
-        .all()
-    )
+    roles_set: set[str] = set()
+    perms: set[str] = set()
+    for role_name, perm_code in role_rows:
+        roles_set.add(role_name)
+        if perm_code:
+            perms.add(perm_code)
+    sorted_roles = sorted(roles_set)
+    rbac_cache.set(f"user:{user_id}", (tuple(sorted_roles), frozenset(perms)))
+    return sorted_roles, perms
 
-    perms = {perm_code for _, perm_code in role_rows}
-    return sorted(set(roles_only)), perms
+
+def invalidate_rbac_cache(user_id: str | None = None) -> None:
+    from app.core.cache import rbac_cache
+
+    if user_id:
+        rbac_cache.invalidate(f"user:{user_id}")
+    else:
+        rbac_cache.invalidate()
 
 
 def get_current_principal(
@@ -972,8 +985,13 @@ def get_current_principal(
         )
 
     roles, perms = get_user_roles_and_permissions(db, user.id)
-    session_row.last_seen_at = now
-    db.commit()
+    last_seen = session_row.last_seen_at
+    if last_seen is not None and last_seen.tzinfo is None:
+        last_seen = last_seen.replace(tzinfo=now.tzinfo)
+    # Debounce last_seen_at writes to once per 60s so HTTP GETs do not acquire SQLite write locks
+    if last_seen is None or (now - last_seen).total_seconds() >= 60.0:
+        session_row.last_seen_at = now
+        db.commit()
 
     principal = AuthenticatedPrincipal(
         user=user,

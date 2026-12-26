@@ -10,9 +10,8 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import get_settings
-from app.core.database import get_db
 from app.core.logging import get_logger
-from app.security_analytics.api_security import record_api_telemetry_safe
+from app.core.telemetry_buffer import enqueue_api_telemetry
 
 logger = get_logger("bankshield.middleware")
 
@@ -81,28 +80,20 @@ class CorrelationAndSecurityMiddleware(BaseHTTPMiddleware):
         req_path = request.url.path
         if req_path.startswith("/api/v1/") and not req_path.endswith(("/stream", "/health")):
             try:
-                db_provider = request.app.dependency_overrides.get(get_db, get_db)
-                db_gen = db_provider()
-                db_sess = next(db_gen)
-                try:
-                    actor = getattr(request.state, "actor_email", None)
-                    resp_len = int(response.headers.get("content-length") or 0)
-                    record_api_telemetry_safe(
-                        db_sess,
-                        method=request.method,
-                        path=req_path,
-                        status_code=response.status_code,
-                        duration_ms=dur_ms,
-                        response_bytes=resp_len,
-                        client_ip=client_ip,
-                        actor_ref=actor,
-                        user_agent=request.headers.get("user-agent", "")[:160],
-                        correlation_id=correlation_id,
-                        query_params=dict(request.query_params),
-                    )
-                    db_sess.commit()
-                finally:
-                    next(db_gen, None)
+                actor = getattr(request.state, "actor_email", None)
+                resp_len = int(response.headers.get("content-length") or 0)
+                enqueue_api_telemetry(
+                    method=request.method,
+                    path=req_path,
+                    status_code=response.status_code,
+                    duration_ms=dur_ms,
+                    response_bytes=resp_len,
+                    client_ip=client_ip,
+                    actor_ref=actor,
+                    user_agent=request.headers.get("user-agent", "")[:160],
+                    correlation_id=correlation_id,
+                    query_params=dict(request.query_params),
+                )
             except Exception as exc:
                 logger.debug("api_telemetry_skipped", error=str(exc))
         return response

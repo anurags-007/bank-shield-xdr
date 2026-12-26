@@ -883,7 +883,7 @@ class TotpUsedStep(Base):
 
     __tablename__ = "totp_used_steps"
     __table_args__ = (
-        UniqueConstraint("user_id", "time_step", "purpose", name="uq_totp_used_user_step_purpose"),
+        UniqueConstraint("user_id", "time_step", name="uq_totp_used_user_step"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
@@ -947,4 +947,39 @@ class SecurityFindingRecord(Base):
     )
 
 
+class AsyncBackgroundJob(Base):
+    """Durable database-backed background job queue with leases, backoff, and DLQ."""
+
+    __tablename__ = "async_background_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    job_code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
+    job_type: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(96), unique=True, nullable=False)
+    payload_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="PENDING", nullable=False, index=True)
+    progress_pct: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_retries: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    backoff_seconds: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    next_retry_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+    lease_owner: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    dead_letter_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 Index("ix_ctrl_assess_status", ComplianceControl.assessment_status)
+Index("ix_async_jobs_status_retry", AsyncBackgroundJob.status, AsyncBackgroundJob.next_retry_at)
