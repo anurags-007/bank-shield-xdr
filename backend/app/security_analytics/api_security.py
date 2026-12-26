@@ -125,6 +125,8 @@ def validate_external_url_safe(
     if resolve_dns and not host.endswith(".invalid"):
         try:
             infos = socket.getaddrinfo(host, None)
+            if not infos:
+                return False, f"DNS resolution returned no addresses for '{host}' (SSRF guard)."
             for info in infos:
                 addr = str(info[4][0]).split("%", 1)[0]
                 resolved_ip = ipaddress.ip_address(addr)
@@ -134,7 +136,7 @@ def validate_external_url_safe(
                         f"Blocked DNS resolution of '{host}' to non-public IP '{addr}' (SSRF).",
                     )
         except OSError:
-            pass
+            return False, f"DNS resolution failed for '{host}' (fail-closed SSRF guard)."
     return True, "OK"
 
 

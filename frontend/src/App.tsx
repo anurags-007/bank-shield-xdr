@@ -30,9 +30,6 @@ const MakerCheckerQueueView = lazy(() =>
 const TransactionsView = lazy(() =>
   import("./features/banking/TransactionsView").then((m) => ({ default: m.TransactionsView })),
 );
-const AuditLogView = lazy(() =>
-  import("./features/forensics/AuditLogView").then((m) => ({ default: m.AuditLogView })),
-);
 const FraudInvestigationView = lazy(() =>
   import("./features/fraud/FraudInvestigationView").then((m) => ({
     default: m.FraudInvestigationView,
@@ -110,6 +107,26 @@ const InvestigationsHubView = lazy(() =>
 const ThreatHuntingPolicyView = lazy(() =>
   import("./features/correlation/ThreatHuntingPolicyView").then((m) => ({
     default: m.ThreatHuntingPolicyView,
+  })),
+);
+const IncidentsWorkspaceView = lazy(() =>
+  import("./features/soar/IncidentsWorkspaceView").then((m) => ({
+    default: m.IncidentsWorkspaceView,
+  })),
+);
+const SoarPlaybooksView = lazy(() =>
+  import("./features/soar/SoarPlaybooksView").then((m) => ({
+    default: m.SoarPlaybooksView,
+  })),
+);
+const ResponseApprovalsView = lazy(() =>
+  import("./features/soar/ResponseApprovalsView").then((m) => ({
+    default: m.ResponseApprovalsView,
+  })),
+);
+const ForensicsReportsView = lazy(() =>
+  import("./features/soar/ForensicsReportsView").then((m) => ({
+    default: m.ForensicsReportsView,
   })),
 );
 
@@ -223,12 +240,19 @@ function AppShell() {
         return <InvestigationsHubView currentUser={user} />;
       case "threat-hunting":
         return <ThreatHuntingPolicyView currentUser={user} />;
+      case "incidents":
+        return <IncidentsWorkspaceView currentUser={user} />;
+      case "soar-playbooks":
+        return <SoarPlaybooksView currentUser={user} />;
+      case "response-approvals":
+        return <ResponseApprovalsView currentUser={user} />;
       case "siem-events":
         return <SecurityEventsView />;
       case "administration":
         return <AdminUsersView currentUser={user} />;
       case "digital-forensics":
-        return <AuditLogView currentUser={user} />;
+      case "reports":
+        return <ForensicsReportsView currentUser={user} />;
       case "operator-security":
         return (
           <MfaSettingsView

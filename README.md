@@ -70,5 +70,6 @@ docker compose up -d --build
 - [Phase 5 Graph Mule Intelligence, AML & Neo4j Guide](docs/10-graph-mule-aml-and-neo4j.md)
 - [Phase 6 Advanced Security Analytics, UEBA, ATO, Insider, API, Network & TI](docs/11-security-analytics-ueba-ato-insider-ti.md)
 - [Phase 7 Unified Cyber-Fraud Correlation, Evidence Graphs & Unified Risk](docs/12-phase7-unified-correlation-risk.md)
+- [Phase 8 SOAR, Incident Response, Dual Control & Digital Forensics](docs/13-phase8-soar-ir-forensics.md)
 - [Third-Party Licenses](THIRD_PARTY_LICENSES.md)
 - [Security Policy](SECURITY.md)

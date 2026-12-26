@@ -1,13 +1,23 @@
 """Phase 7 Synthetic Correlation Benchmark & Ablation Evaluation Engine."""
 
 import time
+import tracemalloc
 import uuid
+from datetime import timedelta
 from typing import Any
 
 import numpy as np
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.correlation import CorrelationJob, CorrelationMetric
+from app.core.security import canonical_sha256, utc_now
+from app.models.banking import BankAccount, Customer, Device, Transaction
+from app.models.correlation import (
+    CorrelationJob,
+    CorrelationMetric,
+    CyberFraudInvestigation,
+)
+from app.models.telemetry import SecurityEvent
 
 CORR_BENCHMARK_PROFILES: dict[str, int] = {
     "micro": 1_000,
@@ -177,4 +187,263 @@ def evaluate_correlation_and_consolidation(
             "Synthetic multi-domain evaluation results; do not infer production accuracy."
         ),
         "comparisons": all_reports,
+    }
+
+
+def seed_persistent_multidomain_demo(db: Session) -> dict[str, Any]:
+    """Ingest genuine multi-domain telemetry/banking records through the live pipeline."""
+    from app.correlation.correlation_engine import run_temporal_correlation_pass
+    from app.correlation.investigations_engine import consolidate_matches_into_investigations
+    from app.correlation.signals_and_lineage import ingest_unified_signal
+    from app.correlation.unified_risk_engine import compute_unified_risk_and_confidence
+
+    now = utc_now()
+    existing_cust = db.execute(
+        select(Customer).where(Customer.customer_code == "CUST-DEMO-MD01")
+    ).scalar_one_or_none()
+    if existing_cust is None:
+        cust = Customer(
+            customer_code="CUST-DEMO-MD01",
+            full_name="Aarav Mehta (Synthetic Multi-Domain Demo)",
+            email="demo.md01@synthetic.local",
+            phone_masked="+91-XXXX-8801",
+            pan_masked="DEMOM8801A",
+            segment="RETAIL",
+            kyc_status="VERIFIED",
+        )
+        db.add(cust)
+        db.flush()
+    else:
+        cust = existing_cust
+
+    acct_src = db.execute(
+        select(BankAccount).where(BankAccount.account_number == "SIM990088000101")
+    ).scalar_one_or_none()
+    if acct_src is None:
+        acct_src = BankAccount(
+            account_number="SIM990088000101",
+            customer_id=cust.id,
+            account_type="SAVINGS",
+            status="ACTIVE",
+            balance_paise=1_250_000,
+        )
+        db.add(acct_src)
+        db.flush()
+
+    acct_dst = db.execute(
+        select(BankAccount).where(BankAccount.account_number == "SIM990088000102")
+    ).scalar_one_or_none()
+    if acct_dst is None:
+        acct_dst = BankAccount(
+            account_number="SIM990088000102",
+            customer_id=cust.id,
+            account_type="SAVINGS",
+            status="ACTIVE",
+            balance_paise=150_000,
+        )
+        db.add(acct_dst)
+        db.flush()
+
+    dev = db.execute(
+        select(Device).where(Device.device_fingerprint == "fp-demo-md01-unrec")
+    ).scalar_one_or_none()
+    if dev is None:
+        dev = Device(
+            customer_id=cust.id,
+            device_fingerprint="fp-demo-md01-unrec",
+            device_name="Android-Unrecognized-Sim",
+            os_family="Android",
+            trust_score=22,
+            is_trusted=False,
+            last_ip="198.51.100.77",
+        )
+        db.add(dev)
+        db.flush()
+
+    txn = db.execute(
+        select(Transaction).where(Transaction.txn_reference == "TXN-DEMO-MD01-01")
+    ).scalar_one_or_none()
+    if txn is None:
+        txn = Transaction(
+            txn_reference="TXN-DEMO-MD01-01",
+            source_account_id=acct_src.id,
+            destination_account_id=acct_dst.id,
+            device_id=dev.id,
+            channel="UPI",
+            amount_paise=480_000,
+            purpose="Synthetic High-Risk Transfer",
+            status="ON_HOLD",
+            payload_hash=canonical_sha256({"ref": "TXN-DEMO-MD01-01", "amt": 480_000}),
+        )
+        db.add(txn)
+        db.flush()
+
+    demo_signals = [
+        ("ATO", "AUTH_IMPOSSIBLE_TRAVEL", "HIGH", 0.89, 82.0, 28, "MD01-ATO-ROOT"),
+        ("SIEM_ALERT", "SIEM_BS_AUTH_004", "HIGH", 0.85, 76.0, 24, "MD01-SIEM-ROOT"),
+        ("FRAUD_ML", "FRAUD_HIGH_RISK", "CRITICAL", 0.91, 88.0, 14, txn.id),
+        ("MULE_GRAPH", "MULE_NETWORK", "HIGH", 0.82, 79.0, 8, "MD01-GRAPH-ROOT"),
+        ("THREAT_INTEL", "THREAT_INTEL_MATCH", "HIGH", 0.84, 78.0, 20, "MD01-TI-ROOT"),
+    ]
+    ingested = 0
+    for mod, cat, sev, conf, score, mins_ago, root in demo_signals:
+        sig, created = ingest_unified_signal(
+            db,
+            source_module=mod,
+            signal_category=cat,
+            severity=sev,
+            confidence=conf,
+            source_risk_score=score,
+            occurred_at=now - timedelta(minutes=mins_ago),
+            customer_id=cust.id,
+            bank_account_id=acct_src.id,
+            transaction_id=txn.id if mod in {"FRAUD_ML", "MULE_GRAPH"} else None,
+            device_id=dev.id,
+            root_event_id=root,
+            correlation_id="CORR-DEMO-MD01",
+        )
+        if sig is not None and created:
+            ingested += 1
+
+    corr_res = run_temporal_correlation_pass(db, job_type="INCREMENTAL", window_hours=720)
+    cons_res = consolidate_matches_into_investigations(db)
+    risk_res = compute_unified_risk_and_confidence(
+        db, entity_type="CUSTOMER", entity_id=cust.id
+    )
+    invs = (
+        db.execute(
+            select(CyberFraudInvestigation).where(
+                CyberFraudInvestigation.primary_entity_id == cust.id
+            )
+        )
+        .scalars()
+        .all()
+    )
+    db.flush()
+    return {
+        "customer_id": cust.id,
+        "account_id": acct_src.id,
+        "transaction_id": txn.id,
+        "signals_ingested": ingested,
+        "correlation": corr_res,
+        "consolidation": cons_res,
+        "investigation_codes": [i.investigation_code for i in invs],
+        "unified_risk_score": risk_res["unified_risk_score"],
+        "risk_tier": risk_res["risk_tier"],
+        "soar_recommendations": risk_res["soar_recommendations"],
+    }
+
+
+def run_e2e_db_correlation_benchmark(
+    db: Session,
+    *,
+    total_events: int = 10_000,
+) -> dict[str, Any]:
+    """Run an actual SQLAlchemy DB-backed E2E pipeline benchmark (ingest -> SOAR payload)."""
+    from app.correlation.correlation_engine import run_temporal_correlation_pass
+    from app.correlation.investigations_engine import consolidate_matches_into_investigations
+    from app.correlation.signals_and_lineage import ingest_unified_signal
+    from app.correlation.unified_risk_engine import compute_unified_risk_and_confidence
+
+    now = utc_now()
+    tracemalloc.start()
+    wall_t0 = time.perf_counter()
+    cpu_t0 = time.process_time()
+
+    # Stage 1: Persist real SecurityEvent batch into DB
+    st1_t0 = time.perf_counter()
+    n_entities = max(25, total_events // 50)
+    batch_tag = uuid.uuid4().hex[:8]
+    evt_rows: list[SecurityEvent] = []
+    for i in range(total_events):
+        ent_idx = i % n_entities
+        cust_ref = f"E2EBENCH-{batch_tag}-{ent_idx:04d}"
+        mod_choice = ("AUTH", "BANKING", "ENDPOINT", "NETWORK")[i % 4]
+        evt_rows.append(
+            SecurityEvent(
+                schema_version="2.0",
+                event_type=f"BENCH_{mod_choice}_EVT",
+                category=mod_choice,
+                severity="HIGH" if (i % 17 == 0) else "INFO",
+                customer_id=cust_ref,
+                ip_address="198.51.100.10",
+                correlation_id=f"eb-{batch_tag}-{ent_idx}",
+                summary=f"Benchmark synthetic telemetry #{i}",
+                is_synthetic=True,
+                occurred_at=now - timedelta(seconds=(i % 1800)),
+                source_type="benchmark_sim",
+            )
+        )
+    db.bulk_save_objects(evt_rows)
+    db.flush()
+    persist_ms = (time.perf_counter() - st1_t0) * 1000.0
+
+    # Stage 2: Normalize top correlated slice into UnifiedSecuritySignal + lineage
+    st2_t0 = time.perf_counter()
+    sig_lats: list[float] = []
+    n_sigs = min(300, n_entities * 3)
+    for j in range(n_sigs):
+        s_t0 = time.perf_counter()
+        ent_idx = j % min(60, n_entities)
+        mod = ("ATO", "FRAUD_ML", "MULE_GRAPH")[j % 3]
+        ingest_unified_signal(
+            db,
+            source_module=mod,
+            signal_category=f"E2E_{mod}",
+            severity="HIGH",
+            confidence=0.88,
+            source_risk_score=80.0,
+            occurred_at=now - timedelta(minutes=(j % 45)),
+            customer_id=f"E2EBENCH-{batch_tag}-{ent_idx:04d}",
+            root_event_id=f"eb-{batch_tag}-{ent_idx}-{mod}",
+            correlation_id=f"eb-{batch_tag}-{ent_idx}",
+        )
+        sig_lats.append((time.perf_counter() - s_t0) * 1000.0)
+    normalize_ms = (time.perf_counter() - st2_t0) * 1000.0
+
+    # Stage 3: DB-backed temporal correlation + investigation consolidation
+    st3_t0 = time.perf_counter()
+    corr_out = run_temporal_correlation_pass(db, job_type="BENCHMARK", window_hours=24)
+    cons_out = consolidate_matches_into_investigations(db)
+    corr_cons_ms = (time.perf_counter() - st3_t0) * 1000.0
+
+    # Stage 4: Unified Risk + Phase 8 SOAR recommendation generation across sample entities
+    risk_lats: list[float] = []
+    soar_rec_count = 0
+    for k in range(min(25, n_entities)):
+        r_t0 = time.perf_counter()
+        r = compute_unified_risk_and_confidence(
+            db, entity_type="CUSTOMER", entity_id=f"E2EBENCH-{batch_tag}-{k:04d}"
+        )
+        risk_lats.append((time.perf_counter() - r_t0) * 1000.0)
+        soar_rec_count += len(r.get("soar_recommendations") or [])
+
+    wall_s = max(1e-6, time.perf_counter() - wall_t0)
+    cpu_s = max(0.0, time.process_time() - cpu_t0)
+    _, peak_bytes = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    all_op_lats = sig_lats + risk_lats
+    return {
+        "benchmark_type": "END_TO_END_DB_BACKED",
+        "events_persisted": total_events,
+        "signals_normalized": n_sigs,
+        "matches_created": corr_out.get("matches_created", 0),
+        "investigations_created": cons_out.get("investigations_created", 0),
+        "soar_recommendations_emitted": soar_rec_count,
+        "wall_clock_seconds": round(wall_s, 3),
+        "cpu_seconds": round(cpu_s, 3),
+        "throughput_events_per_sec": round(total_events / wall_s, 1),
+        "peak_tracemalloc_mb": round(peak_bytes / (1024 * 1024), 2),
+        "stage_durations_ms": {
+            "db_event_persistence_ms": round(persist_ms, 2),
+            "signal_lineage_normalization_ms": round(normalize_ms, 2),
+            "correlation_and_consolidation_ms": round(corr_cons_ms, 2),
+        },
+        "op_latency_ms": {
+            "p50": round(float(np.percentile(all_op_lats, 50)), 2) if all_op_lats else 0.0,
+            "p95": round(float(np.percentile(all_op_lats, 95)), 2) if all_op_lats else 0.0,
+            "p99": round(float(np.percentile(all_op_lats, 99)), 2) if all_op_lats else 0.0,
+        },
+        "risk_scoring_p95_ms": round(float(np.percentile(risk_lats, 95)), 2) if risk_lats else 0.0,
     }

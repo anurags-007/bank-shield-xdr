@@ -8,14 +8,17 @@ from app.api.v1.beneficiaries import router as beneficiaries_router
 from app.api.v1.correlation_api import router as correlation_router
 from app.api.v1.customers import router as customers_router
 from app.api.v1.detection_rules import router as detection_rules_router
+from app.api.v1.forensics_api import router as forensics_router
 from app.api.v1.fraud_api import router as fraud_router
 from app.api.v1.graph_api import router as graph_router
+from app.api.v1.incidents_api import router as incidents_router
 from app.api.v1.ledger_api import router as ledger_router
 from app.api.v1.roles import router as roles_router
 from app.api.v1.security_analytics_api import router as security_analytics_router
 from app.api.v1.security_events import router as security_events_router
 from app.api.v1.siem_ops import router as siem_ops_router
 from app.api.v1.simulation import router as simulation_router
+from app.api.v1.soar_api import router as soar_router
 from app.api.v1.system import router as system_router
 from app.api.v1.transactions import router as transactions_router
 from app.api.v1.users import router as users_router
@@ -39,4 +42,7 @@ api_v1_router.include_router(fraud_router)
 api_v1_router.include_router(graph_router)
 api_v1_router.include_router(security_analytics_router)
 api_v1_router.include_router(correlation_router)
+api_v1_router.include_router(incidents_router)
+api_v1_router.include_router(soar_router)
+api_v1_router.include_router(forensics_router)
 api_v1_router.include_router(simulation_router)

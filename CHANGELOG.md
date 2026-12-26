@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.0] - 2026-12-26 (Phase 8: SOAR, Incident Response, Dual Control & Digital Forensics)
+### Added
+- **Phase 7 Remediation Gate:** Contextual stealth mule graph detection improved (`20261226`: stealth recall `0.8571`; `20261227`: stealth recall `0.1250 -> 0.6250`, Hub FPR `0.0000`; `20261228`: `1.0000`); added DB-backed 10,000-event E2E benchmark (`6.209s`, `1,610.5 eps`) + persistent multi-domain scenario (`CUST-DEMO-MD01` -> `INV7-B9D2E03B`) + `_PinnedPublicSyncBackend` SSRF DNS rebinding prevention (`api_security.py`, `threat_intel_feeds.py`).
+- **Alembic Migration `20261225_0008`:** Added 39 tables (`app/models/soar_forensics.py`) for incident lifecycle, tasks, SLAs, financial impact, RCA/PIR, DAG playbooks, durable job queues/leases/checkpoints, dual-control response approvals/verifications/compensations, forensic vault, custody chain, legal holds, reports & export bundles.
+- **Incident Response Engine (`app/soar/incidents_engine.py`):** 17-state NIST CSF 2.0 governed lifecycle, SLA policies (`5m`/`15m`/`30m`/`2h`), deterministic control lock, mandatory closure task checks, integer-paise financial impact, RCA/PIR, and draft-only communications.
+- **SOAR Playbook & Dual-Control Execution (`playbook_engine.py`, `response_policy.py`, `response_executor.py`):** `yaml.safe_load` DAG cycle/allowlist validator, 15 seeded banking playbooks (`PB-001`..`PB-015`), dry-run mode, crash-recoverable durable job queue, no-self-approval + TOTP MFA step-up + immutable `params_sha256` approval binding + post-action verification + reversible compensation + simulation-default Shuffle/Wazuh adapters.
+- **Digital Forensics Vault & Reporting (`app/forensics/vault_engine.py`, `reports_and_export.py`):** Path-traversal-safe vault (`data/forensic_vault/`), SHA-256 integrity + legacy IOC hashes, safe static pattern inspection, canonical custody hash chain, legal hold enforcement, tamper detection blocking unsafe exports, pure-Python PDF 1.4 / JSON / CSV / HTML reports, and `.zip` evidence packages.
+- **APIs, RBAC & Lazy UI (`incidents_api.py`, `soar_api.py`, `forensics_api.py`, `features/soar/*`):** 20 granular Phase 8 permissions and 4 lazy-loaded React workspaces (`IncidentsWorkspaceView`, `SoarPlaybooksView`, `ResponseApprovalsView`, `ForensicsReportsView`).
+
 ## [0.7.0] - 2026-12-26 (Phase 7: Unified Cyber-Fraud Correlation, Evidence Graphs & Enterprise Risk)
 ### Added
 - **Phase 6 Remediation Gate:** Reduced graph false-positive rates via corporate/merchant hub context and topology sensitivity (`network_ml.py`), removed transitive `matplotlib`/`pillow` (`CVE-2026-137940` eliminated -> `0` `pip-audit` advisories), and hardened SSRF checks (`api_security.py`, `threat_intel_feeds.py`) against IPv4-mapped IPv6, DNS rebinding, userinfo `@`, unsafe redirects, and >2 MiB feeds.

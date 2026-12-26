@@ -948,4 +948,190 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  // Phase 8 Incident Response, SOAR & Digital Forensics
+  listIncidents: (statusFilter?: string) =>
+    apiFetch<import("../types/api").IncidentItem[]>(
+      `/api/v1/incidents${statusFilter ? `?status_filter=${encodeURIComponent(statusFilter)}` : ""}`,
+    ),
+  createIncident: (payload: {
+    title: string;
+    category: string;
+    severity: string;
+    primary_entity_type: string;
+    primary_entity_id: string;
+    summary: string;
+    investigation_id?: string;
+    unified_risk_score?: number;
+  }) =>
+    apiFetch<import("../types/api").IncidentItem>("/api/v1/incidents", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getIncidentDetail: (id: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/incidents/${id}`),
+  transitionIncident: (
+    id: string,
+    payload: { target_status: string; reason: string; new_severity?: string },
+  ) =>
+    apiFetch<import("../types/api").IncidentItem>(`/api/v1/incidents/${id}/transition`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  closeIncident: (id: string, payload: { reason: string; force_task_exception_reason?: string }) =>
+    apiFetch<import("../types/api").IncidentItem>(`/api/v1/incidents/${id}/close`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateIncidentTask: (incidentId: string, taskId: string, status: string, notes = "") =>
+    apiFetch<Record<string, unknown>>(`/api/v1/incidents/${incidentId}/tasks/${taskId}`, {
+      method: "POST",
+      body: JSON.stringify({ status, notes }),
+    }),
+  getIncidentImpact: (id: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/incidents/${id}/impact`),
+  getIncidentTimeline: (id: string) =>
+    apiFetch<{ incident_id: string; events: Array<Record<string, unknown>> }>(
+      `/api/v1/incidents/${id}/timeline`,
+    ),
+  saveIncidentRca: (
+    id: string,
+    payload: {
+      initial_detection_source: string;
+      confirmed_root_cause: string;
+      five_whys: string[];
+      control_failures: string[];
+    },
+  ) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/incidents/${id}/rca`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  submitIncidentPir: (
+    id: string,
+    payload: { what_happened: string; what_worked: string; what_failed: string },
+  ) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/incidents/${id}/review`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getSlaOverview: () => apiFetch<Record<string, unknown>>("/api/v1/incidents/sla"),
+  getCommDraft: (id: string, audience = "SOC_MANAGEMENT") =>
+    apiFetch<Record<string, unknown>>(
+      `/api/v1/incidents/${id}/communication-draft?audience=${encodeURIComponent(audience)}`,
+    ),
+  getSoarOverview: () =>
+    apiFetch<import("../types/api").SoarOverviewOut>("/api/v1/soar/overview"),
+  listPlaybooks: () =>
+    apiFetch<import("../types/api").SoarPlaybookItem[]>("/api/v1/soar/playbooks"),
+  getPlaybookDetail: (id: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/soar/playbooks/${id}`),
+  createDraftPlaybook: (payload: {
+    playbook_code: string;
+    name: string;
+    description: string;
+    category: string;
+    raw_definition: string;
+  }) =>
+    apiFetch<Record<string, unknown>>("/api/v1/soar/playbooks", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  activatePlaybook: (id: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/soar/playbooks/${id}/activate`, {
+      method: "POST",
+    }),
+  dryRunPlaybook: (
+    id: string,
+    payload: { target_entity_type: string; target_entity_id: string; incident_id?: string },
+  ) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/soar/playbooks/${id}/dry-run`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  executePlaybook: (
+    id: string,
+    payload: { target_entity_type: string; target_entity_id: string; incident_id?: string },
+  ) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/soar/playbooks/${id}/execute`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listSoarExecutions: () =>
+    apiFetch<Array<Record<string, unknown>>>("/api/v1/soar/executions"),
+  getSoarHealth: () => apiFetch<Record<string, unknown>>("/api/v1/soar/health"),
+  runSoarBenchmark: () =>
+    apiFetch<Record<string, unknown>>("/api/v1/soar/benchmark", {
+      method: "POST",
+      body: JSON.stringify({ incidents_count: 1000, executions_count: 5000, evidence_count: 10000 }),
+    }),
+  listResponseRequests: () =>
+    apiFetch<import("../types/api").ResponseRequestItem[]>("/api/v1/response/requests"),
+  submitResponseRequest: (payload: {
+    action_type: string;
+    target_entity_type: string;
+    target_entity_id: string;
+    evidence_refs: string[];
+    justification: string;
+    incident_id?: string;
+    risk_score?: number;
+    confidence?: number;
+  }) =>
+    apiFetch<Record<string, unknown>>("/api/v1/response/requests", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  approveResponseRequest: (id: string, mfa_code: string, comments = "") =>
+    apiFetch<Record<string, unknown>>(`/api/v1/response/requests/${id}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ mfa_code, comments }),
+    }),
+  rejectResponseRequest: (id: string, comments: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/response/requests/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ comments }),
+    }),
+  executeResponseRequest: (id: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/response/requests/${id}/execute`, {
+      method: "POST",
+    }),
+  compensateResponseRequest: (id: string, reason: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/response/requests/${id}/compensate`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+  listForensicEvidence: () =>
+    apiFetch<import("../types/api").ForensicEvidenceItem[]>("/api/v1/forensics/evidence"),
+  registerForensicEvidence: (payload: {
+    incident_id?: string;
+    file_name: string;
+    evidence_type: string;
+    content_text: string;
+  }) =>
+    apiFetch<Record<string, unknown>>("/api/v1/forensics/evidence", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getEvidenceCustody: (id: string) =>
+    apiFetch<Array<Record<string, unknown>>>(`/api/v1/forensics/evidence/${id}/custody`),
+  verifyEvidence: (id: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/forensics/evidence/${id}/verify`, {
+      method: "POST",
+    }),
+  placeLegalHold: (id: string, reason: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/forensics/evidence/${id}/legal-hold`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+  createExportPackage: (incident_id: string) =>
+    apiFetch<Record<string, unknown>>("/api/v1/forensics/exports", {
+      method: "POST",
+      body: JSON.stringify({ incident_id }),
+    }),
+  listReports: () =>
+    apiFetch<import("../types/api").IncidentReportItem[]>("/api/v1/reports"),
+  generateReport: (payload: { incident_id: string; report_type: string; report_format: string }) =>
+    apiFetch<Record<string, unknown>>("/api/v1/reports/generate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };

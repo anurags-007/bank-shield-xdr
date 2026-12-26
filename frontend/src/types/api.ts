@@ -859,4 +859,113 @@ export interface UnifiedRiskPolicyOut {
   reviewer_user_id: string | null;
 }
 
+export interface IncidentItem {
+  id: string;
+  incident_code: string;
+  investigation_id: string | null;
+  title: string;
+  category: string;
+  severity: string;
+  status: string;
+  disposition: string;
+  priority_score: number;
+  unified_risk_score: number;
+  risk_confidence: number;
+  deterministic_control_locked: boolean;
+  primary_entity_type: string;
+  primary_entity_id: string;
+  nist_csf_function: string;
+  attempted_paise: number;
+  held_paise: number;
+  reversed_paise: number;
+  confirmed_synthetic_loss_paise: number;
+  simulated_prevented_loss_paise: number;
+  assigned_to_user_id: string | null;
+  created_at: string;
+  closed_at: string | null;
+}
+
+export interface SoarOverviewOut {
+  total_incidents: number;
+  open_incidents: number;
+  critical_incidents: number;
+  active_playbooks: number;
+  playbook_executions: number;
+  successful_executions: number;
+  failed_executions: number;
+  pending_approvals: number;
+  expired_approvals: number;
+  mean_time_to_acknowledge_minutes: number | null;
+  mean_time_to_contain_minutes: number | null;
+  mean_time_to_resolve_minutes: number | null;
+  automation_success_rate: number | null;
+  evidence_items_collected: number;
+  evidence_integrity_failures: number;
+  sla_breaches: number;
+  estimated_financial_exposure_paise: number;
+  simulated_held_paise: number;
+  simulated_prevented_loss_paise: number;
+  simulated_recovery_paise: number;
+  action_registry: {
+    auto_permitted: string[];
+    approval_required_simulated: string[];
+  };
+  disclaimer: string;
+}
+
+export interface SoarPlaybookItem {
+  id: string;
+  playbook_code: string;
+  name: string;
+  description: string;
+  category: string;
+  active_version: number;
+  status: string;
+  is_simulation_default: boolean;
+}
+
+export interface ResponseRequestItem {
+  id: string;
+  request_code: string;
+  incident_id: string | null;
+  action_type: string;
+  target_entity_type: string;
+  target_entity_id: string;
+  risk_score: number;
+  confidence: number;
+  justification: string;
+  policy_decision: string;
+  status: string;
+  is_simulated: boolean;
+  reversibility: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export interface ForensicEvidenceItem {
+  id: string;
+  evidence_code: string;
+  incident_id: string | null;
+  evidence_type: string;
+  file_name: string;
+  file_size_bytes: number;
+  sha256_hash: string;
+  integrity_status: string;
+  legal_hold: boolean;
+  classification: string;
+  static_analysis: Record<string, unknown>;
+  acquired_at: string;
+}
+
+export interface IncidentReportItem {
+  id: string;
+  report_code: string;
+  incident_id: string;
+  report_type: string;
+  report_format: string;
+  report_sha256: string;
+  redaction_applied: boolean;
+  created_at: string;
+}
+
 

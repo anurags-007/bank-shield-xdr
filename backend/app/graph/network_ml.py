@@ -48,6 +48,9 @@ GRAPH_ONLY_FEATURES = [
     "cycle_participation",
     "relationship_age_days",
     "connected_alert_count",
+    "neighbor_alert_avg",
+    "flow_symmetry",
+    "two_hop_pass_through",
 ]
 
 
@@ -272,6 +275,27 @@ def generate_synthetic_financial_network(
             avg_amt = (in_sum + out_sum) / max(1, tot_cnt)
             c_sz, c_dens = node_comm_info.get(a, (1, 0.0))
             pass_through = min(2.0, out_sum / float(in_sum)) if in_sum > 0 else 0.0
+            nbrs = {u for u, _, _ in in_e} | {v for _, v, _ in out_e}
+            nbr_al_avg = (
+                sum(float(connected_alerts[n]) for n in nbrs) / float(len(nbrs)) if nbrs else 0.0
+            )
+            flow_sym = (
+                min(in_sum, out_sum) / float(max(1, max(in_sum, out_sum)))
+                if (in_sum > 0 and out_sum > 0)
+                else 0.0
+            )
+            two_hop = (
+                1.0
+                if (
+                    in_e
+                    and out_e
+                    and any(
+                        sub_dg.out_degree(v) >= 1 and sub_dg.in_degree(v) >= 1
+                        for _, v, _ in out_e
+                    )
+                )
+                else 0.0
+            )
 
             rows.append(
                 {
@@ -309,6 +333,9 @@ def generate_synthetic_financial_network(
                     "cycle_participation": 1.0 if a in cycle_nodes else 0.0,
                     "relationship_age_days": round(float(rel_age_days[a]), 2),
                     "connected_alert_count": float(connected_alerts[a]),
+                    "neighbor_alert_avg": round(float(nbr_al_avg), 4),
+                    "flow_symmetry": round(float(flow_sym), 4),
+                    "two_hop_pass_through": two_hop,
                     "is_mule": int(acct_is_mule[a]),
                 }
             )
@@ -396,21 +423,33 @@ def evaluate_graph_ml_experiment(
     naive_res = _eval_preds("naive_deterministic_graph_rules_before", naive_probs, 0.45)
     experiments.append(naive_res)
 
-    # 1b. Contextual Deterministic Graph Baseline (Phase 6 Remediation Gate)
-    # Combines account-type/hub baseline suppression + multi-evidence corroboration
+    # 1b. Contextual Deterministic Graph Baseline (Phase 7 Remediation Gate)
+    # Combines temporal velocity, counterparty diversity, multi-hop layering,
+    # neighborhood risk affinity & hub suppression without weakening hub precision.
     pt = np.minimum(1.0, test_df["pass_through_ratio"].to_numpy() / 1.2)
     sd = np.minimum(1.0, np.maximum(0.0, test_df["shared_device_count"].to_numpy() - 1.5) / 3.5)
     al = np.minimum(1.0, test_df["connected_alert_count"].to_numpy() / 2.0)
     auth_sig = np.minimum(1.0, test_df["auth_anomaly_rate"].to_numpy() / 0.30)
     dev_sig = np.minimum(1.0, test_df["device_unrecognized_ratio"].to_numpy() / 0.40)
     new_acct_sig = np.where(test_df["relationship_age_days"].to_numpy() < 50.0, 1.0, 0.15)
-    # Independent evidence domains (topology vs device/auth behavior vs alert/age)
+    nbr_al = np.minimum(1.0, test_df["neighbor_alert_avg"].to_numpy() / 0.75)
+    sym = test_df["flow_symmetry"].to_numpy()
+    two_hop_sig = test_df["two_hop_pass_through"].to_numpy()
+    vel_div = np.minimum(
+        1.0,
+        (test_df["txn_velocity_24h"].to_numpy() / 2.2)
+        * (test_df["counterparty_diversity"].to_numpy() / 5.0),
+    )
+
+    is_hub = test_df["is_merchant_or_corporate"].to_numpy() > 0.5
     ev_topology = ((pt >= 0.45) | (test_df["cycle_participation"].to_numpy() > 0.5)).astype(int)
-    ev_infra = (test_df["shared_device_count"].to_numpy() >= 2.8).astype(int)
-    ev_behav = ((auth_sig >= 0.45) | (dev_sig >= 0.50) | (al >= 0.50)).astype(int)
-    independent_evidence = ev_topology + ev_infra + ev_behav
+    ev_infra = (test_df["shared_device_count"].to_numpy() >= 2.2).astype(int)
+    ev_behav = ((auth_sig >= 0.35) | (dev_sig >= 0.40) | (al >= 0.50)).astype(int)
+    ev_layering = ((sym >= 0.40) & (nbr_al >= 0.30) & (two_hop_sig > 0.5) & (~is_hub)).astype(int)
+    independent_evidence = ev_topology + ev_infra + ev_behav + ev_layering
+
     is_corp_or_aged_hub = (
-        (test_df["is_merchant_or_corporate"].to_numpy() > 0.5)
+        is_hub
         & (test_df["relationship_age_days"].to_numpy() >= 90.0)
         & (al == 0.0)
         & (auth_sig < 0.60)
@@ -418,19 +457,21 @@ def evaluate_graph_ml_experiment(
     cd = np.minimum(1.0, test_df["community_density"].to_numpy() / 0.45)
     cyc = test_df["cycle_participation"].to_numpy()
     ctx_raw = (
-        0.22 * pt
-        + 0.18 * sd
-        + 0.20 * al
-        + 0.14 * auth_sig
-        + 0.10 * dev_sig
-        + 0.08 * new_acct_sig
-        + 0.08 * np.maximum(cd, cyc)
+        0.16 * pt
+        + 0.14 * sd
+        + 0.18 * al
+        + 0.12 * auth_sig
+        + 0.08 * dev_sig
+        + 0.06 * new_acct_sig
+        + 0.10 * np.maximum(cd, cyc)
+        + 0.10 * np.minimum(1.0, 0.55 * nbr_al + 0.45 * sym * two_hop_sig)
+        + 0.06 * vel_div
     )
-    # Suppress legitimate aged merchant/corporate hubs; preserve stealthy mule topology sensitivity
+    # Suppress aged merchant/corporate hubs; preserve multi-hop stealth mule sensitivity
     ctx_probs = np.where(
         is_corp_or_aged_hub,
-        ctx_raw * 0.45,
-        np.where(independent_evidence >= 2, ctx_raw, ctx_raw * 0.78),
+        ctx_raw * 0.42,
+        np.where(independent_evidence >= 2, np.maximum(ctx_raw, 0.42 * nbr_al), ctx_raw * 0.85),
     )
     ctx_probs = np.clip(ctx_probs, 0.0, 1.0)
     ctx_res = _eval_preds("deterministic_graph_rules", ctx_probs, 0.40)

@@ -41,9 +41,10 @@
   - [x] Evidence lineage & anti-double-counting (`root_event_id` dependency groups, circular dead-lettering), 28 `CORR7-*` cross-domain event-time rules with watermarks & crash recovery
   - [x] 0–100 configurable unified risk + separate confidence + Maker-Checker/ledger hard overrides + dual-control policy governance, exact integer-paise financial exposure, Cytoscape evidence graphs, merge/split, threat hunting & Phase 8 SOAR hand-off contract
 
-- [ ] **Phase 8: Incident Response, SOAR & Digital Forensics**
-  - [ ] Full incident lifecycle & classifications, simulation-mode playbooks with human approval gates
-  - [ ] SHA-256 evidence vault, chain of custody, timeline reconstruction
+- [x] **Phase 8: Incident Response, SOAR & Digital Forensics** *(Completed & Verified Locally)*
+  - [x] Phase 7 Remediation Gate (stealth mule recall `0.1250 -> 0.6250`, 10k DB E2E benchmark, persistent multi-domain demo, socket-level SSRF DNS pinning)
+  - [x] 17-state NIST CSF 2.0 incident lifecycle, SLAs, mandatory closure tasks, exact financial impact, RCA & PIR, 15 DAG SOAR playbooks (`PB-001`..`PB-015`), durable crash-recoverable queue, dual-control + TOTP step-up approvals, verification & compensation
+  - [x] SHA-256 forensics vault, hash-chained custody records, legal holds, tamper detection, PDF/JSON/CSV/HTML reports, verified ZIP evidence export & lazy React workspaces
 
 - [ ] **Phase 9: Enterprise Controls & Observability**
   - [ ] Compliance control mappings (RBI, CERT-In, DPDP, ISO 27001, NIST CSF 2.0, PCI DSS, AML/KYC, SWIFT)

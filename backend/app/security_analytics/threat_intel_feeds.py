@@ -1,9 +1,12 @@
 """Phase 6 Open Threat Intelligence Platform (STIX 2.1 / TAXII / MISP / URLhaus / Feodo)."""
 
+import ipaddress
+import socket
 from datetime import timedelta
 from typing import Any
 from urllib.parse import urljoin
 
+import httpcore
 import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -16,7 +19,10 @@ from app.models.security_analytics import (
 )
 from app.models.siem import ThreatIndicator
 from app.models.telemetry import SecurityEvent
-from app.security_analytics.api_security import validate_external_url_safe
+from app.security_analytics.api_security import (
+    _is_non_public_ip,
+    validate_external_url_safe,
+)
 
 OPEN_TI_SOURCES: list[tuple[str, str, str, str]] = [
     (
@@ -210,16 +216,61 @@ def import_stix21_bundle(
 MAX_EXTERNAL_FEED_BYTES = 2 * 1024 * 1024  # 2 MB cap against oversized responses
 
 
+class _PinnedPublicSyncBackend(httpcore.SyncBackend):
+    """Socket-level DNS pinning backend preventing TOCTOU DNS rebinding before TCP connect."""
+
+    def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Any = None,
+    ) -> Any:
+        clean_host = host.strip("[]").split("%", 1)[0]
+        try:
+            ip_obj = ipaddress.ip_address(clean_host)
+            if _is_non_public_ip(ip_obj):
+                raise ValueError(f"Blocked connect_tcp to non-public IP '{clean_host}' (SSRF).")
+            pinned_ip = clean_host
+        except ValueError as exc:
+            if "Blocked connect_tcp" in str(exc):
+                raise
+            infos = socket.getaddrinfo(clean_host, port, type=socket.SOCK_STREAM)
+            if not infos:
+                raise OSError(f"No DNS results for '{clean_host}'") from exc
+            pinned_ip = ""
+            for info in infos:
+                addr = str(info[4][0]).split("%", 1)[0]
+                if _is_non_public_ip(ipaddress.ip_address(addr)):
+                    raise ValueError(
+                        f"Blocked DNS rebinding of '{clean_host}' to non-public IP '{addr}'."
+                    ) from exc
+                if not pinned_ip:
+                    pinned_ip = addr
+        return super().connect_tcp(
+            pinned_ip,
+            port,
+            timeout=timeout,
+            local_address=local_address,
+            socket_options=socket_options,
+        )
+
+
 def fetch_optional_feed_with_ssrf_guard(
     url: str,
     *,
     allowed_hosts: set[str] | None = None,
     max_bytes: int = MAX_EXTERNAL_FEED_BYTES,
 ) -> dict[str, Any]:
-    """External TI feed probe enforcing SSRF checks, redirect validation, and byte limits."""
+    """External TI feed probe enforcing DNS pinning, SSRF checks, redirect checks & size caps."""
     current_url = url
+    transport = httpx.HTTPTransport(verify=True, retries=0)
+    transport._pool._network_backend = _PinnedPublicSyncBackend()
     try:
-        with httpx.Client(verify=True, timeout=3.0, follow_redirects=False) as client:
+        with httpx.Client(
+            transport=transport, timeout=3.0, follow_redirects=False
+        ) as client:
             for _hop in range(3):
                 ok, reason = validate_external_url_safe(
                     current_url, allowed_hosts=allowed_hosts

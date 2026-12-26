@@ -172,4 +172,35 @@ describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
     expect(screen.getByText("Unified Investigations")).toBeInTheDocument();
     expect(screen.getByText("Threat Hunting & Policy")).toBeInTheDocument();
   });
+
+  it("renders Phase 8 Incident Management, SOAR Playbooks, Response Approvals & Forensics", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <SocLayout
+          user={{
+            id: "u6",
+            email: "soc.manager@bankshield.local",
+            full_name: "Priya Nair (Synthetic SOC Manager)",
+            is_active: true,
+            is_locked: false,
+            mfa_enabled: false,
+            is_synthetic: true,
+            roles: ["soc_manager"],
+            permissions: ["incidents:read", "soar:read", "response:approve", "forensics:read"],
+            created_at: "2026-12-25T12:00:00Z",
+          }}
+          activeModule="incidents"
+          onSelectModule={vi.fn()}
+          onLogout={vi.fn()}
+        >
+          <div>Incidents & SOAR Content</div>
+        </SocLayout>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Incident Management")).toBeInTheDocument();
+    expect(screen.getByText("SOAR Playbooks")).toBeInTheDocument();
+    expect(screen.getByText("Response Approvals")).toBeInTheDocument();
+    expect(screen.getByText("Digital Forensics")).toBeInTheDocument();
+  });
 });

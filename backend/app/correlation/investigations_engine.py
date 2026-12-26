@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from datetime import UTC
 from typing import Any
 
 from sqlalchemy import func, select
@@ -168,7 +169,12 @@ def _populate_timeline_and_entities(
         "THREAT_INTEL": ("THREAT_INTEL_CORROBORATION", "T1071"),
     }
 
-    for s in sorted(signals, key=lambda x: x.occurred_at):
+    for s in sorted(
+        signals,
+        key=lambda x: (
+            x.occurred_at if x.occurred_at.tzinfo is not None else x.occurred_at.replace(tzinfo=UTC)
+        ),
+    ):
         if s.id not in existing_sig_ids:
             db.add(InvestigationSignal(investigation_id=inv.id, signal_id=s.id))
             stage, mitre = stage_map.get(s.source_module, ("SECURITY_SIGNAL", None))

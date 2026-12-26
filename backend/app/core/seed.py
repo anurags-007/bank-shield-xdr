@@ -13,6 +13,7 @@ from app.core.rbac import PERMISSIONS, ROLE_DEFINITIONS
 from app.core.security import hash_password, utc_now
 from app.correlation.correlation_engine import ensure_default_correlation_rules
 from app.correlation.unified_risk_engine import ensure_default_unified_risk_policy
+from app.forensics.vault_engine import ensure_default_retention_policies
 from app.fraud.model_lifecycle import ensure_feature_schema_version
 from app.fraud.risk_engine import ensure_default_fraud_policy_and_rules
 from app.graph.analytics import ensure_default_graph_rules_and_policy
@@ -27,6 +28,9 @@ from app.security_analytics.ueba_engine import ensure_default_peer_groups
 from app.siem.adapters import ensure_default_integrations
 from app.siem.rules_catalog import ensure_default_rules
 from app.siem.threat_intel import ensure_default_indicators
+from app.soar.incidents_engine import ensure_default_sla_policies
+from app.soar.playbook_engine import ensure_default_soar_playbooks
+from app.soar.response_policy import ensure_default_response_policy
 
 SYNTHETIC_DEMO_USERS: list[tuple[str, str, str]] = [
     ("soc.admin@bankshield.local", "Aarav Sharma (Synthetic Admin)", "super_admin"),
@@ -235,6 +239,12 @@ def seed_rbac_and_users(db: Session, *, demo_password: str | None = None) -> dic
             4,
             '{"phase": "phase-7", "corr_rules": 28, "lineage": "enabled", "exposure": "paise"}',
         ),
+        (
+            "soar_forensics_engine",
+            "HEALTHY",
+            3,
+            '{"phase": "phase-8", "playbooks": 15, "vault": "sha256", "simulation_default": true}',
+        ),
     ]
     for comp, comp_status, latency_ms, details in components:
         row = db.execute(
@@ -256,6 +266,7 @@ def seed_rbac_and_users(db: Session, *, demo_password: str | None = None) -> dic
             "graph_intel_engine",
             "security_analytics_engine",
             "unified_correlation_engine",
+            "soar_forensics_engine",
         }:
             row.status = comp_status
             row.latency_ms = latency_ms
@@ -275,6 +286,10 @@ def seed_rbac_and_users(db: Session, *, demo_password: str | None = None) -> dic
     ensure_phase6_mitre_and_rules(db)
     ensure_default_correlation_rules(db)
     ensure_default_unified_risk_policy(db)
+    ensure_default_sla_policies(db)
+    ensure_default_response_policy(db)
+    ensure_default_soar_playbooks(db)
+    ensure_default_retention_policies(db)
 
     if created_users:
         record_audit_log(
