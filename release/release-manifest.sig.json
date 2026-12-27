@@ -1,7 +1,10 @@
 {
   "algorithm": "Ed25519",
-  "manifest_sha256": "a1df7a0a73d0d149b7136d1e8cf44f24055f1d507bc60a7d352391177a19193d",
-  "signature_b64": "N9OTpSkO1cZJnwFxRZDaAu2x18sFx+gZ1ME6hJD0ezRXUUR+EZSBZKCCN5mFMVW+eIVUQMMXNnupuT5DvSWoAA==",
-  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAT0tiLtjShac0hN1BzVl7zfTXEFBK/5GDFyre1vERBoY=\n-----END PUBLIC KEY-----\n",
-  "signer_trust_note": "Verifies cryptographic integrity against bundled public key; independent CA/HSM identity required for production distribution (FIND-P11-003)."
+  "key_id": "bankshield-xdr-v131-external-e93da718ad33",
+  "private_key_location": "EXTERNAL_OUTSIDE_REPOSITORY (~/.bankshield-signing)",
+  "manifest_path": "release/release-manifest.json",
+  "manifest_sha256": "752636db749e6b26759d7c6996105042df382562e84abd25ff3b94cbe81037da",
+  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAc039OUa+W3J0SSi2d2SfyFz9yNvyl6GakKCw2HBuKsg=\n-----END PUBLIC KEY-----\n",
+  "signature_b64": "961Uu79fMk1SyPikIjq55H88JjZv/7KM3UkqivASOnZ+ZMrO7F6EKLDikvKMvFw5Wprg4ATwZ7UOn9SGfnEYBg==",
+  "trust_caveat": "Self-managed Ed25519 key outside repository; enterprise distribution requires external CA/HSM/Sigstore trust (FIND-P11-003)."
 }
