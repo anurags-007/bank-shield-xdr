@@ -1,12 +1,12 @@
 {
   "alembic_head": "20261225_0012",
-  "base_commit_before_tag": "632450bebec7b10b7c5b6cff31807a6a6772bccd",
+  "base_commit_before_tag": "127787f8c1e86687e70a9e2649f4f2795e7a9d95",
   "file_count": 101,
   "files": [
     {
-      "bytes": 3849,
+      "bytes": 3869,
       "path": ".github/workflows/devsecops.yml",
-      "sha256": "584f996762f9dd28f65a436ec39467debcb3cbfe79173987e38f77f4691d9e30"
+      "sha256": "48993ed680ddb8060c9a33be1b549ebc1dcedc50fae3d30301b31b697225676d"
     },
     {
       "bytes": 1217,
@@ -324,9 +324,9 @@
       "sha256": "a5aa5b1fb133480005f8d2ef81267c5a8c5caa91af8a279d16c408dcac760956"
     },
     {
-      "bytes": 5802,
+      "bytes": 11358,
       "path": "LICENSE",
-      "sha256": "9771631537ba0c2153352c5df33bf2ab83ff315346500f8395daaac0dc36a797"
+      "sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
     },
     {
       "bytes": 3552,
@@ -439,9 +439,9 @@
       "sha256": "d605a697e43534da80dc33ec008653ee74434d56be899ca6d58da53fafc39bca"
     },
     {
-      "bytes": 6046,
+      "bytes": 6182,
       "path": "scripts/setup.ps1",
-      "sha256": "fe4d78e4c6c05639b4aa63fd88eb978f3dda7976e4f306751273ba343fc61865"
+      "sha256": "975618a32e85349c4d5a1ada89f8aa63ef4dd549ee54d3915ef0fd72ed6685f6"
     },
     {
       "bytes": 3434,
@@ -509,7 +509,7 @@
       "sha256": "0f2adae844fb0e58b16cc58d8a6d8b21372665e46addc3696f9e91d44649b1e1"
     }
   ],
-  "generated_utc": "2026-12-27T06:09:00.696528+00:00",
+  "generated_utc": "2026-12-27T06:12:12.986632+00:00",
   "product": "BANK-SHIELD XDR",
   "release_version": "1.3.0-profile-a-lab",
   "sbom_components": 394
