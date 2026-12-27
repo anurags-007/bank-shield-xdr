@@ -1,6 +1,6 @@
 {
   "alembic_head": "20261225_0012",
-  "base_commit_before_tag": "127787f8c1e86687e70a9e2649f4f2795e7a9d95",
+  "base_commit_before_tag": "af4c187292a6d404d02e99cb67f41a2241899ad2",
   "file_count": 101,
   "files": [
     {
@@ -49,34 +49,34 @@
       "sha256": "4d6a862840210511bff648cc6412340222c87ee86c7bf6a44a264e63c98cdb1a"
     },
     {
-      "bytes": 646,
+      "bytes": 619,
       "path": "benchmarks/phase10_soak_and_failures.json",
-      "sha256": "dfb5452c4a388c8c8e3f50568119632be1fd3b93e2e5d821ae18233b85dd2a8f"
+      "sha256": "c0c764ded319ddc88e5b4583a8aed6185c86d0a05cfefd1c1506cfcff1cad37b"
     },
     {
-      "bytes": 125747,
+      "bytes": 121193,
       "path": "benchmarks/phase10_validation_metrics.json",
-      "sha256": "2a3d1d1f08894e99a00ea5315de9102f6e92aefbdb32994b10fd698fcc6fbe7a"
+      "sha256": "0454579dd7a6207924141e06217a111dd7e5fc5c17e9db554c08820c0e612ce6"
     },
     {
-      "bytes": 16808,
+      "bytes": 16399,
       "path": "benchmarks/phase11-baseline.json",
-      "sha256": "41c41c96b7f404d6480c9e68a292acfbf4c3437bb93399abde9ca67b62d7c46a"
+      "sha256": "0acff87b64d2dcf31d2137c09b542e77f6ad688646b06c0f81cb2993b975a50e"
     },
     {
-      "bytes": 15877,
+      "bytes": 15484,
       "path": "benchmarks/phase11-optimized.json",
-      "sha256": "2f2a5eda5666db688400ee363ce1c0ec88dadbf71eb0331cae841891bf3faaab"
+      "sha256": "9dc822cd0c4747b399d42f444e3b6f694905d5bd71826de637c5aecfa65069a0"
     },
     {
-      "bytes": 3660,
+      "bytes": 3492,
       "path": "benchmarks/phase11-soak-results.json",
-      "sha256": "606b5b7a7dfceec6a3268021c49478a1958ad82b9efd4584597f9c7ccf3fd80a"
+      "sha256": "884ccfa1500bb36a7b9831ce1b4a1a12deef91345e2fed87d3a0f1a39362b48b"
     },
     {
-      "bytes": 1786,
+      "bytes": 1718,
       "path": "benchmarks/phase12-http-performance.json",
-      "sha256": "87f2c617c4fb08b26dafa2bf2ffa5d8baa74011cb7039f45c8f1c4a5ef0843e1"
+      "sha256": "2bf2e8dec934c4630c87adb282e4a59e3c52b1d1edfdb0eaae7ad2d4c39c21cc"
     },
     {
       "bytes": 2099,
@@ -84,24 +84,24 @@
       "sha256": "9ddf65b80b0422d4e6393dee54f30ce97f6d01ec3f3465127d425ae4cac4918e"
     },
     {
-      "bytes": 603,
+      "bytes": 586,
       "path": "benchmarks/phase12-soak-results.json",
-      "sha256": "32e92a44eb4add9c387e634c0c725f85c403d7ed1d4f0b2440834970d99637b2"
+      "sha256": "f4275671af32e0cd5f7f15bde74f9a11ea63acffed97e77b3bc38d83fee0a816"
     },
     {
-      "bytes": 2417,
+      "bytes": 2334,
       "path": "benchmarks/phase13-performance-soak.json",
-      "sha256": "76298d1561c63b1f22a0b45d4aca81b6b624be862fca1069d9f9f0c92bfc880c"
+      "sha256": "0127b124693885743fe3184c4da66181da254e792a468aa240a48e7d7d6d900a"
     },
     {
-      "bytes": 1349,
+      "bytes": 1296,
       "path": "benchmarks/phase13-scenarios-results.json",
-      "sha256": "040f4e071e568a2b0deddb22a51cbee62baf892760a53f077abfe1b4c7ae87a2"
+      "sha256": "2387934ee367e27bc709cd3056b076e7138cad1cd3df553c06cc03e66e5d24a0"
     },
     {
-      "bytes": 577,
+      "bytes": 559,
       "path": "benchmarks/phase13-siem-100k-complete.json",
-      "sha256": "bbcd4b3505a720c99905663069a0f1b46419d0ab2ae16377473f95e3bbb07613"
+      "sha256": "d9985d57929fdee86be5d9900aa82c179e7c6f88c7e62c1e798e346c4f843383"
     },
     {
       "bytes": 16197,
@@ -234,9 +234,9 @@
       "sha256": "a8e663abbb6c6f8968648416bb31d8e2c1f1049248ec60a2b6e4a502622c5362"
     },
     {
-      "bytes": 33425,
+      "bytes": 33293,
       "path": "docs/30-detection-engineering-handbook.md",
-      "sha256": "ad782eb8797d6368ed3fe633997d69e8c7ded125306739cf0337a13d9a661094"
+      "sha256": "e89726046d0ebc3abf0786f29584f27bfc979e5c01058b1ef1d918d63e9cde19"
     },
     {
       "bytes": 5390,
@@ -294,14 +294,14 @@
       "sha256": "b20e03a744377373ec7ee50dbd34cdfea0d43a3e168ed1b267be32cf953e2ac4"
     },
     {
-      "bytes": 211464,
+      "bytes": 202702,
       "path": "docs/api/bankshield-xdr.postman_collection.json",
-      "sha256": "6ccb33dd994c8ded832c8c2ef9fbabc36f15d1e2bf26718f5ccc559f6779659a"
+      "sha256": "15414fb422b1cccfff8733923675634b0a7bd1525f0b34da90cc9febd3daaaec"
     },
     {
-      "bytes": 577270,
+      "bytes": 556256,
       "path": "docs/api/openapi.v1.json",
-      "sha256": "6e1df4eebd8a289abcef51060fc43db3944e2a75b7629cec9dfc9a1f21340099"
+      "sha256": "754bab874b17253467a575f884e358248ff77736521c1485f0a6a7f868638ea6"
     },
     {
       "bytes": 3157,
@@ -349,9 +349,9 @@
       "sha256": "3be7514c79d914de4b4d0d00754fa3e5fa1f07a000639a22081ff3ba4db71166"
     },
     {
-      "bytes": 3886,
+      "bytes": 3741,
       "path": "release/frontend-verification-matrix.json",
-      "sha256": "cb7a83645c5a13dbcd286fc5d6334555762a67ed1d873683462f3982a3d26b40"
+      "sha256": "391b34f4d89c63c27784ba6dcbcc7b40c70cd8ddded811282198ddda933e08ff"
     },
     {
       "bytes": 3988,
@@ -439,9 +439,9 @@
       "sha256": "d605a697e43534da80dc33ec008653ee74434d56be899ca6d58da53fafc39bca"
     },
     {
-      "bytes": 6182,
+      "bytes": 6049,
       "path": "scripts/setup.ps1",
-      "sha256": "975618a32e85349c4d5a1ada89f8aa63ef4dd549ee54d3915ef0fd72ed6685f6"
+      "sha256": "f8115e37c01ce3653cccedc7e9b642428ee3bf7e5d6f79dac5652890715ddb81"
     },
     {
       "bytes": 3434,
@@ -509,7 +509,7 @@
       "sha256": "0f2adae844fb0e58b16cc58d8a6d8b21372665e46addc3696f9e91d44649b1e1"
     }
   ],
-  "generated_utc": "2026-12-27T06:12:12.986632+00:00",
+  "generated_utc": "2026-12-27T06:18:15.872682+00:00",
   "product": "BANK-SHIELD XDR",
   "release_version": "1.3.0-profile-a-lab",
   "sbom_components": 394
