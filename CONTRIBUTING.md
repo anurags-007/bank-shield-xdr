@@ -5,7 +5,7 @@ Thank you for contributing to **BANK-SHIELD XDR** (*Detect. Correlate. Investiga
 ## 1. Local Contributor Setup
 
 ```bash
-git clone https://github.com/OWNER/bank-shield-xdr.git
+git clone https://github.com/anurags-007/bank-shield-xdr.git
 cd bank-shield-xdr
 # Windows PowerShell:
 .\scripts\setup.ps1

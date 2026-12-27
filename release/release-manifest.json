@@ -1,6 +1,6 @@
 {
   "alembic_head": "20261225_0012",
-  "base_commit_before_tag": "74d62c4d0aeb49a717179c802f3e2b77cf2bdbdc",
+  "base_commit_before_tag": "632450bebec7b10b7c5b6cff31807a6a6772bccd",
   "file_count": 101,
   "files": [
     {
@@ -144,9 +144,9 @@
       "sha256": "ab874a360ff84a7a4ff4fb03a09a6a63bd79f75c6babf6ff807ddd1cd3968e95"
     },
     {
-      "bytes": 1945,
+      "bytes": 1951,
       "path": "CONTRIBUTING.md",
-      "sha256": "167c697d471a41ed6919f6d82b4574f614d8da33ea4830d17dbcb2823958faa7"
+      "sha256": "dfbf36da87d8a212483baa0bf52a47b511a61fe78c989a83ce4c0f13cb746205"
     },
     {
       "bytes": 8162,
@@ -439,9 +439,9 @@
       "sha256": "d605a697e43534da80dc33ec008653ee74434d56be899ca6d58da53fafc39bca"
     },
     {
-      "bytes": 6049,
+      "bytes": 6046,
       "path": "scripts/setup.ps1",
-      "sha256": "f8115e37c01ce3653cccedc7e9b642428ee3bf7e5d6f79dac5652890715ddb81"
+      "sha256": "fe4d78e4c6c05639b4aa63fd88eb978f3dda7976e4f306751273ba343fc61865"
     },
     {
       "bytes": 3434,
@@ -509,7 +509,7 @@
       "sha256": "0f2adae844fb0e58b16cc58d8a6d8b21372665e46addc3696f9e91d44649b1e1"
     }
   ],
-  "generated_utc": "2026-12-26T21:37:22.336752+00:00",
+  "generated_utc": "2026-12-27T06:09:00.696528+00:00",
   "product": "BANK-SHIELD XDR",
   "release_version": "1.3.0-profile-a-lab",
   "sbom_components": 394
