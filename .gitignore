@@ -31,6 +31,8 @@ data/
 mlruns/
 logs/
 *.log
+security/audit/
+.bankshield-signing/
 
 # OS
 .DS_Store

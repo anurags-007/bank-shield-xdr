@@ -163,6 +163,10 @@ export const api = {
   revokeSession: (id: string) =>
     apiFetch<{ status: string }>(`/api/v1/auth/sessions/${id}`, { method: "DELETE" }),
   getDeepHealth: () => apiFetch<DeepHealthResponse>("/api/v1/system/health/deep"),
+  getSiemStreamTicket: () =>
+    apiFetch<{ ticket: string; expires_in_seconds: number }>("/api/v1/siem/stream-ticket", {
+      method: "POST",
+    }),
   listUsers: (page = 1, pageSize = 25) =>
     apiFetch<PaginatedResponse<UserSummary>>(
       `/api/v1/users?page=${page}&page_size=${pageSize}`,

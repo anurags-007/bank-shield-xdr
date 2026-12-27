@@ -4,14 +4,19 @@ import asyncio
 import json
 from typing import Any
 
+MAX_SSE_SUBSCRIBERS = 64
+
 
 class LiveSiemBroadcaster:
     """Manages bounded async queues for live SSE subscribers."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_subscribers: int = MAX_SSE_SUBSCRIBERS) -> None:
         self._subscribers: set[asyncio.Queue[str]] = set()
+        self._max_subscribers = max_subscribers
 
     def subscribe(self) -> asyncio.Queue[str]:
+        if len(self._subscribers) >= self._max_subscribers:
+            raise RuntimeError("Maximum concurrent SIEM SSE stream subscribers reached.")
         q: asyncio.Queue[str] = asyncio.Queue(maxsize=100)
         self._subscribers.add(q)
         return q

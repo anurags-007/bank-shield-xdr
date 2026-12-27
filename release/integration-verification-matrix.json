@@ -1,20 +1,20 @@
 {
   "schema_version": "1.3",
-  "release_candidate": "v1.3.0-profile-a-lab",
-  "evaluated_at_utc": "2026-12-27T02:58:00Z",
+  "release_candidate": "v1.3.1-profile-a-lab",
+  "evaluated_at_utc": "2026-12-27T07:45:00Z",
   "integrations": [
     {
       "component": "BANK-SHIELD FastAPI + React (Profile A Native)",
       "profile": "A",
       "status": "LIVE_LAB_VERIFIED",
-      "verification_method": "Live SQLite WAL + Uvicorn + Playwright Chrome E2E + 60 pytest suites",
+      "verification_method": "Live SQLite WAL + Uvicorn + Playwright Chrome E2E + 64 pytest suites + 10 Vitest",
       "error_details": null
     },
     {
       "component": "Prometheus /metrics Exporter (App Endpoint)",
       "profile": "A",
       "status": "LIVE_LAB_VERIFIED",
-      "verification_method": "HTTP GET /metrics verified live via FastAPI TestClient & Uvicorn",
+      "verification_method": "Authenticated HTTP GET /metrics (system:read) verified live (401 unauth, 200 auth)",
       "error_details": null
     },
     {

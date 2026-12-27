@@ -14,6 +14,9 @@ If you discover a security issue in BANK-SHIELD XDR:
 2. Document reproduction steps, affected component/version, and impact.
 3. Contact the repository maintainers privately per project governance.
 
+## Security Advisories
+- **`v1.3.1-profile-a-lab` Hardening Advisory:** Releases `v1.0.0-profile-a-lab` through `v1.3.0-profile-a-lab` contain remediated authentication, session, authorization, SSRF, integer-overflow, ReDoS, forensic file-retention, and middleware weaknesses addressed in **`v1.3.1-profile-a-lab`**. Users of prior releases are advised to upgrade promptly. See [`release/ADVISORY_v1.3.1.md`](release/ADVISORY_v1.3.1.md) and [`docs/37-final-security-assessment.md`](docs/37-final-security-assessment.md).
+
 ## Cryptographic & Secret Hygiene
 - Secrets must never be committed to Git. Use `.env` (gitignored) derived from `.env.example`.
 - Password hashing uses **Argon2id**.

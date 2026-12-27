@@ -1,6 +1,7 @@
 """Pure ASGI security headers, correlation ID, request size limit, and rate-limit middleware."""
 
 import json
+import re
 import time
 import uuid
 from collections import defaultdict, deque
@@ -15,12 +16,25 @@ from app.core.telemetry_buffer import enqueue_api_telemetry
 
 logger = get_logger("bankshield.middleware")
 
+_SAFE_CORR_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+_MAX_RATE_BUCKET_IPS = 4096
+
+
+class _BodyLimitExceeded(Exception):
+    """Internal signal raised when streamed body chunks exceed max_request_body_bytes."""
+
 _SECURITY_HEADERS: list[tuple[bytes, bytes]] = [
     (b"x-content-type-options", b"nosniff"),
     (b"x-frame-options", b"DENY"),
     (b"referrer-policy", b"strict-origin-when-cross-origin"),
     (b"permissions-policy", b"geolocation=(), microphone=(), camera=()"),
     (b"cache-control", b"no-store"),
+    (
+        b"content-security-policy",
+        b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        b"img-src 'self' data:; connect-src 'self'; object-src 'none'; "
+        b"frame-ancestors 'none'; base-uri 'self'",
+    ),
 ]
 
 
@@ -70,8 +84,11 @@ class CorrelationAndSecurityMiddleware:
         settings = get_settings()
         raw_headers = dict(scope.get("headers") or ())
         corr_raw = raw_headers.get(b"x-correlation-id")
+        corr_candidate = corr_raw.decode("latin-1", errors="ignore").strip() if corr_raw else ""
         correlation_id = (
-            corr_raw.decode("latin-1").strip() if corr_raw else f"req-{uuid.uuid4().hex[:16]}"
+            corr_candidate
+            if _SAFE_CORR_RE.match(corr_candidate)
+            else f"req-{uuid.uuid4().hex[:16]}"
         )
 
         state = scope.setdefault("state", {})
@@ -94,6 +111,16 @@ class CorrelationAndSecurityMiddleware:
         client_tuple = scope.get("client")
         client_ip = client_tuple[0] if client_tuple else "unknown"
         now = time.monotonic()
+        if client_ip not in self._rate_buckets and len(self._rate_buckets) >= _MAX_RATE_BUCKET_IPS:
+            # Evict stale or oldest IP bucket to bound memory growth
+            stale_ips = [
+                ip for ip, dq in self._rate_buckets.items() if not dq or now - dq[-1] > 60.0
+            ]
+            for ip in stale_ips[:512]:
+                self._rate_buckets.pop(ip, None)
+            if len(self._rate_buckets) >= _MAX_RATE_BUCKET_IPS:
+                oldest_ip = next(iter(self._rate_buckets))
+                self._rate_buckets.pop(oldest_ip, None)
         window = self._rate_buckets[client_ip]
         while window and now - window[0] > 60.0:
             window.popleft()
@@ -112,11 +139,26 @@ class CorrelationAndSecurityMiddleware:
         t_req_start = time.perf_counter()
         resp_status = 200
         resp_len = 0
+        response_started = False
+        body_too_large = False
+        received_bytes = 0
         corr_bytes = correlation_id.encode("ascii", errors="replace")
 
+        async def receive_wrapper() -> dict[str, Any]:
+            nonlocal received_bytes, body_too_large
+            message = await receive()
+            if message.get("type") == "http.request":
+                chunk = message.get("body") or b""
+                received_bytes += len(chunk)
+                if received_bytes > settings.max_request_body_bytes:
+                    body_too_large = True
+                    raise _BodyLimitExceeded()
+            return message
+
         async def send_wrapper(message: dict[str, Any]) -> None:
-            nonlocal resp_status, resp_len
+            nonlocal resp_status, resp_len, response_started
             if message.get("type") == "http.response.start":
+                response_started = True
                 resp_status = int(message.get("status", 200))
                 hdrs: list[tuple[bytes, bytes]] = list(message.get("headers") or ())
                 hdr_keys = {k.lower() for k, _ in hdrs}
@@ -131,7 +173,19 @@ class CorrelationAndSecurityMiddleware:
                 message = {**message, "headers": hdrs}
             await send(message)
 
-        await self.app(scope, receive, send_wrapper)
+        try:
+            await self.app(scope, receive_wrapper, send_wrapper)
+        except _BodyLimitExceeded:
+            if body_too_large and not response_started:
+                await _send_json_error(
+                    send,
+                    status_code=413,
+                    code="PAYLOAD_TOO_LARGE",
+                    message="Request payload exceeds maximum allowed size.",
+                    correlation_id=correlation_id,
+                )
+                return
+            raise
 
         req_path = str(scope.get("path", ""))
         if req_path.startswith("/api/v1/") and not req_path.endswith(("/stream", "/health")):

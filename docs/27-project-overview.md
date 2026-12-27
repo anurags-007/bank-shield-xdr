@@ -1,4 +1,4 @@
-# BANK-SHIELD XDR — Project Overview (`v1.3.0-profile-a-lab`)
+# BANK-SHIELD XDR — Project Overview (`v1.3.1-profile-a-lab`)
 
 **Document ID:** `DOC-27`  
 **Tagline:** *Detect. Correlate. Investigate. Protect.*  
@@ -19,15 +19,15 @@ Financial cybercrime spans both **cyber telemetry** (credential stuffing, imposs
 
 | Layer | Implemented Engine | Key Verified Facts |
 |---|---|---|
-| **Virtual Banking & Ledger** | Double-entry integer-paise (`BigInteger`) accounting + Maker-Checker | `DELTA_PAISE = 0`, 8-thread concurrent locks, `CREATED -> PENDING_APPROVAL -> APPROVED -> RISK_REVIEW -> EXECUTED` |
-| **IAM & Zero Trust** | Argon2id + 12-role RBAC + Global monotonic TOTP step lock (`20261225_0012`) | `super_admin` separated from `transactions:risk_review`; read-only `auditor`; 8h TTL & lock cache flush |
-| **SIEM / XDR** | ECS/OCSF-inspired `v2.0` normalizer, 18 adapters, 84 YAML rules, MITRE ATT&CK | Safe parser (zero `eval()`), Dead-Letter Queue, composite `(coalesce(ingestion_timestamp, occurred_at), id)` cursor |
+| **Virtual Banking & Ledger** | Double-entry integer-paise (`BigInteger`) accounting + Maker-Checker | `DELTA_PAISE = 0`, `10^13`/`10^14` int64 ceilings (`422`), actor-scoped idempotency (`409`), atomic reversal locks, `CREATED -> PENDING_APPROVAL -> APPROVED -> RISK_REVIEW -> EXECUTED` |
+| **IAM & Zero Trust** | Argon2id + 12-role RBAC + Global monotonic TOTP step lock (`20261225_0012`) | Step-up MFA reset + sibling-session revocation, atomic refresh rotation (8h TTL), `super_admin` separated from `transactions:risk_review`, read-only `auditor` |
+| **SIEM / XDR** | ECS/OCSF-inspired `v2.0` normalizer, 18 adapters, 84 YAML rules, MITRE ATT&CK | Safe YAML & ReDoS structural regex guard (zero `eval()`), 30s single-use SSE stream tickets, SSRF/TLS adapter guards, composite `(coalesce(ingestion_timestamp, occurred_at), id)` cursor |
 | **Fraud ML & XAI** | 32 point-in-time features, XGBoost/RF/LogReg/IsoForest, SHAP | Unseen 15% customer holdouts, local SHAP attribution, deterministic controls never bypassed |
 | **Mule Graph & AML** | NetworkX (`Profile A`) / optional Neo4j CE (`Profile B`), `MULE-001`–`015` | Bounded `<= 80`-node Cytoscape views, corporate/merchant context filters, zero balance auto-mutation |
 | **Security Analytics** | 18 ATO indicators, 10 UEBA peer groups, Insider dual-control, OWASP API, Suricata/Zeek/STIX | DNS-pinned SSRF egress controls (`trust_env=False`), privacy-minimized insider workflow |
 | **Correlation & Hunting** | 28 `CORR7-*` rules + `EvidenceDependencyGroup` + `_parse_restricted_hunt_query` | Prevents double-counting derived alerts; HTTP `400` on unsafe hunt expressions |
 | **SOAR & Forensics** | 17-state NIST CSF 2.0 incidents, 15 DAG playbooks, AES-256-GCM Vault, multi-page PDF/ZIP | Dual-control TOTP `params_sha256` binding, reversible compensation, legal hold enforcement |
-| **GRC, Crypto & DR** | 16 frameworks, 110 controls (5-track), Ed25519 audit checkpoints, AES-256-GCM backups | Isolated clean-room DR tested (`0.438s` RTO); formal compliance honestly `NOT_CERTIFIED_LAB_ONLY` |
+| **GRC, Crypto & DR** | 16 frameworks, 110 controls (5-track), Ed25519 audit checkpoints, AES-256-GCM backups | Isolated clean-room DR tested (`0.265s` RTO), authenticated `/metrics`, formal compliance honestly `NOT_CERTIFIED_LAB_ONLY` |
 | **Enterprise UI** | React 18, TypeScript, Vite, Tailwind CSS, Dark (`#101419`) + Light (`#F4F6F8`) | Wazuh/Splunk-inspired 38 views, `OnboardingGuide`, 24 Chrome screenshots (`0` errors / overflow) |
 
 ---

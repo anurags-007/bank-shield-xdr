@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.schemas import (
     LoginRequest,
+    MfaSetupRequest,
     MfaSetupResponse,
     MfaVerifyRequest,
     RefreshRequest,
@@ -33,6 +34,7 @@ from app.core.security import (
     generate_totp_secret,
     hash_token,
     utc_now,
+    verify_and_consume_totp_step,
     verify_password,
     verify_totp_code,
 )
@@ -187,13 +189,26 @@ def login(
                 detail="MFA_REQUIRED",
                 headers={"X-MFA-Required": "true"},
             )
-        if not user.mfa_secret or not verify_totp_code(user.mfa_secret, payload.totp_code):
+        if not user.mfa_secret or not verify_and_consume_totp_step(
+            db,
+            user_id=user.id,
+            secret=user.mfa_secret,
+            code=payload.totp_code,
+            purpose="AUTH_LOGIN",
+        ):
+            user.failed_login_attempts += 1
+            t_reason = "INVALID_TOTP"
+            if user.failed_login_attempts >= settings.max_login_attempts:
+                user.is_locked = True
+                user.locked_until = now + timedelta(minutes=settings.lockout_minutes)
+                t_reason = "LOCKOUT_TRIGGERED_TOTP"
+
             db.add(
                 LoginEvent(
                     user_id=user.id,
                     email_attempted=email_norm,
                     success=False,
-                    failure_reason="INVALID_TOTP",
+                    failure_reason=t_reason,
                     mfa_used=True,
                     ip_address=ip_addr,
                     user_agent=user_agent,
@@ -210,11 +225,12 @@ def login(
                 outcome="FAILURE",
                 ip_address=ip_addr,
                 correlation_id=corr_id,
+                details={"reason": t_reason, "failed_attempts": user.failed_login_attempts},
             )
             db.commit()
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid MFA verification code.",
+                detail="Invalid or replayed MFA verification code.",
             )
         mfa_verified = True
 
@@ -347,13 +363,54 @@ def refresh_tokens(
             detail="Refresh token has expired.",
         )
 
+    created_utc = (
+        existing.created_at
+        if existing.created_at.tzinfo is not None
+        else existing.created_at.replace(tzinfo=now.tzinfo)
+    )
+    if (now - created_utc).total_seconds() > 28800:
+        existing.is_revoked = True
+        existing.revoked_reason = "ZERO_TRUST_8H_MAX_LIFETIME"
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session lifetime exceeded 8-hour Zero Trust window.",
+        )
+
     user = db.get(User, existing.user_id)
     if user is None or not user.is_active or user.is_locked:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account unavailable.")
 
-    # Rotate token
-    existing.is_revoked = True
-    existing.revoked_reason = "ROTATED"
+    # Atomic single-use token rotation prevents concurrent refresh race splitting
+    rot_res = db.execute(
+        update(UserSession)
+        .where(UserSession.id == existing.id, UserSession.is_revoked.is_(False))
+        .values(is_revoked=True, revoked_reason="ROTATED")
+    )
+    if rot_res.rowcount != 1:
+        db.execute(
+            update(UserSession)
+            .where(UserSession.token_family_id == existing.token_family_id)
+            .values(is_revoked=True, revoked_reason="REFRESH_TOKEN_REUSE_DETECTED")
+        )
+        record_audit_log(
+            db,
+            actor_user_id=existing.user_id,
+            actor_email="security-monitor",
+            action="AUTH_REFRESH_RACE_OR_REUSE_DETECTED",
+            resource_type="session_family",
+            resource_id=existing.token_family_id,
+            outcome="BLOCKED",
+            ip_address=ip_addr,
+            correlation_id=corr_id,
+            details={"reused_session_id": existing.id},
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token reuse or concurrent race detected; session family revoked.",
+        )
+
     new_refresh = generate_refresh_token()
     new_session = UserSession(
         user_id=user.id,
@@ -362,7 +419,7 @@ def refresh_tokens(
         ip_address=ip_addr,
         user_agent=user_agent,
         expires_at=now + timedelta(days=settings.refresh_token_expire_days),
-        created_at=now,
+        created_at=created_utc,
         last_seen_at=now,
     )
     db.add(new_session)
@@ -438,12 +495,61 @@ def setup_mfa(
     request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
     db: Annotated[Session, Depends(get_db)],
+    payload: MfaSetupRequest | None = None,
 ) -> MfaSetupResponse:
     settings = get_settings()
     ip_addr, _, corr_id = _client_meta(request)
+
+    if principal.user.mfa_enabled:
+        if (
+            payload is None
+            or not payload.current_password
+            or not verify_password(payload.current_password, principal.user.password_hash)
+            or not payload.current_totp_code
+            or not principal.user.mfa_secret
+            or not verify_and_consume_totp_step(
+                db,
+                user_id=principal.user.id,
+                secret=principal.user.mfa_secret,
+                code=payload.current_totp_code,
+                purpose="MFA_RESET",
+            )
+        ):
+            record_audit_log(
+                db,
+                actor_user_id=principal.user.id,
+                actor_email=principal.user.email,
+                action="AUTH_MFA_RESET_BLOCKED",
+                resource_type="user",
+                resource_id=principal.user.id,
+                outcome="BLOCKED",
+                ip_address=ip_addr,
+                correlation_id=corr_id,
+            )
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "Step-up verification (current_password and current_totp_code) is required "
+                    "before resetting an active MFA configuration."
+                ),
+            )
+
     secret = generate_totp_secret()
+    was_reset = bool(principal.user.mfa_enabled)
     principal.user.mfa_secret = secret
     principal.user.mfa_enabled = False
+    if was_reset:
+        # Revoke all other sessions on MFA re-enrollment reset
+        db.execute(
+            update(UserSession)
+            .where(
+                UserSession.user_id == principal.user.id,
+                UserSession.id != principal.session_id,
+                UserSession.is_revoked.is_(False),
+            )
+            .values(is_revoked=True, revoked_reason="MFA_RESET_REVOCATION")
+        )
     record_audit_log(
         db,
         actor_user_id=principal.user.id,
@@ -471,6 +577,8 @@ def verify_and_enable_mfa(
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, bool]:
     ip_addr, _, corr_id = _client_meta(request)
+    if principal.user.mfa_enabled:
+        raise HTTPException(status_code=400, detail="MFA is already enabled on this account.")
     if not principal.user.mfa_secret:
         raise HTTPException(status_code=400, detail="MFA setup has not been initiated.")
     if not verify_totp_code(principal.user.mfa_secret, payload.totp_code):

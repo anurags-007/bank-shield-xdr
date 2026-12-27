@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,6 +43,17 @@ SAFE_PATTERN_RULES: list[tuple[str, str, bytes]] = [
 def _ensure_vault_dir() -> Path:
     VAULT_ROOT.mkdir(parents=True, exist_ok=True)
     return VAULT_ROOT
+
+
+def atomic_write_restricted(dest: Path, data: bytes) -> None:
+    """Atomically write bytes via sibling temp file + os.replace with 0o600 permissions."""
+    tmp = dest.with_suffix(f".{uuid.uuid4().hex[:8]}.tmp")
+    tmp.write_bytes(data)
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, dest)
 
 
 def resolve_safe_vault_path(storage_key: str) -> Path:
@@ -175,7 +187,7 @@ def register_forensic_evidence(
     analysis = run_safe_static_analysis(raw_bytes, filename=file_name)
     storage_key = f"ev-{uuid.uuid4().hex}.bin"
     dest = resolve_safe_vault_path(storage_key)
-    dest.write_bytes(raw_bytes)
+    atomic_write_restricted(dest, raw_bytes)
 
     ev = ForensicEvidence(
         evidence_code=f"EVD-{uuid.uuid4().hex[:8].upper()}",
@@ -227,6 +239,25 @@ def register_forensic_evidence(
     return ev
 
 
+def read_evidence_plaintext_bytes(db: Session, ev: ForensicEvidence) -> bytes | None:
+    """Read forensic evidence plaintext from disk or transparent AES-256-GCM decryption."""
+    path = resolve_safe_vault_path(ev.storage_key)
+    if path.exists():
+        return path.read_bytes()
+    from app.models.enterprise_grc import EvidenceEncryptionMetadata
+
+    meta = db.execute(
+        select(EvidenceEncryptionMetadata).where(
+            EvidenceEncryptionMetadata.evidence_id == ev.id
+        )
+    ).scalar_one_or_none()
+    if meta is not None:
+        from app.enterprise.zero_trust_crypto_privacy import decrypt_vault_evidence
+
+        return decrypt_vault_evidence(db, evidence_id=ev.id)
+    return None
+
+
 def verify_evidence_integrity(
     db: Session,
     *,
@@ -239,12 +270,12 @@ def verify_evidence_integrity(
     if ev is None:
         raise ValueError("Forensic evidence item not found.")
 
-    path = resolve_safe_vault_path(ev.storage_key)
-    if not path.exists():
+    raw_pt = read_evidence_plaintext_bytes(db, ev)
+    if raw_pt is None:
         observed_sha = "MISSING_FILE"
         file_ok = False
     else:
-        observed_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        observed_sha = hashlib.sha256(raw_pt).hexdigest()
         file_ok = observed_sha == ev.sha256_hash
 
     custody_rows = (
@@ -265,7 +296,7 @@ def verify_evidence_integrity(
         expected_prev = row.current_record_hash
 
     status = (
-        "VERIFIED" if (file_ok and chain_ok) else ("MISSING" if not path.exists() else "TAMPERED")
+        "VERIFIED" if (file_ok and chain_ok) else ("MISSING" if raw_pt is None else "TAMPERED")
     )
     ev.integrity_status = status
 

@@ -1,8 +1,10 @@
 """FastAPI entrypoint for BANK-SHIELD XDR."""
 
 from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -13,6 +15,7 @@ from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import CorrelationAndSecurityMiddleware
+from app.core.rbac import AuthenticatedPrincipal, require_permissions
 from app.core.telemetry_buffer import ensure_telemetry_worker, flush_telemetry_batch
 
 logger = get_logger("bankshield.main")
@@ -22,7 +25,9 @@ logger = get_logger("bankshield.main")
 async def lifespan(_: FastAPI):
     settings = get_settings()
     configure_logging(debug=settings.debug)
-    ensure_telemetry_worker(SessionLocal)
+    is_testing = settings.app_env.lower() == "testing"
+    if not is_testing:
+        ensure_telemetry_worker(SessionLocal)
     logger.info(
         "bankshield_startup",
         version=settings.app_version,
@@ -30,11 +35,12 @@ async def lifespan(_: FastAPI):
         simulation_mode=settings.simulation_mode,
     )
     yield
-    try:
-        with SessionLocal() as s:
-            flush_telemetry_batch(s, max_items=4096)
-    except Exception as exc:
-        logger.debug("telemetry_shutdown_flush_skipped", error=str(exc))
+    if not is_testing:
+        try:
+            with SessionLocal() as s:
+                flush_telemetry_batch(s, max_items=4096)
+        except Exception as exc:
+            logger.debug("telemetry_shutdown_flush_skipped", error=str(exc))
     logger.info("bankshield_shutdown")
 
 
@@ -90,13 +96,15 @@ def create_app() -> FastAPI:
                     "code": "VALIDATION_ERROR",
                     "message": "Request payload failed schema validation.",
                     "correlation_id": corr_id,
-                    "details": exc.errors(),
+                    "details": jsonable_encoder(exc.errors()),
                 }
             },
         )
 
     @app.get("/metrics", include_in_schema=False)
-    def prometheus_metrics() -> PlainTextResponse:
+    def prometheus_metrics(
+        _: Annotated[AuthenticatedPrincipal, Depends(require_permissions("system:read"))],
+    ) -> PlainTextResponse:
         return PlainTextResponse(generate_latest().decode("utf-8"), media_type=CONTENT_TYPE_LATEST)
 
     app.include_router(api_v1_router)

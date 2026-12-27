@@ -5,12 +5,17 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import case, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit_log
 from app.core.events import emit_security_event
 from app.core.security import canonical_sha256, utc_now
 from app.models.banking import BankAccount, LedgerAccount, LedgerEntry, Transaction
+
+MAX_SINGLE_TXN_PAISE = 10_000_000_000_000
+MAX_ACCOUNT_BALANCE_PAISE = 100_000_000_000_000
+MAX_SYSTEM_BALANCE_PAISE = 1_000_000_000_000_000
 
 
 class LedgerError(Exception):
@@ -78,6 +83,13 @@ def execute_double_entry_transfer(
     - Optimistic version concurrency control (cross-DB safe for SQLite & PostgreSQL)
     - Balanced DEBIT + CREDIT LedgerEntry rows in one atomic batch
     """
+    if not allow_system_funding and txn.amount_paise > MAX_SINGLE_TXN_PAISE:
+        raise LedgerError(
+            "Transaction amount exceeds realistic banking single-transaction ceiling.",
+            status_code=422,
+            code="AMOUNT_CEILING_EXCEEDED",
+        )
+
     if not allow_system_funding and txn.status != "RISK_REVIEW":
         raise LedgerError(
             f"Transaction must be in RISK_REVIEW before execution (current: {txn.status}).",
@@ -236,6 +248,17 @@ def execute_double_entry_transfer(
     # Optimistic concurrency update on both BankAccounts + Transaction
     new_src_balance = src_acct.balance_paise - txn.amount_paise
     new_dst_balance = dst_acct.balance_paise + txn.amount_paise
+    max_dst = (
+        MAX_SYSTEM_BALANCE_PAISE
+        if dst_acct.account_type == "INTERNAL_SYSTEM"
+        else MAX_ACCOUNT_BALANCE_PAISE
+    )
+    if new_dst_balance > max_dst or abs(new_src_balance) > MAX_SYSTEM_BALANCE_PAISE:
+        raise LedgerError(
+            "Cumulative account balance ceiling exceeded (signed 64-bit safety limit).",
+            status_code=422,
+            code="BALANCE_CEILING_EXCEEDED",
+        )
     now = utc_now()
 
     res_src = db.execute(
@@ -357,6 +380,25 @@ def reverse_executed_transaction(
     if original_txn.reversed_by_txn_id is not None or original_txn.is_reversal:
         raise LedgerError("Transaction has already been reversed or is itself a reversal.", 409)
 
+    # Atomic state claim prevents concurrent reversal race creating duplicate IntegrityError 500s
+    claim_res = db.execute(
+        update(Transaction)
+        .where(
+            Transaction.id == original_txn.id,
+            Transaction.status == "EXECUTED",
+            Transaction.reversed_by_txn_id.is_(None),
+            Transaction.version == original_txn.version,
+        )
+        .values(status="REVERSING", version=original_txn.version + 1, updated_at=utc_now())
+    )
+    if claim_res.rowcount != 1:
+        db.rollback()
+        raise LedgerError(
+            "Transaction reversal conflict: already reversed or concurrently modified.",
+            status_code=409,
+        )
+    db.expire(original_txn)
+
     reversal_ref = f"REV-{uuid.uuid4().hex[:12].upper()}"
     now = utc_now()
     reversal_txn = Transaction(
@@ -384,20 +426,25 @@ def reverse_executed_transaction(
         is_reversal=True,
         is_synthetic=True,
     )
-    db.add(reversal_txn)
-    db.flush()
+    try:
+        db.add(reversal_txn)
+        db.flush()
 
-    execute_double_entry_transfer(
-        db,
-        txn=reversal_txn,
-        actor_user_id=actor_user_id,
-        actor_email=actor_email,
-        ip_address=ip_address,
-        correlation_id=correlation_id,
-        allow_system_funding=True,
-    )
+        execute_double_entry_transfer(
+            db,
+            txn=reversal_txn,
+            actor_user_id=actor_user_id,
+            actor_email=actor_email,
+            ip_address=ip_address,
+            correlation_id=correlation_id,
+            allow_system_funding=True,
+        )
 
-    original_txn.reversed_by_txn_id = reversal_txn.id
+        original_txn.reversed_by_txn_id = reversal_txn.id
+        original_txn.status = "EXECUTED"
+    except IntegrityError as exc:
+        db.rollback()
+        raise LedgerError("Transaction has already been reversed.", status_code=409) from exc
     emit_security_event(
         db,
         event_type="TRANSACTION_REVERSED",

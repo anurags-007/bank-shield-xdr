@@ -4,15 +4,37 @@ import json
 import os
 import time
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.security import utc_now
 from app.models.siem import IntegrationConfiguration, IntegrationHealth, SecurityAlert
 from app.models.telemetry import SecurityEvent
+from app.security_analytics.api_security import validate_external_url_safe
+from app.security_analytics.threat_intel_feeds import _PinnedPublicSyncBackend
 from app.siem.normalizer import normalize_event
+
+
+def _validate_siem_endpoint(url: str) -> tuple[bool, str, bool]:
+    """Validate SIEM adapter endpoint against SSRF; allow non-prod lab loopback port >= 1024."""
+    parsed = urlparse(url.strip())
+    settings = get_settings()
+    is_lab_loopback = (
+        settings.app_env.lower() != "production"
+        and (parsed.hostname or "") == "127.0.0.1"
+        and parsed.scheme.lower() in {"http", "https"}
+        and (parsed.port or 0) >= 1024
+        and not parsed.username
+        and not parsed.password
+    )
+    if is_lab_loopback:
+        return True, "OK_LAB_LOOPBACK", True
+    ok, reason = validate_external_url_safe(url)
+    return ok, reason, False
 
 
 def ensure_default_integrations(db: Session) -> None:
@@ -83,11 +105,25 @@ class WazuhAdapter:
                 "latency_ms": 0.0,
                 "error": "Wazuh endpoint URL not configured or disabled (lightweight mode).",
             }
+        if not cfg.verify_tls:
+            return {
+                "status": "BLOCKED_INSECURE_TLS",
+                "latency_ms": 0.0,
+                "error": "Disabling TLS verification on external SIEM endpoints is prohibited.",
+            }
+        ok, reason, is_lab_loopback = _validate_siem_endpoint(cfg.endpoint_url)
+        if not ok:
+            return {"status": "BLOCKED_SSRF_GUARD", "latency_ms": 0.0, "error": reason}
         user = os.getenv("WAZUH_API_USER", "")
         password = os.getenv("WAZUH_API_PASSWORD", "")
         t0 = time.perf_counter()
         try:
-            with httpx.Client(verify=cfg.verify_tls, timeout=3.0) as client:
+            transport = httpx.HTTPTransport(verify=True, retries=0)
+            if not is_lab_loopback:
+                transport._pool._network_backend = _PinnedPublicSyncBackend()
+            with httpx.Client(
+                transport=transport, timeout=3.0, follow_redirects=False, trust_env=False
+            ) as client:
                 resp = client.get(
                     f"{cfg.endpoint_url.rstrip('/')}/security/user/authenticate",
                     auth=(user, password) if user else None,
@@ -170,11 +206,27 @@ class OpenSearchAdapter:
                 "latency_ms": 0.0,
                 "error": "OpenSearch endpoint URL not configured or disabled (DB fallback active).",
             }
+        if not cfg.verify_tls:
+            return {
+                "status": "BLOCKED_INSECURE_TLS",
+                "latency_ms": 0.0,
+                "error": (
+                    "Disabling TLS verification on external OpenSearch endpoints is prohibited."
+                ),
+            }
+        ok, reason, is_lab_loopback = _validate_siem_endpoint(cfg.endpoint_url)
+        if not ok:
+            return {"status": "BLOCKED_SSRF_GUARD", "latency_ms": 0.0, "error": reason}
         user = os.getenv("OPENSEARCH_USER", "")
         password = os.getenv("OPENSEARCH_PASSWORD", "")
         t0 = time.perf_counter()
         try:
-            with httpx.Client(verify=cfg.verify_tls, timeout=3.0) as client:
+            transport = httpx.HTTPTransport(verify=True, retries=0)
+            if not is_lab_loopback:
+                transport._pool._network_backend = _PinnedPublicSyncBackend()
+            with httpx.Client(
+                transport=transport, timeout=3.0, follow_redirects=False, trust_env=False
+            ) as client:
                 resp = client.get(
                     f"{cfg.endpoint_url.rstrip('/')}/_cluster/health",
                     auth=(user, password) if user else None,

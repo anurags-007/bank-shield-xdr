@@ -60,16 +60,27 @@ export function SocOverviewView({ currentUser, onNavigate }: Props) {
   useEffect(() => {
     const token = getStoredTokens().access;
     if (!token || !canReadSiem || typeof EventSource === "undefined") return;
-    const es = new EventSource(`/api/v1/siem/stream?token=${encodeURIComponent(token)}`);
-    es.addEventListener("connected", () => setSseConnected(true));
-    es.addEventListener("security_alert", (ev) => {
-      setLiveFeed((prev) => [ev.data, ...prev].slice(0, 6));
-      qc.invalidateQueries({ queryKey: ["siem-overview"] });
-      qc.invalidateQueries({ queryKey: ["alerts"] });
-    });
-    es.onerror = () => setSseConnected(false);
+    let cancelled = false;
+    let es: EventSource | null = null;
+
+    api
+      .getSiemStreamTicket()
+      .then(({ ticket }) => {
+        if (cancelled) return;
+        es = new EventSource(`/api/v1/siem/stream?ticket=${encodeURIComponent(ticket)}`);
+        es.addEventListener("connected", () => setSseConnected(true));
+        es.addEventListener("security_alert", (ev) => {
+          setLiveFeed((prev) => [ev.data, ...prev].slice(0, 6));
+          qc.invalidateQueries({ queryKey: ["siem-overview"] });
+          qc.invalidateQueries({ queryKey: ["alerts"] });
+        });
+        es.onerror = () => setSseConnected(false);
+      })
+      .catch(() => setSseConnected(false));
+
     return () => {
-      es.close();
+      cancelled = true;
+      if (es) es.close();
       setSseConnected(false);
     };
   }, [canReadSiem, qc]);

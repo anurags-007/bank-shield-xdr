@@ -9,11 +9,14 @@
 </p>
 
 <p align="center">
-  <code>Release: v1.3.0-profile-a-lab</code> · <code>License: Apache-2.0</code> · <code>Profile A: LIVE_LAB_VERIFIED</code> · <code>Profile B: BLOCKED / Blueprint Ready</code>
+  <code>Release: v1.3.1-profile-a-lab</code> · <code>License: Apache-2.0</code> · <code>Profile A: LIVE_LAB_VERIFIED</code> · <code>Profile B: BLOCKED / Blueprint Ready</code>
 </p>
 
 > [!WARNING]
-> **Laboratory & Synthetic-Data Notice:** BANK-SHIELD XDR operates **strictly on synthetic banking data and isolated laboratory telemetry**. It never connects to live payment switches (UPI/NPCI/SWIFT), core banking networks, or real customer PII. No RBI, CERT-In, DPDP, PCI DSS, ISO/IEC 27001 certification, or production banking readiness is claimed.
+> **Laboratory & Synthetic-Data Notice:** BANK-SHIELD XDR is an **AI-assisted banking cybersecurity and fraud intelligence laboratory operating strictly on synthetic banking data and isolated laboratory telemetry**. It never connects to live payment switches (UPI/NPCI/SWIFT), core banking networks, or real customer PII. No RBI, CERT-In, DPDP, PCI DSS, ISO/IEC 27001 certification, independent third-party penetration test, or production banking readiness is claimed.
+
+> [!IMPORTANT]
+> **Security Patch Release (`v1.3.1-profile-a-lab`):** Users of `v1.0.0-profile-a-lab` through `v1.3.0-profile-a-lab` should upgrade to `v1.3.1-profile-a-lab` (`14` remediated security items across MFA step-up, single-use SSE stream tickets, SSRF egress pinning, scoped transaction idempotency, int64 balance/reversal locking, SIEM ReDoS guards, forensic plaintext wipe, and ASGI middleware CSP/body caps). See [`release/ADVISORY_v1.3.1.md`](release/ADVISORY_v1.3.1.md) and [`docs/37-final-security-assessment.md`](docs/37-final-security-assessment.md).
 
 ---
 
@@ -115,22 +118,21 @@ chmod +x scripts/*.sh
 
 ## 6. Flagship Demonstrations, Detection & Benchmarks
 
-- **7 End-to-End Scenarios (`A`–`G`):** Run `.\.venv\Scripts\python.exe scripts\run_flagship_scenarios.py` covering **A** ATO + Banking Hold, **B** Mule Network vs Corporate Merchant Hub, **C** Insider Supervisory Review, **D** Harmless Synthetic Ransomware + AES-256-GCM Vault + PDF Report, **E** API IDOR `403`, **F** 8-Thread Concurrent Integrity (`DELTA_PAISE = 0`), and **G** Ed25519 Checkpoint + Isolated `0.379s` DR Drill. See [`docs/34-demonstration-guide.md`](docs/34-demonstration-guide.md).
+- **7 End-to-End Scenarios (`A`–`G`):** Run `.\.venv\Scripts\python.exe scripts\run_flagship_scenarios.py` covering **A** ATO + Banking Hold, **B** Mule Network vs Corporate Merchant Hub, **C** Insider Supervisory Review, **D** Harmless Synthetic Ransomware + AES-256-GCM Vault + PDF Report, **E** API IDOR `403`, **F** 8-Thread Concurrent Integrity (`DELTA_PAISE = 0`), and **G** Ed25519 Checkpoint + Isolated `0.214s–0.379s` DR Drill. See [`docs/34-demonstration-guide.md`](docs/34-demonstration-guide.md).
 - **100k SIEM Processing (`phase13-siem-100k-complete.json`):** `102,001` submitted -> `100,001` accepted (identical, out-of-order & 6h late timestamps) + `1,000` duplicated ignored + `1,000` DLQ rejected; interrupted at `40,000` and restarted from checkpoint -> **`100,001 / 100,001` processed (`0` skipped, `9,115.52 EPS` drain, `20` deduplicated alerts)**.
 - **Real TCP Performance (`phase13-performance-soak.json`):** Keep-alive pooled reads (`0` errors, `0` 429s): `5c` `88.43 RPS` (`p95 = 73.11 ms`), `15c` `109.42 RPS` (`p95 = 155.88 ms`), `30c` `113.60 RPS` (`p95 = 359.82 ms`), `50c` `94.68 RPS` (`p95 = 1042.54 ms`); Maker txn creates (`50/50 201`) `p95 = 22.93 ms`; `120.01 s` sustained soak (`1,762` reqs, `0` errors, `p95 = 32.34 ms`, `DELTA_PAISE = 0`).
-- **Fraud ML Cards ([`docs/31-fraud-model-cards.md`](docs/31-fraud-model-cards.md)):** 32 point-in-time features (`FORBIDDEN_LEAKAGE_COLUMNS` guarded), Platt-calibrated XGBoost (`p95 = 3.68 ms`, `47.36 KB`) & Random Forest (`PR-AUC = 0.9983` on synthetic cohort).
-- **Automated Testing & Hygiene:** Full `pytest` (`61+` tests incl. Playwright Chrome E2E), Vitest (`10/10`), `tsc -b && vite build`, `Ruff` (`0`), `Bandit` (`0`), `pip check`, `pip-audit` (`0` CVEs), `npm audit --omit=dev` (`0` vulns), `verify_clean_install.py` (`0.438s` DR RTO, `DELTA_PAISE = 0`).
+- **Fraud ML & Experimental Graph ML ([`docs/31-fraud-model-cards.md`](docs/31-fraud-model-cards.md)):** 32 point-in-time features (`FORBIDDEN_LEAKAGE_COLUMNS` guarded), Platt-calibrated XGBoost (`p95 = 3.68 ms`, `47.36 KB`) & Random Forest (`PR-AUC = 0.9983` on synthetic cohort). Graph ML (`network_ml.py`) remains strictly experimental in shadow mode; deterministic contextual rules (`MULE-001`–`015`) govern alerts.
+- **Automated Testing & Hygiene:** Full `pytest` (`64` suites incl. Playwright Chrome E2E & Phase 15/15B security regression), Vitest (`10/10`), `tsc -b && vite build`, `Ruff` (`0`), `Bandit` (`0`), `pip check`, `pip-audit` (`0` CVEs), `npm audit` (`0` vulns), `verify_clean_install.py` (`0.265s` DR RTO, `DELTA_PAISE = 0`).
 
 ---
 
-## 7. Integration Verification Matrix, Limitations & Roadmap
+## 7. Integration Verification Matrix, Limitations & Production Requirements
 
 See [`release/acceptance-matrix.md`](release/acceptance-matrix.md) and [`release/integration-verification-matrix.json`](release/integration-verification-matrix.json):
-- **`LIVE_LAB_VERIFIED`:** Profile A FastAPI + SQLite WAL + React UI + NetworkX + Fraud ML + SOAR + AES-256-GCM + Ed25519 + Prometheus `/metrics`.
+- **`LIVE_LAB_VERIFIED` (Profile A):** FastAPI + SQLite WAL + React UI + NetworkX + Fraud ML + SOAR + AES-256-GCM + Ed25519 + authenticated Prometheus `/metrics`.
 - **`FIXTURE_VERIFIED`:** Wazuh, OpenSearch, Suricata EVE, Zeek, Keycloak RS256 JWKS, MISP/STIX SSRF feeds.
-- **`BLOCKED` on Windows Host:** Live PostgreSQL 16, Valkey 8, Neo4j 5 CE, Docker containers, `OWASP ZAP`, `Semgrep`, `Gitleaks`, `Trivy`, `Grype`.
-- **Known Limitations ([`docs/39-known-limitations.md`](docs/39-known-limitations.md)):** Synthetic datasets only; local anchors `is_true_worm=False`; bundled Ed25519 manifest needs external CA/HSM trust (`FIND-P11-003`).
-- **Roadmap:** Execute live 7-group Profile B stack on dedicated Linux CI, integrate OpenBao KMS / external WORM object lock, and run multi-hour staging soak + OWASP ZAP baseline scans.
+- **`BLOCKED` on Windows Host (Unverified Live):** PostgreSQL 16, Valkey 8, Neo4j 5 CE, Docker Compose stack (`Profile B`), `OWASP ZAP`, `Semgrep`, `Gitleaks`, `Trivy`, `Grype`, `Syft`, `OSV-Scanner`, `ESLint` CLI.
+- **Production Deployment Requirements (Not Satisfied by Profile A Lab):** External KMS/HSM for key wrapping and MFA secret encryption (`BSX-013`), external WORM object lock (`FIND-003`), PostgreSQL HA + strict production secrets, linear-time `google-re2` evaluation, external CA/Sigstore release signing (`FIND-P11-003`), and independent third-party penetration & container testing. See [`docs/39-known-limitations.md`](docs/39-known-limitations.md).
 
 ---
 

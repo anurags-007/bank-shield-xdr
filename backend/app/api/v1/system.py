@@ -186,7 +186,7 @@ def get_cache_and_buffer_stats(
 @router.post("/jobs/enqueue", status_code=201)
 def enqueue_job_endpoint(
     payload: EnqueueJobBody,
-    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("system:read"))],
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("system:admin"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
     if "auditor" in principal.roles:
@@ -214,7 +214,7 @@ def enqueue_job_endpoint(
 
 @router.post("/jobs/process")
 def process_jobs_endpoint(
-    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("system:read"))],
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("system:admin"))],
     db: Annotated[Session, Depends(get_db)],
     max_jobs: int = Query(default=10, ge=1, le=50),
 ) -> dict:
@@ -258,7 +258,7 @@ def list_jobs_endpoint(
 @router.post("/jobs/{job_id}/cancel")
 def cancel_job_endpoint(
     job_id: str,
-    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("system:read"))],
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("system:admin"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
     if "auditor" in principal.roles:

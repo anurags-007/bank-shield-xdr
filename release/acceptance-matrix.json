@@ -1,14 +1,14 @@
 {
-  "release_version": "1.3.0-profile-a-lab",
-  "previous_baseline": "1.2.0-profile-a-lab (74d62c4)",
+  "release_version": "1.3.1-profile-a-lab",
+  "previous_baseline": "1.3.0-profile-a-lab (6232f22 / 3799045)",
   "host_environment": "Windows 11 Home (10.0.26300), 15.43 GB RAM, 22 logical CPUs, Python 3.12.10, Node.js",
   "regulatory_certification_claimed": false,
   "production_banking_readiness_claimed": false,
   "evaluations": [
-    {"area": "Core Application (FastAPI + Pure ASGI + Durable Worker)", "status": "PASS", "notes": "61+ backend pytest suites, Ruff 0 errors, Bandit 0 issues"},
-    {"area": "Authentication, MFA & Global TOTP Replay Lock", "status": "PASS", "notes": "Argon2id, 12 RBAC roles, global uq_totp_used_user_step lock"},
-    {"area": "Double-Entry Banking Ledger & Maker-Checker", "status": "PASS", "notes": "Integer paise, optimistic lock 409 on 8-thread race, DELTA_PAISE=0"},
-    {"area": "SIEM Ingestion, 84 Rules & 100k Checkpoint Restart", "status": "PASS", "notes": "102,001 submitted -> 100,001 processed after restart (0 skipped), 1k dup, 1k DLQ, 20 alerts"},
+    {"area": "Core Application (FastAPI + Pure ASGI + Durable Worker)", "status": "PASS", "notes": "64+ backend pytest suites, Ruff 0 errors, Bandit 0 issues"},
+    {"area": "Authentication, MFA & Session Security", "status": "PASS", "notes": "Step-up MFA reset, global monotonic TOTP lockouts, atomic refresh rotation, 30s single-use SSE tickets"},
+    {"area": "Double-Entry Banking Ledger & Maker-Checker", "status": "PASS", "notes": "Integer paise, 1e13/1e14 ceilings (422), atomic reversal lock, actor-scoped idempotency, DELTA_PAISE=0"},
+    {"area": "SIEM Ingestion, 84 Rules & ReDoS/Adapter Guards", "status": "PASS", "notes": "Structural regex ReDoS validator (backrefs/lookarounds blocked), adapter SSRF/TLS guards"},
     {"area": "Fraud ML & SHAP Explainability", "status": "PASS", "notes": "32 PIT features, XGBoost/RF + SHAP XAI, synthetic evaluation caveat documented"},
     {"area": "Mule Graph Intelligence & AML", "status": "PARTIAL", "notes": "NetworkX live PASS with merchant context & <=80 node bounds; Neo4j CE Profile B BLOCKED on host"},
     {"area": "UEBA, ATO, Insider, API & Network/Endpoint Analytics", "status": "PARTIAL", "notes": "Engines & JSON/STIX adapters PASS/FIXTURE_VERIFIED; live Suricata/Zeek/Wazuh BLOCKED"},
@@ -20,11 +20,11 @@
     {"area": "Accessibility & Contrast Verification", "status": "PARTIAL", "notes": "Keyboard semantics & high-contrast Dark/Light palettes verified; external WCAG screen-reader audit pending"},
     {"area": "Performance & Sustained Soak", "status": "PASS", "notes": "Pooled TCP 15c p95=155.88ms, Maker 50/50 201 p95=22.93ms, 120s soak p95=32.34ms, 0 errors"},
     {"area": "Security Testing (Local + External CLIs)", "status": "PARTIAL", "notes": "Ruff/Bandit/pip-audit/npm audit/regex scan PASS (0 findings); ZAP/Semgrep/Gitleaks/Trivy/Grype BLOCKED"},
-    {"area": "Installation & Clean-Room Verification", "status": "PASS", "notes": "One-command setup.ps1|sh, reset-demo.ps1|sh, verify_clean_install.py (0.438s DR RTO, DELTA=0)"},
+    {"area": "Installation & Clean-Room Verification", "status": "PASS", "notes": "One-command setup.ps1|sh, reset-demo.ps1|sh, verify_clean_install.py (0.265s DR RTO, DELTA=0)"},
     {"area": "Documentation, Whitepaper PDF, OpenAPI & Portfolio", "status": "PASS", "notes": "docs/27-40, Chrome PDF 88KB, mkdocs.yml, OpenAPI 317 paths, 105 Q&A, slides & video script"},
     {"area": "Flagship Demonstration Scenarios (A-G)", "status": "PASS", "notes": "All 7 scenarios passed end-to-end via scripts/run_flagship_scenarios.py"},
     {"area": "Live Infrastructure Integrations (Profile B)", "status": "BLOCKED", "notes": "PostgreSQL, Valkey, Docker, Wazuh, OpenSearch, Neo4j, Keycloak absent on Windows host"},
-    {"area": "Release Integrity & Packaging", "status": "PASS", "notes": "394-component CycloneDX SBOM, SHA256SUMS.txt, Ed25519 manifest signature (FIND-P11-003 documented)"},
+    {"area": "Release Integrity & Packaging", "status": "PASS", "notes": "398-component CycloneDX SBOM, SHA256SUMS.txt, external-key Ed25519 manifest signature"},
     {"area": "Publication Security Hygiene", "status": "PASS", "notes": "0 tracked secrets/.env/.db; scrubbed 3 legacy username path strings (FIND-P13-001)"}
   ]
 }

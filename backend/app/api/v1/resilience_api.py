@@ -7,9 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
-from app.core.security import verify_totp_code
+from app.core.security import verify_and_consume_totp_step
 from app.enterprise.compliance_grc import get_compliance_dashboard
 from app.enterprise.observability_dr_devsecops import (
     approve_and_execute_isolated_restore,
@@ -226,10 +227,27 @@ def approve_and_run_restore(
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("restore:approve"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, Any]:
+    settings = get_settings()
+    user = db.get(User, principal.user.id)
     if payload.mfa_code:
-        user = db.get(User, principal.user.id)
-        if user and user.mfa_secret and not verify_totp_code(user.mfa_secret, payload.mfa_code):
-            raise HTTPException(status_code=403, detail="Invalid TOTP MFA code.")
+        if (
+            user is None
+            or not user.mfa_secret
+            or not verify_and_consume_totp_step(
+                db,
+                user_id=user.id,
+                secret=user.mfa_secret,
+                code=payload.mfa_code,
+                purpose="DR_RESTORE_APPROVAL",
+            )
+        ):
+            raise HTTPException(status_code=403, detail="Invalid or replayed TOTP MFA code.")
+    elif (user and user.mfa_enabled) or settings.app_env.lower() == "production":
+        if not principal.mfa_verified:
+            raise HTTPException(
+                status_code=403,
+                detail="MFA step-up verification required for disaster recovery restore approval.",
+            )
     try:
         ex = approve_and_execute_isolated_restore(
             db,

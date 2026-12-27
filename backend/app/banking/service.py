@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import record_audit_log
 from app.core.events import emit_security_event
 from app.core.rbac import AuthenticatedPrincipal
-from app.core.security import utc_now, verify_totp_code
+from app.core.security import utc_now, verify_and_consume_totp_step
 from app.fraud.risk_engine import score_transaction_realtime
 from app.ledger.service import (
     LedgerError,
@@ -502,6 +502,31 @@ def create_transaction_draft(
         select(Transaction).where(Transaction.idempotency_key == idempotency_key)
     ).scalar_one_or_none()
     if existing is not None:
+        if existing.created_by_user_id != principal.user.id:
+            emit_security_event(
+                db,
+                event_type="CROSS_USER_IDEMPOTENCY_CONFLICT",
+                category="BANKING",
+                severity="HIGH",
+                summary=f"Blocked cross-actor idempotency replay for key {idempotency_key[:64]}",
+                correlation_id=correlation_id,
+                actor_user_id=principal.user.id,
+                ip_address=ip_address,
+                metadata={"idempotency_key": idempotency_key[:64]},
+            )
+            db.commit()
+            raise BankingError(
+                "Idempotency key belongs to another actor.",
+                409,
+                "IDEMPOTENCY_KEY_CONFLICT",
+            )
+        assert_account_access(
+            db,
+            principal,
+            existing.source_account_id,
+            ip_address=ip_address,
+            correlation_id=correlation_id,
+        )
         emit_security_event(
             db,
             event_type="DUPLICATE_TRANSACTION_REQUEST",
@@ -720,12 +745,20 @@ def submit_transaction(
     return txn
 
 
-def _check_mfa_step_up(principal: AuthenticatedPrincipal, totp_code: str | None) -> bool:
-    if principal.mfa_verified:
-        return True
-    if totp_code and principal.user.mfa_enabled and principal.user.mfa_secret:
-        return verify_totp_code(principal.user.mfa_secret, totp_code)
-    return False
+def _check_mfa_step_up(
+    db: Session, principal: AuthenticatedPrincipal, totp_code: str | None
+) -> bool:
+    if totp_code:
+        if not principal.user.mfa_enabled or not principal.user.mfa_secret:
+            return False
+        return verify_and_consume_totp_step(
+            db,
+            user_id=principal.user.id,
+            secret=principal.user.mfa_secret,
+            code=totp_code,
+            purpose="TXN_APPROVAL_STEPUP",
+        )
+    return bool(principal.mfa_verified)
 
 
 def approve_or_reject_transaction(
@@ -838,7 +871,7 @@ def approve_or_reject_transaction(
         )
 
     # 6. MFA step-up required for high-value / dual-approval transactions
-    mfa_ok = _check_mfa_step_up(principal, totp_code)
+    mfa_ok = _check_mfa_step_up(db, principal, totp_code)
     if txn.requires_dual_approval and not mfa_ok:
         emit_security_event(
             db,

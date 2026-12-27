@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -125,7 +126,11 @@ def execute_flagship_scenarios() -> dict:
         try:
             with TestClient(app) as c:
                 admin_h = _login(c, "soc.admin@bankshield.local")
-                mgr_h = _login(c, "soc.manager@bankshield.local", totp=pyotp.TOTP(mgr_secret).now())
+                # Ensure distinct monotonic TOTP time steps for login (T-30s) and approval (T)
+                if (int(time.time()) % 30) >= 25:
+                    time.sleep(6)
+                totp_base_ts = int(time.time())
+                mgr_h = _login(c, "soc.manager@bankshield.local", totp=pyotp.TOTP(mgr_secret).at(totp_base_ts - 30))
                 l3_h = _login(c, "soc.l3@bankshield.local")
                 maker_h = _login(c, "maker@bankshield.local")
                 checker_h = _login(c, "checker@bankshield.local")
@@ -272,7 +277,7 @@ def execute_flagship_scenarios() -> dict:
                         "justification": "Human-approved hold for Scenario A ATO transfer",
                     },
                 ).json()
-                totp_a = pyotp.TOTP(mgr_secret).now()
+                totp_a = pyotp.TOTP(mgr_secret).at(totp_base_ts)
                 assert (
                     c.post(
                         f"/api/v1/response/requests/{req_a['id']}/approve",

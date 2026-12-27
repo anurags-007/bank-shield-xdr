@@ -1,6 +1,6 @@
-# BANK-SHIELD XDR v1.0 — Architecture & Security Diagrams
+# BANK-SHIELD XDR (`v1.3.1-profile-a-lab`) — Architecture & Security Diagrams
 
-This document contains 18 architecture, data-flow, security-control, and operational diagrams covering Phases 1 through 10 of BANK-SHIELD XDR.
+This document contains 18 architecture, data-flow, security-control, and operational diagrams covering Phases 1 through 10 plus Phase 15/16 hardening (Pure ASGI CSP/body caps, single-use SSE stream tickets, authenticated `/metrics`, DNS-pinned SSRF guards, and atomic forensic vault encryption) of BANK-SHIELD XDR.
 
 ## 1. Platform Logical Architecture
 

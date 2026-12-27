@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import record_audit_log
 from app.core.config import get_settings
 from app.core.security import canonical_sha256, utc_now
-from app.forensics.vault_engine import resolve_safe_vault_path
+from app.forensics.vault_engine import atomic_write_restricted, resolve_safe_vault_path
 from app.models.banking import BankAccount, Transaction
 from app.models.enterprise_grc import (
     AccessReview,
@@ -178,10 +178,39 @@ def verify_oidc_id_token(
         )
 
     if jwks_data is None and jwks_uri:
-        validate_external_url_safe(jwks_uri)
-        jwk_client = jwt.PyJWKClient(jwks_uri, timeout=5)
-        signing_key = jwk_client.get_signing_key_from_jwt(id_token).key
-    elif jwks_data is not None:
+        ok, reason = validate_external_url_safe(jwks_uri)
+        if not ok:
+            raise ValueError(f"Blocked untrusted OIDC jwks_uri: {reason}")
+        import httpx
+
+        from app.security_analytics.threat_intel_feeds import (
+            MAX_EXTERNAL_FEED_BYTES,
+            _PinnedPublicSyncBackend,
+        )
+
+        transport = httpx.HTTPTransport(verify=True, retries=0)
+        transport._pool._network_backend = _PinnedPublicSyncBackend()
+        try:
+            with httpx.Client(
+                transport=transport, timeout=5.0, follow_redirects=False, trust_env=False
+            ) as client:
+                with client.stream("GET", jwks_uri) as resp:
+                    if resp.status_code != 200:
+                        raise ValueError(f"Failed to retrieve JWKS (HTTP {resp.status_code}).")
+                    chunks: list[bytes] = []
+                    total = 0
+                    for ch in resp.iter_bytes():
+                        total += len(ch)
+                        if total > MAX_EXTERNAL_FEED_BYTES:
+                            raise ValueError("JWKS response exceeded maximum permitted size.")
+                        chunks.append(ch)
+            jwks_data = json.loads(b"".join(chunks).decode("utf-8"))
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError(f"Failed to fetch JWKS safely: {exc}") from exc
+
+    if jwks_data is not None:
         keys = jwks_data.get("keys") or []
         kid = header.get("kid")
         matched = [k for k in keys if (kid is None or k.get("kid") == kid)]
@@ -392,7 +421,7 @@ def encrypt_vault_evidence(
 
     enc_key = f"enc-{uuid.uuid4().hex}.gcm"
     enc_path = resolve_safe_vault_path(enc_key)
-    enc_path.write_bytes(ct_bytes)
+    atomic_write_restricted(enc_path, ct_bytes)
 
     meta = EvidenceEncryptionMetadata(
         evidence_id=ev.id,
@@ -403,6 +432,13 @@ def encrypt_vault_evidence(
         encrypted_storage_key=enc_key,
     )
     db.add(meta)
+    # Remove plaintext vault object after verified ciphertext write so unencrypted blobs never stay
+    if hashlib.sha256(enc_path.read_bytes()).hexdigest() == ct_sha:
+        try:
+            src_path.write_bytes(os.urandom(len(pt_bytes)))
+            src_path.unlink(missing_ok=True)
+        except OSError:
+            pass
     record_audit_log(
         db,
         action="EVIDENCE_ENCRYPTED_AES_GCM",

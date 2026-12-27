@@ -1,4 +1,4 @@
-# BANK-SHIELD XDR — Installation, Operations & Profile B Readiness Guide (`v1.3.0-profile-a-lab`)
+# BANK-SHIELD XDR — Installation, Operations & Profile B Readiness Guide (`v1.3.1-profile-a-lab`)
 
 **Document ID:** `DOC-28`  
 **Covers:** Windows PowerShell Setup, Linux/macOS Bash Setup, One-Command Scripts, Demo Reset & Profile B Readiness
@@ -58,7 +58,8 @@ chmod +x scripts/*.sh
 ## 4. Clean-Room Verification Record (`scripts/verify_clean_install.py`)
 Executed in an isolated temporary directory excluding `.venv`, `node_modules`, `.db`, `data/`, and `mlruns/`:
 - Full Alembic `20261225_0001` -> `20261225_0012` upgrade from empty SQLite file succeeded.
-- `seed_rbac_and_users`, `generate_synthetic_dataset("micro")`, `train_and_evaluate_suite`, `create_encrypted_backup`, `run_full_application_recovery_drill`, `reconcile_ledger`, and Ed25519 signature check all succeeded (`dr_passed: true`, `ledger_delta_paise: 0`).
+- `seed_rbac_and_users`, `generate_synthetic_dataset("micro")`, `train_and_evaluate_suite`, `create_encrypted_backup`, `run_full_application_recovery_drill`, `reconcile_ledger`, and Ed25519 signature check all succeeded (`dr_passed: true`, `dr_rto_s: 0.265`, `ledger_delta_paise: 0`).
+- **Authenticated Operational Telemetry (`v1.3.1-profile-a-lab`):** Prometheus `GET /metrics` requires `system:read` authentication, and live SIEM streaming uses short-lived single-use `POST /api/v1/siem/stream-ticket` tickets rather than query-string JWTs.
 
 ---
 

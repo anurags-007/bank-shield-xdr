@@ -226,8 +226,10 @@ def download_evidence_safe(
     ev = db.get(ForensicEvidence, evidence_id)
     if ev is None:
         raise HTTPException(status_code=404, detail="Evidence item not found.")
-    path = resolve_safe_vault_path(ev.storage_key)
-    if not path.exists():
+    from app.forensics.vault_engine import read_evidence_plaintext_bytes
+
+    content = read_evidence_plaintext_bytes(db, ev)
+    if content is None:
         raise HTTPException(status_code=404, detail="Underlying evidence blob missing.")
     db.add(
         EvidenceAccessLog(
@@ -239,7 +241,7 @@ def download_evidence_safe(
     )
     db.commit()
     return Response(
-        content=path.read_bytes(),
+        content=content,
         media_type="application/octet-stream",
         headers={
             "Content-Disposition": f'attachment; filename="{ev.evidence_code}.bin"',

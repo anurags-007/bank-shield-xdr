@@ -2,6 +2,9 @@
 
 import asyncio
 import json
+import secrets
+import threading
+import time
 from datetime import timedelta
 from typing import Annotated
 
@@ -14,8 +17,13 @@ from sqlalchemy.orm import Session
 from app.auth.schemas import StrictSchema
 from app.core.audit import record_audit_log
 from app.core.database import get_db
-from app.core.rbac import AuthenticatedPrincipal, require_permissions
-from app.core.security import decode_access_token, utc_now
+from app.core.rbac import (
+    AuthenticatedPrincipal,
+    get_user_roles_and_permissions,
+    require_permissions,
+)
+from app.core.security import decode_access_token, hash_token, utc_now
+from app.models.iam import User, UserSession
 from app.models.siem import (
     DeadLetterEvent,
     DetectionRule,
@@ -252,29 +260,108 @@ def trigger_lab_scenario(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+_SSE_TICKET_LOCK = threading.Lock()
+_SSE_TICKETS: dict[str, dict] = {}
+
+
+@router.post("/siem/stream-ticket")
+def issue_siem_stream_ticket(
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("siem:read"))],
+) -> dict:
+    """Issue a short-lived (30s) single-use SSE ticket so bearer JWTs never appear in URLs."""
+    raw_ticket = f"sse-{secrets.token_urlsafe(32)}"
+    digest = hash_token(raw_ticket)
+    now_mono = time.monotonic()
+    with _SSE_TICKET_LOCK:
+        # Evict expired tickets
+        expired = [k for k, v in _SSE_TICKETS.items() if v["exp"] <= now_mono]
+        for k in expired:
+            _SSE_TICKETS.pop(k, None)
+        _SSE_TICKETS[digest] = {
+            "user_id": principal.user.id,
+            "session_id": principal.session_id,
+            "exp": now_mono + 30.0,
+        }
+    return {"ticket": raw_ticket, "expires_in_seconds": 30}
+
+
+def _validate_sse_session(db: Session, *, user_id: str, session_id: str) -> None:
+    now = utc_now()
+    sess = db.get(UserSession, session_id)
+    if sess is None or sess.is_revoked or sess.user_id != user_id:
+        raise HTTPException(status_code=401, detail="Stream session revoked or invalid.")
+    exp_utc = (
+        sess.expires_at
+        if sess.expires_at.tzinfo is not None
+        else sess.expires_at.replace(tzinfo=now.tzinfo)
+    )
+    created_utc = (
+        sess.created_at
+        if sess.created_at.tzinfo is not None
+        else sess.created_at.replace(tzinfo=now.tzinfo)
+    )
+    if exp_utc <= now or (now - created_utc).total_seconds() > 28800:
+        raise HTTPException(status_code=401, detail="Stream session expired.")
+    user = db.get(User, user_id)
+    if user is None or not user.is_active or user.is_locked:
+        raise HTTPException(status_code=403, detail="Account inactive or locked.")
+    _, perms = get_user_roles_and_permissions(db, user.id)
+    if "siem:read" not in perms and "system:read" not in perms:
+        raise HTTPException(status_code=403, detail="Insufficient permissions for live stream.")
+
+
 @router.get("/siem/stream")
 async def stream_siem_events(
     request: Request,
-    token: str = Query(min_length=20),
+    db: Annotated[Session, Depends(get_db)],
+    ticket: str | None = Query(default=None, min_length=20, max_length=128),
 ):
-    """Authenticated Server-Sent Events stream for live SOC alerts and events."""
-    try:
-        payload = decode_access_token(token)
-        perms = set(payload.get("perms") or [])
-        if "siem:read" not in perms and "system:read" not in perms:
-            raise HTTPException(status_code=403, detail="Insufficient permissions for live stream.")
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=401, detail="Invalid stream token.") from exc
+    """Authenticated SSE stream (single-use ticket or Bearer header; query JWT prohibited)."""
+    user_id: str | None = None
+    session_id: str | None = None
 
-    queue = broadcaster.subscribe()
+    if ticket:
+        digest = hash_token(ticket)
+        now_mono = time.monotonic()
+        with _SSE_TICKET_LOCK:
+            rec = _SSE_TICKETS.pop(digest, None)
+        if rec is None or rec["exp"] <= now_mono:
+            raise HTTPException(status_code=401, detail="Invalid or expired stream ticket.")
+        user_id = str(rec["user_id"])
+        session_id = str(rec["session_id"])
+    else:
+        auth_hdr = request.headers.get("authorization", "")
+        raw_jwt = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else ""
+        if len(raw_jwt) < 20:
+            raise HTTPException(
+                status_code=401,
+                detail="Missing stream ticket or Bearer authorization header.",
+            )
+        try:
+            payload = decode_access_token(raw_jwt)
+        except Exception as exc:
+            raise HTTPException(status_code=401, detail="Invalid stream token.") from exc
+        user_id = str(payload.get("sub") or "")
+        session_id = str(payload.get("sid") or "")
+
+    _validate_sse_session(db, user_id=user_id, session_id=session_id)
+
+    try:
+        queue = broadcaster.subscribe()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
 
     async def _gen():
         try:
             yield f"event: connected\ndata: {json.dumps({'status': 'connected'})}\n\n"
             while True:
                 if await request.is_disconnected():
+                    break
+                # Force fresh DB state so revoked sessions/roles or expired 8h TTL end the stream
+                db.expire_all()
+                try:
+                    _validate_sse_session(db, user_id=user_id, session_id=session_id)
+                except HTTPException:
                     break
                 try:
                     msg = await asyncio.wait_for(queue.get(), timeout=15.0)

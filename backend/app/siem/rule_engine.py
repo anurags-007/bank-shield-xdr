@@ -28,7 +28,7 @@ from app.models.telemetry import SecurityEvent
 from app.siem.stream import broadcaster
 
 MAX_REGEX_LEN = 128
-_UNSAFE_REGEX_RE = re.compile(r"\([^)]*[+*][^)]*\)[+*]")
+MAX_REGEX_INPUT_LEN = 1024
 
 OPEN_ALERT_STATUSES = frozenset({"NEW", "ACKNOWLEDGED", "ASSIGNED", "INVESTIGATING", "ESCALATED"})
 
@@ -37,11 +37,91 @@ class RuleParseError(ValueError):
     """Raised when a detection rule fails safe YAML/Sigma validation."""
 
 
+def _has_catastrophic_backtracking_risk(pattern: str) -> str | None:
+    """Reject nested quantifiers, backreferences, lookarounds, and excessive wildcards."""
+    stack: list[dict[str, bool]] = []
+    i = 0
+    n = len(pattern)
+    escaped = False
+    in_char_class = False
+    unbounded_quants = 0
+
+    while i < n:
+        ch = pattern[i]
+        if escaped:
+            if ch.isdigit() and ch != "0":
+                return "Regex backreferences (\\1-\\9) rejected (ReDoS guard)."
+            escaped = False
+            i += 1
+            continue
+        if ch == "\\":
+            escaped = True
+            i += 1
+            continue
+        if ch == "[" and not in_char_class:
+            in_char_class = True
+            i += 1
+            continue
+        if ch == "]" and in_char_class:
+            in_char_class = False
+            i += 1
+            continue
+        if in_char_class:
+            i += 1
+            continue
+
+        if ch == "(":
+            # Reject lookarounds / non-standard extensions (?=...), (?!...), (?<=...), (?P=...)
+            if i + 1 < n and pattern[i + 1] == "?":
+                if not (i + 2 < n and pattern[i + 2] == ":"):
+                    return "Regex lookarounds and extension groups rejected (ReDoS guard)."
+            stack.append({"has_quant": False, "has_alt": False})
+            i += 1
+            continue
+
+        if ch == "|":
+            if stack:
+                stack[-1]["has_alt"] = True
+            i += 1
+            continue
+
+        if ch == ")":
+            group = stack.pop() if stack else {"has_quant": False, "has_alt": False}
+            j = i + 1
+            is_rep_quant = j < n and pattern[j] in ("+", "*", "{", "?")
+            if is_rep_quant and (group["has_quant"] or group["has_alt"]):
+                return "Nested quantifier or quantified alternation rejected (ReDoS guard)."
+            if stack and (group["has_quant"] or is_rep_quant):
+                stack[-1]["has_quant"] = True
+            if stack and group["has_alt"]:
+                stack[-1]["has_alt"] = True
+            i += 1
+            continue
+
+        if ch in ("+", "*"):
+            unbounded_quants += 1
+            if unbounded_quants > 3:
+                return "Excessive unbounded quantifiers rejected (ReDoS guard)."
+            if stack:
+                stack[-1]["has_quant"] = True
+        elif ch == "?":
+            if stack:
+                stack[-1]["has_quant"] = True
+        elif ch == "{":
+            close = pattern.find("}", i + 1)
+            if close != -1 and any(c.isdigit() for c in pattern[i + 1 : close]):
+                if stack:
+                    stack[-1]["has_quant"] = True
+        i += 1
+    return None
+
+
 def safe_compile_regex(pattern: str) -> re.Pattern[str]:
     if len(pattern) > MAX_REGEX_LEN:
         raise RuleParseError(f"Regex pattern exceeds {MAX_REGEX_LEN} characters.")
-    if _UNSAFE_REGEX_RE.search(pattern):
-        raise RuleParseError("Potentially unsafe nested-quantifier regex rejected.")
+    risk = _has_catastrophic_backtracking_risk(pattern)
+    if risk:
+        raise RuleParseError(risk)
     try:
         return re.compile(pattern, re.IGNORECASE)
     except re.error as exc:
@@ -215,7 +295,7 @@ def evaluate_condition(event_dict: dict[str, Any], node: dict[str, Any]) -> bool
     if op == "endswith":
         return str(actual).lower().endswith(str(expected).lower())
     if op == "regex":
-        return bool(safe_compile_regex(str(expected)).search(str(actual)))
+        return bool(safe_compile_regex(str(expected)).search(str(actual)[:MAX_REGEX_INPUT_LEN]))
     if op in {"gt", "gte", "lt", "lte"}:
         try:
             a_num, e_num = float(actual), float(expected)

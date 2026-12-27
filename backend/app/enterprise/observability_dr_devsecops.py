@@ -264,11 +264,12 @@ def get_observability_overview(db: Session) -> dict[str, Any]:
 
 
 def _snapshot_db_bytes(db: Session) -> bytes:
-    """Create a consistent SQLite database snapshot via sqlite3.Connection.backup() API."""
+    """Create a consistent SQLite snapshot inside a restricted private temp directory."""
+    import tempfile
+
     url = str(db.get_bind().url)
-    BACKUP_ROOT.mkdir(parents=True, exist_ok=True)
-    tmp_file = BACKUP_ROOT / f"tmp-{uuid.uuid4().hex}.sqlite"
-    try:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        tmp_file = Path(td) / f"tmp-{uuid.uuid4().hex}.sqlite"
         if "sqlite" in url and ":memory:" not in url:
             db_path_str = url.split("sqlite:///")[-1]
             src_conn = sqlite3.connect(db_path_str)
@@ -277,15 +278,13 @@ def _snapshot_db_bytes(db: Session) -> bytes:
             dst_conn.close()
             src_conn.close()
         else:
-            # Isolated memory test session: backup current live connection via dbapi raw_connection
             raw_conn = db.connection().connection.driver_connection
             dst_conn = sqlite3.connect(str(tmp_file))
             raw_conn.backup(dst_conn)
             dst_conn.close()
-        return tmp_file.read_bytes()
-    finally:
-        if tmp_file.exists():
-            tmp_file.unlink()
+        data = tmp_file.read_bytes()
+        tmp_file.unlink(missing_ok=True)
+        return data
 
 
 def create_encrypted_backup(

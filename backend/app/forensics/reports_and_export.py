@@ -2,6 +2,7 @@
 
 import csv
 import hashlib
+import html
 import io
 import json
 import textwrap
@@ -18,6 +19,7 @@ from app.core.security import utc_now
 from app.forensics.vault_engine import (
     VAULT_ROOT,
     build_incident_forensic_timeline,
+    read_evidence_plaintext_bytes,
     resolve_safe_vault_path,
     verify_evidence_integrity,
 )
@@ -213,12 +215,13 @@ def generate_incident_report(
     elif fmt == "HTML":
         raw = (
             "<!DOCTYPE html><html><head><meta charset='utf-8'><title>"
-            f"{report_code}</title></head><body>"
-            f"<h1>BANK-SHIELD XDR Report {report_code}</h1>"
-            f"<p><strong>Incident:</strong> {inc.incident_code} ({inc.severity}, {inc.status})</p>"
+            f"{html.escape(report_code)}</title></head><body>"
+            f"<h1>BANK-SHIELD XDR Report {html.escape(report_code)}</h1>"
+            f"<p><strong>Incident:</strong> {html.escape(str(inc.incident_code))} "
+            f"({html.escape(str(inc.severity))}, {html.escape(str(inc.status))})</p>"
             f"<p><strong>Unified Risk:</strong> {inc.unified_risk_score}/100</p>"
             f"<p><strong>Attempted Exposure:</strong> {inc.attempted_paise} paise</p>"
-            f"<p><em>{payload['disclaimer']}</em></p>"
+            f"<p><em>{html.escape(str(payload['disclaimer']))}</em></p>"
             "</body></html>"
         ).encode()
     else:
@@ -355,7 +358,9 @@ def build_evidence_export_package(
 
         for ev in evs:
             safe_arc = f"{root_dir}/evidence/{ev.evidence_code}_{Path(ev.file_name).name}"
-            ev_bytes = resolve_safe_vault_path(ev.storage_key).read_bytes()
+            ev_bytes = read_evidence_plaintext_bytes(db, ev)
+            if ev_bytes is None:
+                raise FileNotFoundError(f"Evidence blob missing for {ev.evidence_code}.")
             zf.writestr(safe_arc, ev_bytes)
             sha_lines.append(
                 f"{ev.sha256_hash}  evidence/{ev.evidence_code}_{Path(ev.file_name).name}"

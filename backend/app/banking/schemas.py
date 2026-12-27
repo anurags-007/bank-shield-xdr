@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 from app.auth.schemas import StrictSchema
 
+MAX_PAISE = 10_000_000_000_000  # INR 1,000 Crore per transaction ceiling (int64 safe)
+
 
 class CreateCustomerRequest(StrictSchema):
     full_name: str = Field(min_length=2, max_length=150)
@@ -59,8 +61,8 @@ class CreateAccountRequest(StrictSchema):
     customer_id: str
     account_type: Literal["SAVINGS", "CURRENT", "CORPORATE"] = "SAVINGS"
     initial_deposit_paise: int = Field(default=0, ge=0, le=5_000_000_000)
-    daily_limit_paise: int = Field(default=50_000_000, gt=0)
-    single_txn_limit_paise: int = Field(default=25_000_000, gt=0)
+    daily_limit_paise: int = Field(default=50_000_000, gt=0, le=MAX_PAISE)
+    single_txn_limit_paise: int = Field(default=25_000_000, gt=0, le=MAX_PAISE)
 
 
 class UpdateAccountStatusRequest(StrictSchema):
@@ -116,7 +118,7 @@ class CreateTransactionRequest(StrictSchema):
     source_account_id: str
     destination_account_id: str
     channel: Literal["INTERNAL", "UPI", "IMPS", "NEFT", "RTGS", "CORPORATE", "ATM"]
-    amount_paise: int = Field(gt=0)
+    amount_paise: int = Field(gt=0, le=MAX_PAISE)
     purpose: str = Field(min_length=3, max_length=255)
     idempotency_key: str | None = Field(default=None, min_length=6, max_length=128)
     beneficiary_id: str | None = None
@@ -124,7 +126,7 @@ class CreateTransactionRequest(StrictSchema):
 
 
 class ModifyTransactionRequest(StrictSchema):
-    amount_paise: int | None = Field(default=None, gt=0)
+    amount_paise: int | None = Field(default=None, gt=0, le=MAX_PAISE)
     purpose: str | None = Field(default=None, min_length=3, max_length=255)
 
 

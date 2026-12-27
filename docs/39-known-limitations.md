@@ -1,7 +1,7 @@
-# BANK-SHIELD XDR — Known Limitations & Scope Boundaries (`v1.3.0-profile-a-lab`)
+# BANK-SHIELD XDR — Known Limitations & Scope Boundaries (`v1.3.1-profile-a-lab`)
 
 **Document ID:** `DOC-39`  
-**Phase:** 13 — Honest Risk, Infrastructure & Research Disclosure
+**Phase:** 16 — Honest Risk, Infrastructure & Research Disclosure
 
 ---
 
@@ -11,13 +11,16 @@
 - Experimental **Graph ML** (`network_ml.py`) remains strictly in shadow mode; deterministic contextual rules (`MULE-001`–`015`) govern alerts.
 
 ## 2. Host & Profile B Container Boundaries
-- Verified live on Windows 11 Home (`15.43 GB` RAM, `SQLite WAL`, native `Uvicorn` + `React` + `NetworkX` + `Chrome`).
-- Live **`PostgreSQL 16`**, **`Valkey 8`**, **`Wazuh`**, **`OpenSearch`**, **`Neo4j CE`**, **`Suricata`**, **`Zeek`**, **`Keycloak`**, **`OpenBao`**, **`MISP`**, **`Shuffle`**, and **`Prometheus`/`Grafana`/`OTel`** servers remain **`BLOCKED`** on this host due to absent `Docker Engine` / `WSL2` / `psql`.
+- Verified live on Windows 11 (`15.43 GB` RAM, `SQLite WAL`, native `Uvicorn` + `React` + `NetworkX` + `Chrome`).
+- Live **`PostgreSQL 16`**, **`Valkey 8`**, **`Wazuh`**, **`OpenSearch`**, **`Neo4j CE`**, **`Suricata`**, **`Zeek`**, **`Keycloak`**, **`OpenBao`**, **`MISP`**, **`Shuffle`**, and **`Prometheus`/`Grafana`/`OTel`** servers remain **`BLOCKED`** on the verification host due to absent `Docker Engine` / `WSL2` / `psql`.
 - Associated Python/JSON adapters (`Wazuh`, `OpenSearch`, `Suricata EVE`, `Zeek`, `Keycloak JWKS`, `STIX/MISP`) remain **`FIXTURE_VERIFIED`** until tested against live containers on Linux.
 
-## 3. Security Tooling Boundaries
-- **Executed Locally:** `Ruff`, `Bandit`, `pip check`, `pip-audit --vulnerability-service osv`, `npm audit --omit=dev`, regex secret hygiene scans, and Playwright passive HTTP/RBAC verification.
-- **`BLOCKED` on Windows Host:** `Gitleaks`, `Semgrep`, `OWASP ZAP`, `Trivy`, `Grype`, `Syft` (`NOT_FOUND` on host PATH). GitHub Actions CI defines `pip-audit`, `npm audit`, `Bandit`, `Ruff`, and tracked-secret guardrails for Linux runners.
+## 3. Security Tooling & Technical Control Boundaries
+- **Executed Locally:** `Ruff`, `Bandit`, `pip check`, `pip-audit` (PyPI & OSV), `npm audit` (runtime & full), `tsc --noEmit`, regex/history hygiene scans, Playwright E2E, and live local HTTP probes.
+- **`BLOCKED` on Windows Host:** `Gitleaks`, `Semgrep`, `OWASP ZAP`, `Trivy`, `Grype`, `Syft`, `OSV-Scanner`, `ESLint` CLI (`NOT_FOUND` on host PATH). GitHub Actions CI defines `pip-audit`, `npm audit`, `Bandit`, `Ruff`, and tracked-secret guardrails for Linux runners.
+- **Residual Laboratory Key Store (`BSX-013`):** Profile A `LOCAL_KEY_STORE_SIM` stores wrapped AES/Ed25519 keys inside SQLite `encryption_key_versions`, `User.mfa_secret` is stored unencrypted in SQLite, and non-production omits a static `JWT_SECRET_KEY` with an ephemeral per-process fallback. Production requires an external KMS/HSM and explicit secrets.
+- **Regex Engine Caveat:** `safe_compile_regex()` rejects nested quantifiers, quantified alternations, backreferences, lookarounds, and excessive wildcards with strict length caps, but Python `re` remains a backtracking NFA engine; true worst-case linear matching requires `google-re2`.
+- **Storage Erasure Caveat:** Overwrite + unlink of plaintext vault blobs in Python removes OS directory references cleanly, but cannot guarantee physical flash cell erasure on SSD wear-leveling hardware or historical SQLite WAL pages.
 
 ## 4. Cryptographic, WORM & Availability Boundaries
 - **Local Anchor Immutability (`FIND-003`):** File-system audit anchors report `is_true_worm=False` / `external_worm_status="NOT_LIVE_VERIFIED"` until backed by S3 Object Lock / hardware WORM.

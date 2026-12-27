@@ -1,9 +1,12 @@
 """Strict Pydantic schemas for Phase 1 IAM, RBAC, and Governance APIs."""
 
+import re
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class StrictSchema(BaseModel):
@@ -20,6 +23,11 @@ class LoginRequest(StrictSchema):
 
 class RefreshRequest(StrictSchema):
     refresh_token: str = Field(min_length=20, max_length=256)
+
+
+class MfaSetupRequest(StrictSchema):
+    current_password: str | None = Field(default=None, min_length=8, max_length=128)
+    current_totp_code: str | None = Field(default=None, min_length=6, max_length=8)
 
 
 class MfaVerifyRequest(StrictSchema):
@@ -60,6 +68,27 @@ class CreateUserRequest(StrictSchema):
     password: str = Field(min_length=12, max_length=128)
     role_names: list[str] = Field(min_length=1, max_length=5)
     is_synthetic: bool = True
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_syntax(cls, v: str) -> str:
+        norm = v.strip().lower()
+        if not _EMAIL_RE.match(norm):
+            raise ValueError("Invalid email address format.")
+        return norm
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_complexity(cls, v: str) -> str:
+        has_upper = any(c.isupper() for c in v)
+        has_lower = any(c.islower() for c in v)
+        has_digit = any(c.isdigit() for c in v)
+        has_sym = any(not c.isalnum() for c in v)
+        if not (has_upper and has_lower and has_digit and has_sym):
+            raise ValueError(
+                "Password must contain uppercase, lowercase, numeric, and special characters."
+            )
+        return v
 
 
 class AssignRolesRequest(StrictSchema):
