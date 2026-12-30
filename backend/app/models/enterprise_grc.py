@@ -469,7 +469,7 @@ class EncryptionKeyVersion(Base):
     purpose: Mapped[str] = mapped_column(String(48), nullable=False)
     algorithm: Mapped[str] = mapped_column(String(32), default="AES-256-GCM", nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
-    wrapped_key_b64: Mapped[str] = mapped_column(String(255), nullable=False)
+    wrapped_key_b64: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="ACTIVE", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False

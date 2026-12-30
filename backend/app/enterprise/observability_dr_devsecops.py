@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit_log
+from app.core.kms import unwrap_dek_material
 from app.core.security import utc_now
 from app.enterprise.zero_trust_crypto_privacy import _get_active_key
 from app.models.banking import LedgerEntry
@@ -298,9 +299,17 @@ def create_encrypted_backup(
     key_row = _get_active_key(db, "BACKUP_AES_GCM")
     nonce = os.urandom(12)
     bcode = f"BKP-{uuid.uuid4().hex[:8].upper()}"
-    ct_bytes = AESGCM(base64.b64decode(key_row.wrapped_key_b64)).encrypt(
-        nonce, pt_bytes, bcode.encode("utf-8")
+    bkp_raw = unwrap_dek_material(
+        db,
+        wrapped_key_b64=key_row.wrapped_key_b64,
+        key_id=key_row.key_id,
+        purpose="BACKUP_AES_GCM",
+        version=key_row.version,
+        actor_user_id=actor_user_id,
+        actor_email=actor_email,
+        audit_access=False,
     )
+    ct_bytes = AESGCM(bkp_raw).encrypt(nonce, pt_bytes, bcode.encode("utf-8"))
     ct_sha = hashlib.sha256(ct_bytes).hexdigest()
 
     storage_key = f"{bcode.lower()}.enc.bin"
@@ -366,7 +375,15 @@ def verify_backup_integrity(db: Session, *, backup_job_id: str) -> dict[str, Any
         select(EncryptionKeyVersion).where(EncryptionKeyVersion.key_id == art.key_id)
     ).scalar_one()
     try:
-        pt = AESGCM(base64.b64decode(key_row.wrapped_key_b64)).decrypt(
+        bkp_raw = unwrap_dek_material(
+            db,
+            wrapped_key_b64=key_row.wrapped_key_b64,
+            key_id=key_row.key_id,
+            purpose="BACKUP_AES_GCM",
+            version=key_row.version,
+            audit_access=True,
+        )
+        pt = AESGCM(bkp_raw).decrypt(
             base64.b64decode(art.nonce_b64), ct_bytes, job.backup_code.encode("utf-8")
         )
     except Exception as exc:
@@ -441,7 +458,17 @@ def approve_and_execute_isolated_restore(
     key_row = db.execute(
         select(EncryptionKeyVersion).where(EncryptionKeyVersion.key_id == art.key_id)
     ).scalar_one()
-    pt = AESGCM(base64.b64decode(key_row.wrapped_key_b64)).decrypt(
+    bkp_raw = unwrap_dek_material(
+        db,
+        wrapped_key_b64=key_row.wrapped_key_b64,
+        key_id=key_row.key_id,
+        purpose="BACKUP_AES_GCM",
+        version=key_row.version,
+        actor_user_id=approver_user_id,
+        actor_email=approver_email,
+        audit_access=True,
+    )
+    pt = AESGCM(bkp_raw).decrypt(
         base64.b64decode(art.nonce_b64),
         _safe_backup_path(art.storage_key).read_bytes(),
         job.backup_code.encode("utf-8"),
@@ -569,9 +596,16 @@ def run_full_application_recovery_drill(
     t0 = time.perf_counter()
     bcode = f"BKP-{uuid.uuid4().hex[:8].upper()}"
     nonce = os.urandom(12)
-    ct_bytes = AESGCM(base64.b64decode(active_bkp_key.wrapped_key_b64)).encrypt(
-        nonce, pt_bytes, bcode.encode("utf-8")
+    bkp_raw = unwrap_dek_material(
+        db,
+        wrapped_key_b64=active_bkp_key.wrapped_key_b64,
+        key_id=active_bkp_key.key_id,
+        purpose="BACKUP_AES_GCM",
+        version=active_bkp_key.version,
+        actor_user_id=requester_id,
+        audit_access=False,
     )
+    ct_bytes = AESGCM(bkp_raw).encrypt(nonce, pt_bytes, bcode.encode("utf-8"))
     _safe_backup_path(f"{bcode.lower()}.enc.bin").write_bytes(ct_bytes)
     pt_sha = hashlib.sha256(pt_bytes).hexdigest()
     ct_sha = hashlib.sha256(ct_bytes).hexdigest()
@@ -618,7 +652,7 @@ def run_full_application_recovery_drill(
     art = db.execute(
         select(BackupArtifact).where(BackupArtifact.backup_job_id == job.id)
     ).scalar_one()
-    pt_restored = AESGCM(base64.b64decode(active_bkp_key.wrapped_key_b64)).decrypt(
+    pt_restored = AESGCM(bkp_raw).decrypt(
         base64.b64decode(art.nonce_b64),
         _safe_backup_path(art.storage_key).read_bytes(),
         bcode.encode("utf-8"),

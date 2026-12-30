@@ -751,10 +751,23 @@ def _check_mfa_step_up(
     if totp_code:
         if not principal.user.mfa_enabled or not principal.user.mfa_secret:
             return False
+        from app.core.kms import KmsError
+        from app.core.mfa_crypto import decrypt_mfa_secret
+
+        try:
+            secret = decrypt_mfa_secret(
+                db,
+                user_id=principal.user.id,
+                stored_value=principal.user.mfa_secret,
+                actor_user_id=principal.user.id,
+                actor_email=principal.user.email,
+            )
+        except KmsError:
+            return False
         return verify_and_consume_totp_step(
             db,
             user_id=principal.user.id,
-            secret=principal.user.mfa_secret,
+            secret=secret,
             code=totp_code,
             purpose="TXN_APPROVAL_STEPUP",
         )

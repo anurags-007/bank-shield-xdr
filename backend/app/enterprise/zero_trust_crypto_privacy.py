@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit_log
 from app.core.config import get_settings
+from app.core.kms import record_key_audit, unwrap_dek_material, wrap_dek_material
 from app.core.security import canonical_sha256, utc_now
 from app.forensics.vault_engine import atomic_write_restricted, resolve_safe_vault_path
 from app.models.banking import BankAccount, Transaction
@@ -349,6 +350,7 @@ def ensure_default_keys_and_secrets(db: Session) -> int:
         ("VAULT_AES_GCM", "AES-256-GCM"),
         ("BACKUP_AES_GCM", "AES-256-GCM"),
         ("AUDIT_SIGNING", "HMAC-SHA256"),
+        ("MFA_SECRET_AES_GCM", "AES-256-GCM"),
     ):
         existing = db.execute(
             select(EncryptionKeyVersion).where(
@@ -357,24 +359,35 @@ def ensure_default_keys_and_secrets(db: Session) -> int:
             )
         ).scalar_one_or_none()
         if existing is None:
-            key_mat = base64.b64encode(os.urandom(32)).decode("ascii")
+            key_id = f"KEY-{purpose[:4]}-V1-{uuid.uuid4().hex[:6].upper()}"
+            raw_dek = os.urandom(32)
+            wrapped_mat = wrap_dek_material(raw_dek, key_id=key_id, purpose=purpose, version=1)
             db.add(
                 EncryptionKeyVersion(
-                    key_id=f"KEY-{purpose[:4]}-V1-{uuid.uuid4().hex[:6].upper()}",
+                    key_id=key_id,
                     purpose=purpose,
                     algorithm=algo,
                     version=1,
-                    wrapped_key_b64=key_mat,
+                    wrapped_key_b64=wrapped_mat,
                     status="ACTIVE",
                 )
+            )
+            record_key_audit(
+                db,
+                action="KEY_CREATED",
+                key_id=key_id,
+                purpose=purpose,
+                outcome="SUCCESS",
+                details={"algorithm": algo, "version": 1},
             )
             created += 1
 
     for sname, backend in (
-        ("jwt_secret_key", "ENV_VAR"),
-        ("vault_aes_gcm_key", "LOCAL_KEY_STORE_SIM (OpenBao optional)"),
-        ("backup_aes_gcm_key", "LOCAL_KEY_STORE_SIM (OpenBao optional)"),
-        ("audit_checkpoint_hmac_key", "LOCAL_KEY_STORE_SIM"),
+        ("jwt_secret_key", "ENV_VAR (Explicit >=256-bit in persistent envs)"),
+        ("vault_aes_gcm_key", "KMS_ENVELOPE_WRAPPED (OS-KEK / OpenBao)"),
+        ("backup_aes_gcm_key", "KMS_ENVELOPE_WRAPPED (OS-KEK / OpenBao)"),
+        ("audit_checkpoint_hmac_key", "KMS_ENVELOPE_WRAPPED (OS-KEK / OpenBao)"),
+        ("mfa_totp_aes_gcm_key", "KMS_ENVELOPE_WRAPPED (OS-KEK / OpenBao)"),
     ):
         ex_s = db.execute(
             select(SecretMetadata).where(SecretMetadata.secret_name == sname)
@@ -414,7 +427,16 @@ def encrypt_vault_evidence(
     pt_sha = hashlib.sha256(pt_bytes).hexdigest()
 
     key_row = _get_active_key(db, "VAULT_AES_GCM")
-    raw_key = base64.b64decode(key_row.wrapped_key_b64)
+    raw_key = unwrap_dek_material(
+        db,
+        wrapped_key_b64=key_row.wrapped_key_b64,
+        key_id=key_row.key_id,
+        purpose="VAULT_AES_GCM",
+        version=key_row.version,
+        actor_user_id=actor_user_id,
+        actor_email=actor_email,
+        audit_access=False,
+    )
     nonce = os.urandom(12)
     ct_bytes = AESGCM(raw_key).encrypt(nonce, pt_bytes, ev.id.encode("utf-8"))
     ct_sha = hashlib.sha256(ct_bytes).hexdigest()
@@ -475,7 +497,14 @@ def decrypt_vault_evidence(
         key_row = db.execute(
             select(EncryptionKeyVersion).where(EncryptionKeyVersion.key_id == meta.key_id)
         ).scalar_one()
-        raw_key = base64.b64decode(key_row.wrapped_key_b64)
+        raw_key = unwrap_dek_material(
+            db,
+            wrapped_key_b64=key_row.wrapped_key_b64,
+            key_id=key_row.key_id,
+            purpose=key_row.purpose,
+            version=key_row.version,
+            audit_access=True,
+        )
 
     nonce = base64.b64decode(meta.nonce_b64)
     pt = AESGCM(raw_key).decrypt(nonce, ct_bytes, evidence_id.encode("utf-8"))
@@ -490,12 +519,15 @@ def rotate_encryption_key(
     """Rotate encryption key version and re-encrypt vault objects with fresh 96-bit nonces."""
     old_key = _get_active_key(db, purpose)
     new_ver = old_key.version + 1
+    new_key_id = f"KEY-{purpose[:4]}-V{new_ver}-{uuid.uuid4().hex[:6].upper()}"
+    new_raw = os.urandom(32)
+    new_wrapped = wrap_dek_material(new_raw, key_id=new_key_id, purpose=purpose, version=new_ver)
     new_key = EncryptionKeyVersion(
-        key_id=f"KEY-{purpose[:4]}-V{new_ver}-{uuid.uuid4().hex[:6].upper()}",
+        key_id=new_key_id,
         purpose=purpose,
         algorithm=old_key.algorithm,
         version=new_ver,
-        wrapped_key_b64=base64.b64encode(os.urandom(32)).decode("ascii"),
+        wrapped_key_b64=new_wrapped,
         status="ACTIVE",
     )
     old_key.status = "ROTATED"
@@ -504,25 +536,50 @@ def rotate_encryption_key(
 
     re_encrypted = 0
     if purpose == "VAULT_AES_GCM":
-        new_raw = base64.b64decode(new_key.wrapped_key_b64)
         metas = db.execute(select(EvidenceEncryptionMetadata)).scalars().all()
         for m in metas:
             pt = decrypt_vault_evidence(db, evidence_id=m.evidence_id)
             nonce = os.urandom(12)
             ct = AESGCM(new_raw).encrypt(nonce, pt, m.evidence_id.encode("utf-8"))
             new_enc_key = f"enc-{uuid.uuid4().hex}.gcm"
-            resolve_safe_vault_path(new_enc_key).write_bytes(ct)
+            atomic_write_restricted(resolve_safe_vault_path(new_enc_key), ct)
             m.key_id = new_key.key_id
             m.nonce_b64 = base64.b64encode(nonce).decode("ascii")
             m.ciphertext_sha256 = hashlib.sha256(ct).hexdigest()
             m.encrypted_storage_key = new_enc_key
             re_encrypted += 1
+    elif purpose == "MFA_SECRET_AES_GCM":
+        from app.core.mfa_crypto import (
+            decrypt_mfa_secret,
+            encrypt_mfa_secret,
+            is_encrypted_mfa_secret,
+        )
 
-    record_audit_log(
+        mfa_users = db.execute(select(User).where(User.mfa_secret.is_not(None))).scalars().all()
+        for u in mfa_users:
+            if not u.mfa_secret or not is_encrypted_mfa_secret(u.mfa_secret):
+                continue
+            pt_secret = decrypt_mfa_secret(
+                db,
+                user_id=u.id,
+                stored_value=u.mfa_secret,
+                actor_user_id=actor_user_id,
+                actor_email=actor_email,
+            )
+            u.mfa_secret = encrypt_mfa_secret(
+                db,
+                user_id=u.id,
+                plaintext_secret=pt_secret,
+                actor_user_id=actor_user_id,
+                actor_email=actor_email,
+            )
+            re_encrypted += 1
+
+    record_key_audit(
         db,
-        action="ENCRYPTION_KEY_ROTATED",
-        resource_type="encryption_key",
-        resource_id=new_key.id,
+        action="KEY_ROTATED",
+        key_id=new_key.key_id,
+        purpose=purpose,
         outcome="SUCCESS",
         actor_user_id=actor_user_id,
         actor_email=actor_email,
@@ -573,7 +630,14 @@ def _ensure_ed25519_signing_key(db: Session) -> EncryptionKeyVersion:
         return existing
 
     wrap_row = _get_active_key(db, "AUDIT_SIGNING")
-    wrap_key = base64.b64decode(wrap_row.wrapped_key_b64)
+    wrap_key = unwrap_dek_material(
+        db,
+        wrapped_key_b64=wrap_row.wrapped_key_b64,
+        key_id=wrap_row.key_id,
+        purpose="AUDIT_SIGNING",
+        version=wrap_row.version,
+        audit_access=False,
+    )
     priv = ed25519.Ed25519PrivateKey.generate()
     priv_pem = priv.private_bytes(
         encoding=serialization.Encoding.PEM,
@@ -620,7 +684,15 @@ def _unwrap_ed25519_private_key(
     wrap_row = db.execute(
         select(EncryptionKeyVersion).where(EncryptionKeyVersion.key_id == env["wrap_key_id"])
     ).scalar_one()
-    priv_pem = AESGCM(base64.b64decode(wrap_row.wrapped_key_b64)).decrypt(
+    wrap_key = unwrap_dek_material(
+        db,
+        wrapped_key_b64=wrap_row.wrapped_key_b64,
+        key_id=wrap_row.key_id,
+        purpose="AUDIT_SIGNING",
+        version=wrap_row.version,
+        audit_access=False,
+    )
+    priv_pem = AESGCM(wrap_key).decrypt(
         base64.b64decode(env["nonce_b64"]),
         base64.b64decode(env["enc_priv_b64"]),
         key_row.key_id.encode("utf-8"),
@@ -655,9 +727,17 @@ def rotate_ed25519_signing_key(
     )
     key_id = f"KEY-ED25-V{new_ver}-{uuid.uuid4().hex[:6].upper()}"
     nonce = os.urandom(12)
-    enc_priv = AESGCM(base64.b64decode(wrap_row.wrapped_key_b64)).encrypt(
-        nonce, priv_pem, key_id.encode("utf-8")
+    wrap_key = unwrap_dek_material(
+        db,
+        wrapped_key_b64=wrap_row.wrapped_key_b64,
+        key_id=wrap_row.key_id,
+        purpose="AUDIT_SIGNING",
+        version=wrap_row.version,
+        actor_user_id=actor_user_id,
+        actor_email=actor_email,
+        audit_access=False,
     )
+    enc_priv = AESGCM(wrap_key).encrypt(nonce, priv_pem, key_id.encode("utf-8"))
     envelope = json.dumps(
         {
             "wrap_key_id": wrap_row.key_id,
@@ -787,9 +867,17 @@ def create_signed_audit_checkpoint(
     }
     raw_manifest = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ed_sig_b64 = base64.b64encode(priv.sign(raw_manifest)).decode("ascii")
-    hmac_sig = hmac.new(
-        base64.b64decode(hmac_key.wrapped_key_b64), raw_manifest, hashlib.sha256
-    ).hexdigest()
+    hmac_raw = unwrap_dek_material(
+        db,
+        wrapped_key_b64=hmac_key.wrapped_key_b64,
+        key_id=hmac_key.key_id,
+        purpose="AUDIT_SIGNING",
+        version=hmac_key.version,
+        actor_user_id=actor_user_id,
+        actor_email=actor_email,
+        audit_access=False,
+    )
+    hmac_sig = hmac.new(hmac_raw, raw_manifest, hashlib.sha256).hexdigest()
 
     chk = AuditCheckpoint(
         checkpoint_code=code,
@@ -896,8 +984,16 @@ def verify_audit_checkpoint(
     key_row = db.execute(
         select(EncryptionKeyVersion).where(EncryptionKeyVersion.key_id == chk.signing_key_id)
     ).scalar_one()
+    hmac_raw = unwrap_dek_material(
+        db,
+        wrapped_key_b64=key_row.wrapped_key_b64,
+        key_id=key_row.key_id,
+        purpose="AUDIT_SIGNING",
+        version=key_row.version,
+        audit_access=False,
+    )
     expected_sig = hmac.new(
-        base64.b64decode(key_row.wrapped_key_b64),
+        hmac_raw,
         chk.manifest_json.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()

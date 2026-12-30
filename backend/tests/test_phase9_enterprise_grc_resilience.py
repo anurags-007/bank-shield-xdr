@@ -323,10 +323,16 @@ def test_zero_trust_oidc_and_pam_break_glass(client: TestClient, db_session: Ses
     mgr_user = db_session.execute(
         select(User).where(User.email == "soc.manager@bankshield.local")
     ).scalar_one()
+    from app.core.mfa_crypto import encrypt_mfa_secret
+
     l3_secret = generate_totp_secret()
     mgr_secret = generate_totp_secret()
-    l3_user.mfa_secret = l3_secret
-    mgr_user.mfa_secret = mgr_secret
+    l3_user.mfa_secret = encrypt_mfa_secret(
+        db_session, user_id=l3_user.id, plaintext_secret=l3_secret
+    )
+    mgr_user.mfa_secret = encrypt_mfa_secret(
+        db_session, user_id=mgr_user.id, plaintext_secret=mgr_secret
+    )
     db_session.commit()
 
     ok_pam = client.post(

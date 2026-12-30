@@ -22,6 +22,8 @@ from app.core.audit import record_audit_log
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.events import emit_security_event
+from app.core.kms import KmsAccessDeniedError, ProviderOutageError
+from app.core.mfa_crypto import decrypt_mfa_secret, encrypt_mfa_secret
 from app.core.rbac import (
     AuthenticatedPrincipal,
     get_current_principal,
@@ -48,6 +50,33 @@ def _client_meta(request: Request) -> tuple[str, str, str]:
     user_agent = (request.headers.get("user-agent") or "unknown")[:250]
     corr_id = getattr(request.state, "correlation_id", "unknown")
     return ip_addr, user_agent, corr_id
+
+
+def _decrypt_user_mfa_or_fail(
+    db: Session,
+    *,
+    user: User,
+    correlation_id: str,
+) -> str:
+    try:
+        return decrypt_mfa_secret(
+            db,
+            user_id=user.id,
+            stored_value=user.mfa_secret,
+            actor_user_id=user.id,
+            actor_email=user.email,
+            correlation_id=correlation_id,
+        )
+    except ProviderOutageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Key management provider unavailable; MFA verification failed closed.",
+        ) from exc
+    except KmsAccessDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="MFA secret could not be verified.",
+        ) from exc
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -189,10 +218,15 @@ def login(
                 detail="MFA_REQUIRED",
                 headers={"X-MFA-Required": "true"},
             )
-        if not user.mfa_secret or not verify_and_consume_totp_step(
+        decrypted_secret = (
+            _decrypt_user_mfa_or_fail(db, user=user, correlation_id=corr_id)
+            if user.mfa_secret
+            else ""
+        )
+        if not decrypted_secret or not verify_and_consume_totp_step(
             db,
             user_id=user.id,
-            secret=user.mfa_secret,
+            secret=decrypted_secret,
             code=payload.totp_code,
             purpose="AUTH_LOGIN",
         ):
@@ -501,16 +535,21 @@ def setup_mfa(
     ip_addr, _, corr_id = _client_meta(request)
 
     if principal.user.mfa_enabled:
+        decrypted_current = (
+            _decrypt_user_mfa_or_fail(db, user=principal.user, correlation_id=corr_id)
+            if principal.user.mfa_secret
+            else ""
+        )
         if (
             payload is None
             or not payload.current_password
             or not verify_password(payload.current_password, principal.user.password_hash)
             or not payload.current_totp_code
-            or not principal.user.mfa_secret
+            or not decrypted_current
             or not verify_and_consume_totp_step(
                 db,
                 user_id=principal.user.id,
-                secret=principal.user.mfa_secret,
+                secret=decrypted_current,
                 code=payload.current_totp_code,
                 purpose="MFA_RESET",
             )
@@ -537,7 +576,14 @@ def setup_mfa(
 
     secret = generate_totp_secret()
     was_reset = bool(principal.user.mfa_enabled)
-    principal.user.mfa_secret = secret
+    principal.user.mfa_secret = encrypt_mfa_secret(
+        db,
+        user_id=principal.user.id,
+        plaintext_secret=secret,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        correlation_id=corr_id,
+    )
     principal.user.mfa_enabled = False
     if was_reset:
         # Revoke all other sessions on MFA re-enrollment reset
@@ -581,7 +627,8 @@ def verify_and_enable_mfa(
         raise HTTPException(status_code=400, detail="MFA is already enabled on this account.")
     if not principal.user.mfa_secret:
         raise HTTPException(status_code=400, detail="MFA setup has not been initiated.")
-    if not verify_totp_code(principal.user.mfa_secret, payload.totp_code):
+    decrypted_secret = _decrypt_user_mfa_or_fail(db, user=principal.user, correlation_id=corr_id)
+    if not verify_totp_code(decrypted_secret, payload.totp_code):
         raise HTTPException(status_code=400, detail="Invalid TOTP verification code.")
 
     principal.user.mfa_enabled = True

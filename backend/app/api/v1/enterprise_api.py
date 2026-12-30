@@ -174,10 +174,25 @@ def _verify_optional_totp(
         return bool(principal.mfa_verified)
     user = db.get(User, principal.user.id)
     if user and user.mfa_secret:
+        from app.core.kms import KmsError
+        from app.core.mfa_crypto import decrypt_mfa_secret
+
+        try:
+            secret = decrypt_mfa_secret(
+                db,
+                user_id=user.id,
+                stored_value=user.mfa_secret,
+                actor_user_id=user.id,
+                actor_email=user.email,
+            )
+        except KmsError as exc:
+            raise HTTPException(
+                status_code=503, detail="MFA verification unavailable (KMS fail-closed)."
+            ) from exc
         if not verify_and_consume_totp_step(
             db,
             user_id=user.id,
-            secret=user.mfa_secret,
+            secret=secret,
             code=mfa_code,
             purpose="ENTERPRISE_STEPUP",
         ):

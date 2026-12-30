@@ -107,9 +107,11 @@ def test_phase12_redesigned_ui_all_routes_themes_responsive_and_24_screenshots(
         run_temporal_correlation_pass(s, window_hours=168)
         consolidate_matches_into_investigations(s)
 
+        from app.core.mfa_crypto import encrypt_mfa_secret
+
         aud = s.execute(select(User).where(User.email == "auditor@bankshield.local")).scalar_one()
         aud_secret = generate_totp_secret()
-        aud.mfa_secret = aud_secret
+        aud.mfa_secret = encrypt_mfa_secret(s, user_id=aud.id, plaintext_secret=aud_secret)
         aud.mfa_enabled = True
         s.commit()
 

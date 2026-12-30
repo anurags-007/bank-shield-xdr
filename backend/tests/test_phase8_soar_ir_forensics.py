@@ -390,8 +390,12 @@ def test_dual_control_mfa_stepup_tamper_replay_hold_verification_and_compensatio
     mgr_user = db_session.execute(
         select(User).where(User.email == "soc.manager@bankshield.local")
     ).scalar_one()
+    from app.core.mfa_crypto import encrypt_mfa_secret
+
     secret = generate_totp_secret()
-    mgr_user.mfa_secret = secret
+    mgr_user.mfa_secret = encrypt_mfa_secret(
+        db_session, user_id=mgr_user.id, plaintext_secret=secret
+    )
     mgr_user.mfa_enabled = True
 
     c = Customer(

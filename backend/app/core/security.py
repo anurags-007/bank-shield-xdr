@@ -81,15 +81,25 @@ def create_access_token(
         "iat": int(now.timestamp()),
         "exp": int(expire.timestamp()),
     }
-    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    signing_key = (
+        settings.jwt_private_key_pem
+        if settings.jwt_algorithm == "RS256"
+        else settings.jwt_secret_key
+    )
+    return jwt.encode(payload, signing_key, algorithm=settings.jwt_algorithm)
 
 
 def decode_access_token(token: str) -> dict[str, Any]:
-    """Decode and validate an access JWT."""
+    """Decode and validate an access JWT with strict algorithm & key-type separation."""
     settings = get_settings()
+    verify_key = (
+        settings.jwt_public_key_pem
+        if settings.jwt_algorithm == "RS256"
+        else settings.jwt_secret_key
+    )
     payload = jwt.decode(
         token,
-        settings.jwt_secret_key,
+        verify_key,
         algorithms=[settings.jwt_algorithm],
         options={"require": ["exp", "iat", "sub", "sid", "type"]},
     )

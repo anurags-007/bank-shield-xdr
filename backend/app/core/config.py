@@ -4,7 +4,7 @@ import secrets
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -37,9 +37,24 @@ class Settings(BaseSettings):
     # JWT & Auth
     jwt_secret_key: str = Field(default_factory=_default_ephemeral_secret)
     jwt_algorithm: str = "HS256"
+    jwt_private_key_pem: str = ""
+    jwt_public_key_pem: str = ""
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
     mfa_issuer_name: str = "BANK-SHIELD-XDR"
+
+    # KMS / Key Management (Phase 17A)
+    kms_provider: str = "local"  # "local" (Profile A) or "openbao" (Profile B)
+    master_kek_b64: str = ""
+    master_key_file: str = "./data/.master_kek.bin"
+    openbao_addr: str = ""
+    openbao_token: str = ""
+    openbao_role_id: str = ""
+    openbao_secret_id: str = ""
+    openbao_transit_mount: str = "transit"
+    openbao_transit_key: str = "bankshield-kek"
+    openbao_ca_cert: str = ""
+    openbao_timeout_seconds: float = 3.0
 
     # Security Controls
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
@@ -56,14 +71,51 @@ class Settings(BaseSettings):
     @classmethod
     def validate_jwt_secret(cls, v: str, info) -> str:
         app_env = (info.data.get("app_env") or "development").lower()
-        if v.startswith("CHANGE_ME") or len(v) < 32:
-            if app_env == "production":
+        profile = (info.data.get("deployment_profile") or "profile-a-lightweight").lower()
+        is_persistent = app_env in {"production", "staging"} or "profile-b" in profile
+
+        lower_v = v.lower()
+        bad_markers = (
+            "change_me",
+            "dev-only",
+            "changeme",
+            "default-secret",
+            "example",
+            "test-secret",
+        )
+        is_placeholder = any(m in lower_v for m in bad_markers)
+        # Require >= 32 chars (256-bit) and non-degenerate character diversity (>= 12 unique chars)
+        low_entropy = len(v) < 32 or len(set(v)) < 12
+
+        if is_placeholder or low_entropy:
+            if is_persistent:
                 raise ValueError(
-                    "JWT_SECRET_KEY must be at least 32 characters and not a "
-                    "placeholder in production."
+                    "JWT_SECRET_KEY must be an explicitly provisioned, high-entropy "
+                    "secret (>= 32 chars, >= 12 unique chars, non-placeholder) in "
+                    "staging, production, and Profile B deployments."
                 )
             return _default_ephemeral_secret()
         return v
+
+    @field_validator("jwt_algorithm")
+    @classmethod
+    def validate_jwt_algorithm(cls, v: str) -> str:
+        alg = v.strip().upper()
+        if alg not in {"HS256", "RS256"}:
+            raise ValueError("Unsupported JWT algorithm; only HS256 and RS256 are allowed.")
+        return alg
+
+    @model_validator(mode="after")
+    def validate_jwt_key_material(self) -> "Settings":
+        if self.jwt_algorithm == "RS256":
+            priv = self.jwt_private_key_pem.strip()
+            pub = self.jwt_public_key_pem.strip()
+            if "BEGIN " not in priv or "BEGIN PUBLIC KEY" not in pub:
+                raise ValueError(
+                    "RS256 requires explicit asymmetric PEM keys "
+                    "(jwt_private_key_pem and jwt_public_key_pem)."
+                )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:
