@@ -1,0 +1,622 @@
+#![forbid(unsafe_code)]
+//! BANK-SHIELD XDR 2.0 — Core Safe Rust Security Engine (`bsx-core`).
+//!
+//! Provides linear-time SIEM rule evaluation, ReDoS-guarded regex compilation,
+//! Aho-Corasick multi-pattern IOC matching, bounded JSON/Syslog normalization
+//! with sensitive-field redaction, and SHA-256 evidence hashing.
+
+use aho_corasick::AhoCorasickBuilder;
+use rayon::prelude::*;
+use regex::{Regex, RegexBuilder};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use thiserror::Error;
+
+pub const ENGINE_VERSION: &str = "2.0.0-rust";
+pub const MAX_REGEX_LEN: usize = 128;
+pub const MAX_REGEX_INPUT_LEN: usize = 1024;
+pub const MAX_CONDITION_DEPTH: usize = 8;
+pub const MAX_REDACT_DEPTH: usize = 6;
+pub const MAX_LIST_ITEMS: usize = 100;
+
+const SENSITIVE_FIELD_PATTERNS: &[&str] = &[
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "authorization",
+    "api_key",
+    "apikey",
+    "private_key",
+    "mfa_secret",
+    "totp",
+    "pin",
+    "cvv",
+    "card_number",
+    "aadhaar",
+];
+
+#[derive(Debug, Error)]
+pub enum BsxError {
+    #[error("Rule parse error: {0}")]
+    RuleParse(String),
+    #[error("Invalid JSON payload: {0}")]
+    InvalidJson(#[from] serde_json::Error),
+    #[error("Input size limit exceeded: {0}")]
+    InputTooLarge(String),
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct RuleDefinition {
+    pub rule_code: String,
+    pub conditions: Value,
+}
+
+#[derive(Debug, Clone)]
+pub enum CompiledCondition {
+    AllOf(Vec<CompiledCondition>),
+    AnyOf(Vec<CompiledCondition>),
+    Not(Box<CompiledCondition>),
+    Predicate {
+        field_parts: Vec<String>,
+        is_metadata: bool,
+        op: PredicateOp,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub enum PredicateOp {
+    Exists,
+    Equals(Value),
+    NotEquals(Value),
+    In(Vec<Value>),
+    Contains(String),
+    StartsWith(String),
+    EndsWith(String),
+    Regex(Regex),
+    Gt(f64),
+    Gte(f64),
+    Lt(f64),
+    Lte(f64),
+}
+
+#[derive(Debug, Clone)]
+pub struct CompiledRule {
+    pub rule_code: String,
+    pub condition: CompiledCondition,
+}
+
+/// Structural ReDoS & extension guard matching Python `rule_engine.py`.
+pub fn check_regex_safety(pattern: &str) -> Result<(), BsxError> {
+    if pattern.chars().count() > MAX_REGEX_LEN {
+        return Err(BsxError::RuleParse(format!(
+            "Regex pattern exceeds {MAX_REGEX_LEN} characters."
+        )));
+    }
+    #[derive(Clone, Copy)]
+    struct Frame {
+        has_quant: bool,
+        has_alt: bool,
+    }
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut stack: Vec<Frame> = Vec::new();
+    let mut i = 0;
+    let mut escaped = false;
+    let mut in_char_class = false;
+    let mut unbounded_quants = 0usize;
+
+    while i < chars.len() {
+        let ch = chars[i];
+        if escaped {
+            if ch.is_ascii_digit() && ch != '0' {
+                return Err(BsxError::RuleParse(
+                    "Regex backreferences (\\1-\\9) rejected (ReDoS guard).".into(),
+                ));
+            }
+            escaped = false;
+            i += 1;
+            continue;
+        }
+        if ch == '\\' {
+            escaped = true;
+            i += 1;
+            continue;
+        }
+        if ch == '[' && !in_char_class {
+            in_char_class = true;
+            i += 1;
+            continue;
+        }
+        if ch == ']' && in_char_class {
+            in_char_class = false;
+            i += 1;
+            continue;
+        }
+        if in_char_class {
+            i += 1;
+            continue;
+        }
+        if ch == '(' {
+            if i + 1 < chars.len()
+                && chars[i + 1] == '?'
+                && !(i + 2 < chars.len() && chars[i + 2] == ':')
+            {
+                return Err(BsxError::RuleParse(
+                    "Regex lookarounds and extension groups rejected (ReDoS guard).".into(),
+                ));
+            }
+            stack.push(Frame {
+                has_quant: false,
+                has_alt: false,
+            });
+            i += 1;
+            continue;
+        }
+        if ch == '|' {
+            if let Some(top) = stack.last_mut() {
+                top.has_alt = true;
+            }
+            i += 1;
+            continue;
+        }
+        if ch == ')' {
+            let group = stack.pop().unwrap_or(Frame {
+                has_quant: false,
+                has_alt: false,
+            });
+            let is_rep = i + 1 < chars.len() && matches!(chars[i + 1], '+' | '*' | '{' | '?');
+            if is_rep && (group.has_quant || group.has_alt) {
+                return Err(BsxError::RuleParse(
+                    "Nested quantifier or quantified alternation rejected (ReDoS guard).".into(),
+                ));
+            }
+            if let Some(top) = stack.last_mut() {
+                if group.has_quant || is_rep {
+                    top.has_quant = true;
+                }
+                if group.has_alt {
+                    top.has_alt = true;
+                }
+            }
+            i += 1;
+            continue;
+        }
+        if ch == '+' || ch == '*' {
+            unbounded_quants += 1;
+            if unbounded_quants > 3 {
+                return Err(BsxError::RuleParse(
+                    "Excessive unbounded quantifiers rejected (ReDoS guard).".into(),
+                ));
+            }
+            if let Some(top) = stack.last_mut() {
+                top.has_quant = true;
+            }
+        } else if ch == '?' {
+            if let Some(top) = stack.last_mut() {
+                top.has_quant = true;
+            }
+        } else if ch == '{' {
+            if let Some(rel_close) = chars[i + 1..].iter().position(|&c| c == '}') {
+                if chars[i + 1..i + 1 + rel_close]
+                    .iter()
+                    .any(|c| c.is_ascii_digit())
+                {
+                    if let Some(top) = stack.last_mut() {
+                        top.has_quant = true;
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+pub fn safe_compile_regex(pattern: &str) -> Result<Regex, BsxError> {
+    check_regex_safety(pattern)?;
+    RegexBuilder::new(pattern)
+        .case_insensitive(true)
+        .size_limit(1 << 20)
+        .dfa_size_limit(1 << 20)
+        .build()
+        .map_err(|e| BsxError::RuleParse(format!("Invalid regex pattern: {e}")))
+}
+
+fn value_to_string_lossy(v: &Value) -> String {
+    match v {
+        Value::Null => "None".to_string(),
+        Value::Bool(true) => "True".to_string(),
+        Value::Bool(false) => "False".to_string(),
+        Value::Number(n) => n.to_string(),
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+fn value_to_f64(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.trim().parse::<f64>().ok(),
+        _ => None,
+    }
+}
+
+pub fn compile_condition(node: &Value, depth: usize) -> Result<CompiledCondition, BsxError> {
+    if depth > MAX_CONDITION_DEPTH {
+        return Err(BsxError::RuleParse(
+            "Condition tree exceeds max nesting depth (8).".into(),
+        ));
+    }
+    let obj = node
+        .as_object()
+        .ok_or_else(|| BsxError::RuleParse("Condition node must be an object.".into()))?;
+
+    if let Some(children) = obj.get("all_of") {
+        let arr = children
+            .as_array()
+            .ok_or_else(|| BsxError::RuleParse("'all_of' must be an array.".into()))?;
+        let mut compiled = Vec::with_capacity(arr.len());
+        for c in arr {
+            compiled.push(compile_condition(c, depth + 1)?);
+        }
+        return Ok(CompiledCondition::AllOf(compiled));
+    }
+    if let Some(children) = obj.get("any_of") {
+        let arr = children
+            .as_array()
+            .ok_or_else(|| BsxError::RuleParse("'any_of' must be an array.".into()))?;
+        let mut compiled = Vec::with_capacity(arr.len());
+        for c in arr {
+            compiled.push(compile_condition(c, depth + 1)?);
+        }
+        return Ok(CompiledCondition::AnyOf(compiled));
+    }
+    if let Some(child) = obj.get("not") {
+        return Ok(CompiledCondition::Not(Box::new(compile_condition(
+            child,
+            depth + 1,
+        )?)));
+    }
+
+    let op_str = obj
+        .get("op")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| BsxError::RuleParse("Unsupported or missing rule operator.".into()))?;
+    let field = obj.get("field").and_then(|v| v.as_str()).unwrap_or("");
+    let expected = obj.get("value").cloned().unwrap_or(Value::Null);
+
+    let (is_metadata, field_parts) = if let Some(rest) = field.strip_prefix("metadata.") {
+        (
+            true,
+            rest.split('.').map(ToString::to_string).collect::<Vec<_>>(),
+        )
+    } else {
+        (false, vec![field.to_string()])
+    };
+
+    let op = match op_str {
+        "exists" => PredicateOp::Exists,
+        "equals" => PredicateOp::Equals(expected),
+        "not_equals" => PredicateOp::NotEquals(expected),
+        "in" => {
+            let list = expected.as_array().cloned().unwrap_or_default();
+            PredicateOp::In(list)
+        }
+        "contains" => PredicateOp::Contains(value_to_string_lossy(&expected).to_lowercase()),
+        "startswith" => PredicateOp::StartsWith(value_to_string_lossy(&expected).to_lowercase()),
+        "endswith" => PredicateOp::EndsWith(value_to_string_lossy(&expected).to_lowercase()),
+        "regex" => {
+            let pat = value_to_string_lossy(&expected);
+            PredicateOp::Regex(safe_compile_regex(&pat)?)
+        }
+        "gt" | "gte" | "lt" | "lte" => {
+            let num = value_to_f64(&expected).unwrap_or(f64::NAN);
+            match op_str {
+                "gt" => PredicateOp::Gt(num),
+                "gte" => PredicateOp::Gte(num),
+                "lt" => PredicateOp::Lt(num),
+                _ => PredicateOp::Lte(num),
+            }
+        }
+        other => {
+            return Err(BsxError::RuleParse(format!(
+                "Unsupported rule operator: {other}"
+            )))
+        }
+    };
+
+    Ok(CompiledCondition::Predicate {
+        field_parts,
+        is_metadata,
+        op,
+    })
+}
+
+pub fn compile_rules(defs: &[RuleDefinition]) -> Result<Vec<CompiledRule>, BsxError> {
+    let mut out = Vec::with_capacity(defs.len());
+    for d in defs {
+        out.push(CompiledRule {
+            rule_code: d.rule_code.clone(),
+            condition: compile_condition(&d.conditions, 0)?,
+        });
+    }
+    Ok(out)
+}
+
+fn resolve_field<'a>(event: &'a Value, is_metadata: bool, parts: &[String]) -> Option<&'a Value> {
+    let obj = event.as_object()?;
+    if is_metadata {
+        let mut cur = obj.get("metadata")?;
+        for part in parts {
+            cur = cur.as_object()?.get(part.as_str())?;
+        }
+        Some(cur)
+    } else {
+        obj.get(parts.first()?.as_str())
+    }
+}
+
+fn values_equal_ci(actual: &Value, expected: &Value) -> bool {
+    match (actual, expected) {
+        (Value::String(a), Value::String(e)) => a.to_lowercase() == e.to_lowercase(),
+        (Value::Number(a), Value::Number(e)) => {
+            if let (Some(ai), Some(ei)) = (a.as_i64(), e.as_i64()) {
+                ai == ei
+            } else if let (Some(af), Some(ef)) = (a.as_f64(), e.as_f64()) {
+                af == ef
+            } else {
+                false
+            }
+        }
+        _ => actual == expected,
+    }
+}
+
+pub fn evaluate_condition(event: &Value, cond: &CompiledCondition) -> bool {
+    match cond {
+        CompiledCondition::AllOf(children) => children.iter().all(|c| evaluate_condition(event, c)),
+        CompiledCondition::AnyOf(children) => children.iter().any(|c| evaluate_condition(event, c)),
+        CompiledCondition::Not(child) => !evaluate_condition(event, child),
+        CompiledCondition::Predicate {
+            field_parts,
+            is_metadata,
+            op,
+        } => {
+            let actual_opt = resolve_field(event, *is_metadata, field_parts);
+            if matches!(op, PredicateOp::Exists) {
+                return matches!(actual_opt, Some(v) if !v.is_null());
+            }
+            let Some(actual) = actual_opt else {
+                return false;
+            };
+            if actual.is_null() {
+                return false;
+            }
+            match op {
+                PredicateOp::Exists => true,
+                PredicateOp::Equals(exp) => values_equal_ci(actual, exp),
+                PredicateOp::NotEquals(exp) => actual != exp,
+                PredicateOp::In(list) => {
+                    if let Some(a_str) = actual.as_str() {
+                        let a_low = a_str.to_lowercase();
+                        list.iter()
+                            .any(|item| value_to_string_lossy(item).to_lowercase() == a_low)
+                    } else {
+                        list.iter().any(|item| actual == item)
+                    }
+                }
+                PredicateOp::Contains(exp_low) => value_to_string_lossy(actual)
+                    .to_lowercase()
+                    .contains(exp_low),
+                PredicateOp::StartsWith(exp_low) => value_to_string_lossy(actual)
+                    .to_lowercase()
+                    .starts_with(exp_low),
+                PredicateOp::EndsWith(exp_low) => value_to_string_lossy(actual)
+                    .to_lowercase()
+                    .ends_with(exp_low),
+                PredicateOp::Regex(re) => {
+                    let s = value_to_string_lossy(actual);
+                    let bounded: String = s.chars().take(MAX_REGEX_INPUT_LEN).collect();
+                    re.is_match(&bounded)
+                }
+                PredicateOp::Gt(e)
+                | PredicateOp::Gte(e)
+                | PredicateOp::Lt(e)
+                | PredicateOp::Lte(e) => {
+                    if e.is_nan() {
+                        return false;
+                    }
+                    let Some(a) = value_to_f64(actual) else {
+                        return false;
+                    };
+                    match op {
+                        PredicateOp::Gt(_) => a > *e,
+                        PredicateOp::Gte(_) => a >= *e,
+                        PredicateOp::Lt(_) => a < *e,
+                        PredicateOp::Lte(_) => a <= *e,
+                        _ => false,
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn evaluate_rules_for_event(rules: &[CompiledRule], event: &Value) -> Vec<String> {
+    rules
+        .iter()
+        .filter(|r| evaluate_condition(event, &r.condition))
+        .map(|r| r.rule_code.clone())
+        .collect()
+}
+
+pub fn evaluate_rules_for_batch(rules: &[CompiledRule], events: &[Value]) -> Vec<Vec<String>> {
+    if events.len() >= 256 {
+        events
+            .par_iter()
+            .map(|ev| evaluate_rules_for_event(rules, ev))
+            .collect()
+    } else {
+        events
+            .iter()
+            .map(|ev| evaluate_rules_for_event(rules, ev))
+            .collect()
+    }
+}
+
+pub fn match_iocs_batch(
+    patterns: &[String],
+    texts: &[String],
+) -> Result<Vec<Vec<usize>>, BsxError> {
+    let ac = AhoCorasickBuilder::new()
+        .ascii_case_insensitive(true)
+        .build(patterns)
+        .map_err(|e| BsxError::RuleParse(format!("Failed to build IOC matcher: {e}")))?;
+
+    Ok(texts
+        .par_iter()
+        .map(|t| {
+            let mut ids: Vec<usize> = ac.find_iter(t).map(|m| m.pattern().as_usize()).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            ids
+        })
+        .collect())
+}
+
+pub fn sanitize_text(val: &str, max_len: usize) -> String {
+    let cleaned: String = val
+        .chars()
+        .map(|c| {
+            if matches!(c, '\r' | '\n' | '\x00'..='\x08' | '\x0b' | '\x0c' | '\x0e'..='\x1f') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    cleaned.trim().chars().take(max_len).collect()
+}
+
+pub fn redact_sensitive_value(val: &Value, depth: usize) -> Value {
+    if depth > MAX_REDACT_DEPTH {
+        return Value::String("[DEPTH_LIMIT]".into());
+    }
+    match val {
+        Value::Object(map) => {
+            let mut out = serde_json::Map::with_capacity(map.len());
+            for (k, v) in map {
+                let low = k.to_lowercase();
+                if SENSITIVE_FIELD_PATTERNS.iter().any(|p| low.contains(p)) {
+                    out.insert(k.clone(), Value::String("[REDACTED]".into()));
+                } else {
+                    out.insert(k.clone(), redact_sensitive_value(v, depth + 1));
+                }
+            }
+            Value::Object(out)
+        }
+        Value::Array(arr) => Value::Array(
+            arr.iter()
+                .take(MAX_LIST_ITEMS)
+                .map(|item| redact_sensitive_value(item, depth + 1))
+                .collect(),
+        ),
+        Value::String(s) => Value::String(sanitize_text(s, 1000)),
+        other => other.clone(),
+    }
+}
+
+pub fn parse_syslog_line(line: &str) -> Result<Value, BsxError> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return Err(BsxError::RuleParse("Empty syslog line.".into()));
+    }
+    if trimmed.len() > 16_384 {
+        return Err(BsxError::InputTooLarge(
+            "Syslog line exceeds 16 KiB.".into(),
+        ));
+    }
+    let (pri, rest) = if let Some(after_lt) = trimmed.strip_prefix('<') {
+        if let Some(gt_idx) = after_lt.find('>') {
+            let pri_val = after_lt[..gt_idx].parse::<u16>().ok();
+            (pri_val, after_lt[gt_idx + 1..].trim_start())
+        } else {
+            (None, trimmed)
+        }
+    } else {
+        (None, trimmed)
+    };
+    let severity = match pri.map(|p| p % 8) {
+        Some(0..=2) => "CRITICAL",
+        Some(3) => "HIGH",
+        Some(4) => "MEDIUM",
+        Some(5..=6) => "LOW",
+        _ => "INFO",
+    };
+    Ok(serde_json::json!({
+        "source_type": "syslog",
+        "severity": severity,
+        "syslog_pri": pri,
+        "summary": sanitize_text(rest, 255),
+        "raw_sanitized": sanitize_text(rest, 1000),
+    }))
+}
+
+pub fn sha256_hex(data: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(data);
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn redos_patterns_rejected() {
+        assert!(safe_compile_regex("(a+)+").is_err());
+        assert!(safe_compile_regex("(a|aa)+").is_err());
+        assert!(safe_compile_regex(r"(a)\1").is_err());
+        assert!(safe_compile_regex("(?=abc)a").is_err());
+        assert!(safe_compile_regex(r"(?:failed|denied).*(?:login|token)").is_ok());
+    }
+
+    #[test]
+    fn rule_eval_and_metadata_path() {
+        let defs = vec![RuleDefinition {
+            rule_code: "R-AUTH-1".into(),
+            conditions: json!({
+                "all_of": [
+                    {"field": "category", "op": "equals", "value": "auth"},
+                    {"field": "metadata.src_ip", "op": "startswith", "value": "10.0."},
+                    {"field": "summary", "op": "regex", "value": "(?:failed|denied).*login"}
+                ]
+            }),
+        }];
+        let compiled = compile_rules(&defs).unwrap();
+        let ev = json!({
+            "category": "AUTH",
+            "summary": "Failed Login from 10.0.0.5",
+            "metadata": {"src_ip": "10.0.0.5"}
+        });
+        assert_eq!(evaluate_rules_for_event(&compiled, &ev), vec!["R-AUTH-1"]);
+    }
+
+    #[test]
+    fn redaction_and_syslog() {
+        let raw = json!({"user": "alice", "mfa_secret": "JBSWY3DPEHPK3PXP", "nested": {"api_key": "xyz"}});
+        let red = redact_sensitive_value(&raw, 0);
+        assert_eq!(red["mfa_secret"], "[REDACTED]");
+        assert_eq!(red["nested"]["api_key"], "[REDACTED]");
+        let sys = parse_syslog_line("<34>Dec 30 12:00:00 host app: failed login\n").unwrap();
+        assert_eq!(sys["severity"], "CRITICAL");
+    }
+}

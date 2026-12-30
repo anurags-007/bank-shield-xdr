@@ -37,3 +37,10 @@ security/audit/
 # OS
 .DS_Store
 Thumbs.db
+
+# Polyglot Rust & Go build/runtime artifacts
+services/rust-security-engine/target/
+services/go-telemetry/data/
+*.exe
+*.pyd
+*.so

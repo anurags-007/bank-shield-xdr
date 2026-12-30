@@ -80,10 +80,49 @@ jobs:
           npm test
           npm run build
 
+  rust-security-and-tests:
+    name: Rust Security Engine (fmt, clippy, test, Cargo.lock)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup Python 3.12 for PyO3
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Verify Rust formatting, Clippy, and unit tests
+        run: |
+          cd services/rust-security-engine
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test --locked -p bsx-core
+
+  go-telemetry-and-tests:
+    name: Go Telemetry Engine (gofmt, go vet, go test -race)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup Go 1.24+
+        uses: actions/setup-go@0a12ed9d6a96ab950c8f026ed9f722fe0da7ef32 # v5
+        with:
+          go-version: "1.24"
+      - name: Verify gofmt, go vet, and race-enabled tests
+        run: |
+          cd services/go-telemetry
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+          go build ./cmd/collector
+
   release-hygiene-and-docs:
     name: Release Manifest, Checksums, SBOM & Documentation Check
     runs-on: ubuntu-24.04
-    needs: [backend-security-and-tests, frontend-security-and-build]
+    needs: [backend-security-and-tests, frontend-security-and-build, rust-security-and-tests, go-telemetry-and-tests]
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

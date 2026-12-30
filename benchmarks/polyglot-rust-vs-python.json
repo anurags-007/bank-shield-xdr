@@ -1,0 +1,52 @@
+{
+  "hardware": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",
+    "cpu_count": 22,
+    "python_version": "3.12.10",
+    "rust_engine_version": "2.0.0-rust"
+  },
+  "rules_count": 84,
+  "workloads": {
+    "10000": {
+      "python_measured_events": 10000,
+      "python_elapsed_sec": 13.145,
+      "python_eps": 760.7,
+      "python_chunk_1000_p50_ms": 1344.73,
+      "python_chunk_1000_p95_ms": 1457.68,
+      "python_chunk_1000_p99_ms": 1514.75,
+      "python_peak_tracemalloc_mib": 0.006,
+      "rust_measured_events": 10000,
+      "rust_elapsed_sec": 0.4919,
+      "rust_eps": 20329.6,
+      "rust_chunk_1000_p50_ms": 47.1,
+      "rust_chunk_1000_p95_ms": 57.68,
+      "rust_chunk_1000_p99_ms": 60.33,
+      "rust_peak_tracemalloc_mib": 1.523,
+      "speedup_eps_ratio": 26.72,
+      "equivalent_rule_matches": true,
+      "rust_total_matches": 112000,
+      "python_scaled_matches": 112000
+    },
+    "100000": {
+      "python_measured_events": 10000,
+      "python_elapsed_sec": 12.7688,
+      "python_eps": 783.2,
+      "python_chunk_1000_p50_ms": 1283.23,
+      "python_chunk_1000_p95_ms": 1399.39,
+      "python_chunk_1000_p99_ms": 1416.74,
+      "python_peak_tracemalloc_mib": 0.002,
+      "rust_measured_events": 100000,
+      "rust_elapsed_sec": 5.7316,
+      "rust_eps": 17447.2,
+      "rust_chunk_1000_p50_ms": 56.63,
+      "rust_chunk_1000_p95_ms": 63.35,
+      "rust_chunk_1000_p99_ms": 70.07,
+      "rust_peak_tracemalloc_mib": 1.527,
+      "speedup_eps_ratio": 22.28,
+      "equivalent_rule_matches": true,
+      "rust_total_matches": 1120000,
+      "python_scaled_matches": 1120000
+    }
+  }
+}
