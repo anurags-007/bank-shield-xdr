@@ -214,4 +214,4 @@ def test_mfa_malformed_key_id_audit_isolation_and_seed_stdout_safety(
     # Seed return value must never include cleartext generated password
     res = seed_rbac_and_users(db_session)
     assert "generated_password" not in res
-    assert "ephemeral_password_generated" in res
+    assert "ephemeral_credential_initialized" in res
