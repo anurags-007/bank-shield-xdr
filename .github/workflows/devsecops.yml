@@ -204,8 +204,8 @@ jobs:
                   assert all(ex.map(_worker, range(16)))
               # Verify audit chain integrity on PG16
               with SessionLocal() as s:
-                  ok_chain, cnt, _ = verify_audit_chain(s)
-                  assert ok_chain and cnt > 0
+                  res_chain = verify_audit_chain(s)
+                  assert res_chain['valid'] and res_chain['total_checked'] > 0
           # Behavioral Valkey 8 rate-limit & cache invalidation
           c = redis.from_url('redis://127.0.0.1:6379/0')
           assert c.ping()
