@@ -51,8 +51,8 @@ def build_markdown(
 
     md = f"""# BANK-SHIELD XDR 3.0 — Final Security Closure, Real Dataset Validation & Live Deployment Report
 
-**Generated:** {now_utc}  
-**Branch:** `feat/v3.0-security-live-ops` (`main` & `v1.3.1-profile-a-lab` preserved)  
+**Generated:** {now_utc}
+**Branch:** `feat/v3.0-security-live-ops` (`main` & `v1.3.1-profile-a-lab` preserved)
 **Scope:** Multi-language SAST/SCA/Secret/Container/DAST closure, full OpenAPI multi-role testing, real external datasets (Loghub, NSL-KDD, CISA KEV, Feodo), live Windows Event Log -> Go -> Rust -> FastAPI verification, and per-profile Go/No-Go decisions.
 
 ---

@@ -91,12 +91,15 @@ func runWinlogLoop(ctx context.Context, srv *ingest.Server, channels []string, s
 				log.Printf("winlog poll error: %v", err)
 				continue
 			}
+			enqueuedAll := true
 			for _, ev := range events {
 				if _, err := srv.Enqueue(ev); err != nil {
 					log.Printf("winlog enqueue error: %v", err)
+					enqueuedAll = false
+					break
 				}
 			}
-			if maxID != checkpoints[ch] {
+			if enqueuedAll && maxID != checkpoints[ch] {
 				checkpoints[ch] = maxID
 				updated = true
 			}

@@ -87,4 +87,44 @@ func TestGoIngestAuthBackpressureSSRFAndDLQ(t *testing.T) {
 	if srv.dlqCount.Load() != 1 {
 		t.Fatalf("expected 1 DLQ entry after failing forwarder retries, got %d", srv.dlqCount.Load())
 	}
+
+	// 4. Ephemeral port stripping for per-IP rate limiting + private IP block when allowLoopback=false
+	if err := config.ValidateForwardURL("https://10.0.0.15/ingest", false); err == nil {
+		t.Fatal("expected private IP SSRF rejection when allowLoopback=false")
+	}
+	cfgRate := config.DefaultConfig()
+	cfgRate.IngestToken = "test-ingest-token-at-least-16-chars"
+	cfgRate.SpoolDir = t.TempDir()
+	cfgRate.RateLimitPerMin = 1
+	cfgRate.MaxRetries = 0
+	spRate, err := spool.NewDurableSpool(cfgRate.SpoolDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srvRate, err := NewServer(cfgRate, spRate, failingForwarder{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Verify MaxRetries=0 DLQ path never panics on nil lastErr
+	srvRate.processEvent(ctx, telemetry.Event{EventID: "nil-err-check", Summary: "test"})
+	if srvRate.dlqCount.Load() != 1 {
+		t.Fatalf("expected 1 DLQ entry when MaxRetries=0, got %d", srvRate.dlqCount.Load())
+	}
+	hRate := srvRate.Handler()
+	r1 := httptest.NewRequest(http.MethodPost, "/ingest", strings.NewReader(`{"summary":"r1"}`))
+	r1.RemoteAddr = "198.51.100.20:41001"
+	r1.Header.Set("Authorization", "Bearer "+cfgRate.IngestToken)
+	w1 := httptest.NewRecorder()
+	hRate.ServeHTTP(w1, r1)
+	if w1.Code != http.StatusAccepted {
+		t.Fatalf("expected 202 on first request, got %d", w1.Code)
+	}
+	r2 := httptest.NewRequest(http.MethodPost, "/ingest", strings.NewReader(`{"summary":"r2"}`))
+	r2.RemoteAddr = "198.51.100.20:41002"
+	r2.Header.Set("Authorization", "Bearer "+cfgRate.IngestToken)
+	w2 := httptest.NewRecorder()
+	hRate.ServeHTTP(w2, r2)
+	if w2.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on second request from same IP with different source port, got %d", w2.Code)
+	}
 }

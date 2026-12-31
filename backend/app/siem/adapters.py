@@ -11,12 +11,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.core.security import utc_now
 from app.models.siem import IntegrationConfiguration, IntegrationHealth, SecurityAlert
 from app.models.telemetry import SecurityEvent
 from app.security_analytics.api_security import validate_external_url_safe
 from app.security_analytics.threat_intel_feeds import _PinnedPublicSyncBackend
 from app.siem.normalizer import normalize_event
+
+logger = get_logger("bankshield.siem.adapters")
 
 
 def _validate_siem_endpoint(url: str) -> tuple[bool, str, bool]:
@@ -137,10 +140,11 @@ class WazuhAdapter:
                 "error": f"HTTP {resp.status_code} from Wazuh API",
             }
         except Exception as exc:
+            logger.warning("wazuh_health_check_failed", integration=cfg.name, error=str(exc))
             return {
                 "status": "UNREACHABLE",
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
-                "error": str(exc)[:240],
+                "error": f"Wazuh endpoint unreachable ({type(exc).__name__}).",
             }
 
 
@@ -240,10 +244,11 @@ class OpenSearchAdapter:
                 "error": f"HTTP {resp.status_code} from OpenSearch",
             }
         except Exception as exc:
+            logger.warning("opensearch_health_check_failed", integration=cfg.name, error=str(exc))
             return {
                 "status": "UNREACHABLE",
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
-                "error": str(exc)[:240],
+                "error": f"OpenSearch endpoint unreachable ({type(exc).__name__}).",
             }
 
 

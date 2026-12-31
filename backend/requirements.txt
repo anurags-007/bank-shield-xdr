@@ -1,4 +1,5 @@
 fastapi==0.168.5
+google-re2==1.1.20261208
 pydantic==2.10.4
 pydantic-settings==2.7.1
 sqlalchemy==2.0.36

@@ -6,7 +6,7 @@ import socket
 import uuid
 from datetime import timedelta
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 
 from fastapi import FastAPI
 from sqlalchemy import select
@@ -92,41 +92,94 @@ def validate_external_url_safe(
     *,
     allowed_hosts: set[str] | None = None,
     resolve_dns: bool = True,
+    require_https: bool = False,
+    allowed_ports: set[int] | None = None,
 ) -> tuple[bool, str]:
     """Preventive SSRF guard blocking private/mapped IPs, DNS rebinding, and restricted hosts."""
+    ok, reason, _ = build_validated_external_url(
+        url,
+        allowed_hosts=allowed_hosts,
+        resolve_dns=resolve_dns,
+        require_https=require_https,
+        allowed_ports=allowed_ports,
+    )
+    return ok, reason
+
+
+def build_validated_external_url(
+    url: str,
+    *,
+    allowed_hosts: set[str] | None = None,
+    resolve_dns: bool = True,
+    require_https: bool = False,
+    allowed_ports: set[int] | None = None,
+) -> tuple[bool, str, str | None]:
+    """Validate URL and reconstruct a sanitized destination string from allowlisted parts."""
     try:
         parsed = urlparse(url.strip())
     except Exception:
-        return False, "Malformed URL"
-    if parsed.scheme.lower() not in {"https", "http"} or not parsed.hostname:
-        return False, "Only http/https URLs with explicit hostnames are permitted."
+        return False, "Malformed URL", None
+    scheme = parsed.scheme.lower()
+    permitted_schemes = {"https"} if require_https else {"https", "http"}
+    if scheme not in permitted_schemes or not parsed.hostname:
+        allowed_desc = "/".join(sorted(permitted_schemes))
+        return (
+            False,
+            f"Only {allowed_desc} URLs with explicit hostnames are permitted.",
+            None,
+        )
     if parsed.username or parsed.password:
-        return False, "URLs containing embedded userinfo credentials are rejected."
+        return False, "URLs containing embedded userinfo credentials are rejected.", None
+    try:
+        port = parsed.port
+    except ValueError:
+        return False, "Invalid URL port.", None
+    default_ports = {443} if require_https else {80, 443}
+    effective_ports = allowed_ports if allowed_ports is not None else default_ports
+    if port is not None and port not in effective_ports:
+        ports_desc = sorted(effective_ports)
+        return (
+            False,
+            f"Destination port '{port}' is not in permitted ports {ports_desc}.",
+            None,
+        )
+
     host = parsed.hostname.lower().strip(".")
     if host in {"localhost", "metadata.google.internal"} or host.endswith(
         (".local", ".internal", ".localhost")
     ):
         # Allow reserved RFC 2606 .invalid test hostnames only for offline fixture simulation
         if not host.endswith(".invalid"):
-            return False, f"Blocked restricted hostname '{host}' (SSRF guard)."
-    if allowed_hosts is not None and host not in {h.lower() for h in allowed_hosts}:
-        return False, f"Destination host '{host}' is not in configured allowlist."
+            return False, f"Blocked restricted hostname '{host}' (SSRF guard).", None
+
+    canonical_host = host
+    if allowed_hosts is not None:
+        normalized_allow = {h.lower().strip(".") for h in allowed_hosts if h.strip()}
+        matched = next((h for h in normalized_allow if h == host), None)
+        if matched is None:
+            return False, f"Destination host '{host}' is not in configured allowlist.", None
+        canonical_host = matched
 
     # Direct IP literal check (IPv4, IPv6, IPv4-mapped IPv6)
+    is_literal_ip = False
     try:
         ip_obj = ipaddress.ip_address(host.split("%", 1)[0])
+        is_literal_ip = True
         if _is_non_public_ip(ip_obj):
-            return False, f"Blocked non-public IP address '{host}' (SSRF guard)."
-        return True, "OK"
+            return False, f"Blocked non-public IP address '{host}' (SSRF guard).", None
     except ValueError:
         pass
 
     # DNS resolution check against internal IP rebinding (skip reserved .invalid test names)
-    if resolve_dns and not host.endswith(".invalid"):
+    if not is_literal_ip and resolve_dns and not host.endswith(".invalid"):
         try:
             infos = socket.getaddrinfo(host, None)
             if not infos:
-                return False, f"DNS resolution returned no addresses for '{host}' (SSRF guard)."
+                return (
+                    False,
+                    f"DNS resolution returned no addresses for '{host}' (SSRF guard).",
+                    None,
+                )
             for info in infos:
                 addr = str(info[4][0]).split("%", 1)[0]
                 resolved_ip = ipaddress.ip_address(addr)
@@ -134,10 +187,16 @@ def validate_external_url_safe(
                     return (
                         False,
                         f"Blocked DNS resolution of '{host}' to non-public IP '{addr}' (SSRF).",
+                        None,
                     )
         except OSError:
-            return False, f"DNS resolution failed for '{host}' (fail-closed SSRF guard)."
-    return True, "OK"
+            return False, f"DNS resolution failed for '{host}' (fail-closed SSRF guard).", None
+
+    formatted_host = f"[{canonical_host}]" if ":" in canonical_host else canonical_host
+    netloc = f"{formatted_host}:{port}" if port is not None else formatted_host
+    safe_path = parsed.path or "/"
+    rebuilt = urlunparse((scheme, netloc, safe_path, "", parsed.query, ""))
+    return True, "OK", rebuilt
 
 
 def sync_api_inventory_from_app(db: Session, fastapi_app: FastAPI) -> int:

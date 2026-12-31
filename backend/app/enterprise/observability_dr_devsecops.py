@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit_log
 from app.core.kms import unwrap_dek_material
+from app.core.logging import get_logger
 from app.core.security import utc_now
 from app.enterprise.zero_trust_crypto_privacy import _get_active_key
 from app.models.banking import LedgerEntry
@@ -35,6 +36,8 @@ from app.models.enterprise_grc import (
 )
 from app.models.soar_forensics import ForensicEvidence, Incident, ResponseActionRequest
 from app.siem.normalizer import redact_sensitive_dict
+
+logger = get_logger("bankshield.observability_dr")
 
 BACKUP_ROOT = (Path(__file__).resolve().parents[2] / "data" / "backups").resolve()
 DR_ISOLATED_ROOT = (Path(__file__).resolve().parents[2] / "data" / "dr_restore_isolated").resolve()
@@ -387,13 +390,18 @@ def verify_backup_integrity(db: Session, *, backup_job_id: str) -> dict[str, Any
             base64.b64decode(art.nonce_b64), ct_bytes, job.backup_code.encode("utf-8")
         )
     except Exception as exc:
+        logger.warning("backup_verify_decrypt_failed", backup_code=job.backup_code, error=str(exc))
         db.add(
             BackupVerification(
                 backup_job_id=job.id, passed=False, details="AES-GCM tag verification failed."
             )
         )
         db.flush()
-        return {"backup_code": job.backup_code, "passed": False, "reason": f"Decrypt failed: {exc}"}
+        return {
+            "backup_code": job.backup_code,
+            "passed": False,
+            "reason": f"Decrypt failed ({type(exc).__name__}).",
+        }
 
     pt_ok = hashlib.sha256(pt).hexdigest() == art.plaintext_sha256
     db.add(

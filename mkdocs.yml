@@ -53,6 +53,12 @@ markdown_extensions:
 plugins:
   - search
 
+hooks:
+  - docs/_hooks/rewrite_repo_links.py
+
+exclude_docs: |
+  _hooks/*
+
 validation:
   omitted_files: info
   not_found: info

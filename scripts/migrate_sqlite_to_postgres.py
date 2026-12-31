@@ -14,8 +14,8 @@ BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app.core.database import Base  # noqa: E402
 import app.models  # noqa: E402, F401
+from app.core.database import Base  # noqa: E402
 
 
 def migrate_sqlite_to_postgres(sqlite_path: Path, pg_url: str, *, batch_size: int = 500) -> dict:
@@ -37,7 +37,7 @@ def migrate_sqlite_to_postgres(sqlite_path: Path, pg_url: str, *, batch_size: in
             if not rows:
                 copied[table.name] = 0
                 continue
-            dst_conn.execute(text(f'DELETE FROM "{table.name}"'))
+            dst_conn.execute(text(f'DELETE FROM "{table.name}"'))  # noqa: S608
             for i in range(0, len(rows), batch_size):
                 chunk = [dict(r) for r in rows[i : i + batch_size]]
                 dst_conn.execute(table.insert(), chunk)

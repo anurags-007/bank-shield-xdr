@@ -332,7 +332,7 @@ def seed_rbac_and_users(db: Session, *, demo_password: str | None = None) -> dic
     return {
         "roles_seeded": str(len(role_map)),
         "users_created": str(len(created_users)),
-        "generated_password": raw_pw if (generated_pw and created_users) else "",
+        "ephemeral_credential_initialized": str(bool(generated_pw and created_users)),
     }
 
 
@@ -343,8 +343,3 @@ if __name__ == "__main__":
             f"Seed complete: roles={result['roles_seeded']}, "
             f"users_created={result['users_created']}"
         )
-        if result["generated_password"]:
-            print(
-                "Generated ephemeral synthetic dev password (store locally if needed): "
-                f"{result['generated_password']}"
-            )

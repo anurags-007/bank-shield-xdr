@@ -76,13 +76,26 @@ def operations_status(
     if settings.go_collector_health_url:
         from urllib.parse import urlparse
 
-        parsed_go = urlparse(settings.go_collector_health_url)
-        if parsed_go.scheme not in {"http", "https"} or not parsed_go.netloc:
+        parsed_go = urlparse(settings.go_collector_health_url.strip())
+        go_host = (parsed_go.hostname or "").lower()
+        go_port = parsed_go.port
+        is_safe_loopback = (
+            parsed_go.scheme in {"http", "https"}
+            and go_host in {"127.0.0.1", "::1", "localhost"}
+            and (go_port is not None and go_port >= 1024)
+            and not parsed_go.username
+            and not parsed_go.password
+        )
+        if not is_safe_loopback:
             go_status = "INVALID_URL"
         else:
+            health_path = parsed_go.path or "/healthz"
+            safe_health_url = f"{parsed_go.scheme}://127.0.0.1:{go_port}{health_path}"
             try:
-                with httpx.Client(timeout=1.5, follow_redirects=False) as client:
-                    r = client.get(settings.go_collector_health_url)
+                with httpx.Client(
+                    timeout=1.5, follow_redirects=False, trust_env=False, verify=True
+                ) as client:
+                    r = client.get(safe_health_url)
                     if r.status_code == 200:
                         go_status = "LIVE_VERIFIED"
                         raw_details = r.json()

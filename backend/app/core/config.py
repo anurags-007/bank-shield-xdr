@@ -60,6 +60,11 @@ class Settings(BaseSettings):
 
     # Security Controls
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
+    allowed_external_feed_hosts: str = (
+        "feodotracker.abuse.ch,urlhaus.abuse.ch,urlhaus-api.abuse.ch,"
+        "mb-api.abuse.ch,www.cisa.gov,raw.githubusercontent.com"
+    )
+    allowed_oidc_jwks_hosts: str = ""
     max_login_attempts: int = 5
     lockout_minutes: int = 15
     rate_limit_requests_per_minute: int = 120
@@ -130,6 +135,22 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def allowed_external_feed_hosts_set(self) -> set[str]:
+        return {
+            h.strip().lower().strip(".")
+            for h in self.allowed_external_feed_hosts.split(",")
+            if h.strip()
+        }
+
+    @property
+    def allowed_oidc_jwks_hosts_set(self) -> set[str]:
+        return {
+            h.strip().lower().strip(".")
+            for h in self.allowed_oidc_jwks_hosts.split(",")
+            if h.strip()
+        }
 
     @property
     def is_sqlite(self) -> bool:

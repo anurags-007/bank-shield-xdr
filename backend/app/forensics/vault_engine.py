@@ -71,8 +71,9 @@ def run_safe_static_analysis(raw_bytes: bytes, *, filename: str) -> dict[str, An
     """Static metadata + local safe signature inspection (never executes untrusted files)."""
     from app.siem.rust_bridge import analyze_forensic_bytes_rust
 
-    sha1_val = hashlib.sha1(raw_bytes, usedforsecurity=False).hexdigest()  # legacy IOC match only
-    md5_val = hashlib.md5(raw_bytes, usedforsecurity=False).hexdigest()  # legacy IOC match only
+    # Non-cryptographic legacy malware-hash IOC lookups only; SHA-256 + Ed25519 govern integrity
+    sha1_val = hashlib.sha1(raw_bytes, usedforsecurity=False).hexdigest()  # nosec B324  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
+    md5_val = hashlib.md5(raw_bytes, usedforsecurity=False).hexdigest()  # nosec B324
 
     rust_rep = analyze_forensic_bytes_rust(raw_bytes, filename)
     if rust_rep is not None:

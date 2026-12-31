@@ -1,5 +1,6 @@
 """Phase 11 Automated Playwright E2E Browser Suite against live FastAPI + Built React UI."""
 
+import os
 import socket
 import threading
 import time
@@ -42,7 +43,13 @@ def test_playwright_end_to_end_banking_siem_soar_compliance_dr_and_auth_controls
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Section 19: Full browser workflows with traces, screenshots, and real API assertions."""
-    EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir = (
+        EVIDENCE_DIR
+        if os.getenv("BSX_UPDATE_SCREENSHOTS") == "1"
+        else tmp_path / "playwright-evidence"
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setitem(globals(), "EVIDENCE_DIR", out_dir)
     monkeypatch.setattr(vault_mod, "VAULT_ROOT", tmp_path / "vault")
     monkeypatch.setattr(zt_mod, "ANCHOR_ROOT", tmp_path / "anchors")
     monkeypatch.setattr(obs_mod, "BACKUP_ROOT", tmp_path / "backups")

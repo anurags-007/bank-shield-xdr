@@ -21,6 +21,7 @@ import socket
 import subprocess  # nosec B404
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,8 +37,11 @@ def _free_port() -> int:
 
 
 def _http_json(url: str, headers: dict[str, str] | None = None, data: bytes | None = None) -> tuple[int, dict]:
-    req = urllib.request.Request(url, headers=headers or {}, data=data)
-    with urllib.request.urlopen(req, timeout=5) as resp:  # nosec B310
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in {"http", "https"} or parsed.hostname not in {"127.0.0.1", "localhost"}:
+        raise ValueError(f"Blocked unexpected local probe URL: {url}")
+    req = urllib.request.Request(url, headers=headers or {}, data=data)  # noqa: S310
+    with urllib.request.urlopen(req, timeout=5) as resp:  # nosec B310  # noqa: S310
         return resp.status, json.loads(resp.read().decode("utf-8"))
 
 
@@ -54,6 +58,7 @@ def main() -> None:
         go_exe = tmp / "bsx-collector.exe"
 
         env = os.environ.copy()
+        env["APP_ENV"] = "testing"
         env["ENVIRONMENT"] = "test"
         env["OPERATING_MODE"] = "LIVE"
         env["SIMULATION_MODE"] = "false"
@@ -151,6 +156,7 @@ def main() -> None:
             )
 
             ops_live = {}
+            poll_errors = 0
             for _ in range(30):
                 time.sleep(0.4)
                 try:
@@ -163,8 +169,10 @@ def main() -> None:
                         and ops_live.get("telemetry", {}).get("total_events", 0) > 0
                     ):
                         break
-                except Exception:
-                    pass
+                except Exception as exc:
+                    poll_errors += 1
+                    if poll_errors == 30:
+                        print(f"[win-live-verify] poll warning on last attempt: {type(exc).__name__}")
             e2e_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
 
             # Query persisted events
