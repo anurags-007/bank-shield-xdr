@@ -1,74 +1,86 @@
 {
-  "release_version": "1.3.1-profile-a-lab",
-  "source_commit": "49032587714826d664be85c2421c27769a2f35ab",
-  "alembic_head": "20261225_0012",
+  "release_version": "2.0.0-live-lab-rc.2",
+  "baseline_stable_release": "v1.3.1-profile-a-lab",
+  "prior_prerelease": "v2.0.0-live-lab-rc.1",
+  "source_commit": "8e434373004c5ce904f1a3f41bd9b69d1541a060",
+  "alembic_head": "20261230_0013",
   "non_circular_note": "source_commit records the reviewed pre-manifest commit SHA; release metadata & signature commit sits immediately atop source_commit.",
   "dependency_inventory": {
     "python_manifest": "backend/requirements.txt",
     "python_dev_manifest": "backend/requirements-dev.txt",
+    "reporting_isolated_manifest": "scripts/requirements-reporting.txt",
     "frontend_lockfile": "frontend/package-lock.json",
+    "rust_lockfile": "services/rust-security-engine/Cargo.lock",
+    "go_module": "services/go-telemetry/go.mod",
     "license_inventory": "THIRD_PARTY_LICENSES.md"
   },
   "sbom": {
     "path": "release/sbom.cdx.json",
-    "format": "CycloneDX-1.5-JSON",
-    "components_count": 398,
-    "sha256": "6b1b4c408a161837d99d2034ae8032b8a4c50626b013af423a9013e739351ce0"
+    "format": "CycloneDX-1.7-JSON",
+    "components_count": 376,
+    "sha256": "6ca21c38033e460d0b041ac4e0acc99d9383a130be111afcb383907fcdcfa123"
   },
   "build_info": {
-    "profile": "Profile A (Lightweight Lab - SQLite WAL)",
+    "profile": "Profile A (Live Windows Lab - SQLite WAL + Rust 2.1.0 + Go Telemetry); Profile B PG16/Valkey8 verified on GitHub Linux CI",
     "python": "Python 3.12.10",
     "node": "v24.22.1",
+    "rust": "bsx-core/bsx-forensics/bsx-py 2.1.0-rust (PyO3 0.29.3, ABI v2)",
+    "go": "go-telemetry (winlog + durable WAL + DLQ)",
     "frontend_build": "tsc -b && vite build (1676 modules)"
   },
   "test_results": {
-    "backend_pytest": "64 passed, 0 failed",
+    "backend_pytest": "86 passed, 0 failed, 0 skipped (520.61s, incl. Playwright Chrome E2E)",
     "frontend_vitest": "10 passed, 0 failed",
+    "rust_workspace": "9 passed (cargo test --locked), 0 clippy warnings, cargo-deny ok, cargo-audit 0 vulns (1712 advisories)",
+    "go_telemetry": "go test/vet/staticcheck/gosec/govulncheck 0 issues, FuzzNormalizeAndRedact 72958+ execs (0 crashes), CI -race passed",
+    "codeql_alerts_open": "0 open (13/14 fixed in code; Alert #5 verified false positive & dismissed)",
     "ruff": "0 errors",
     "bandit_all_severities": "0 issues",
     "pip_check": "No broken requirements",
-    "pip_audit": "0 known vulnerabilities",
+    "pip_audit_runtime": "0 known vulnerabilities (pillow 13.0.0 CVE-2026-137940 removed from runtime .venv and isolated to scripts/requirements-reporting.txt)",
+    "trivy_osv_grype": "0 Trivy vulns/misconfigs, 0 OSV lockfile issues, 0 Grype SBOM vulns",
+    "gitleaks": "0 real secrets (6 synthetic/doc non-secret matches verified)",
     "npm_audit_prod_and_full": "0 vulnerabilities",
     "tsc_noemit": "0 errors",
+    "full_api_audit": "319 paths, 343 HTTP ops, 0 5xx, 0 unauth 200s, 9/9 RBAC checks passed",
+    "dast_schemathesis": "40 GET ops checked, 0 5xx; CI OWASP ZAP baseline 0 failures",
     "ledger_reconciliation": "LEDGER_BALANCED=True DELTA_PAISE=0",
-    "flagship_scenarios": "7/7 PASSED (complete_rto_seconds=0.204)",
-    "clean_install": "PASSED (dr_rto_s=0.2, ledger_delta_paise=0)",
-    "blocked_external_tools": [
-      "docker",
-      "docker-compose",
-      "psql",
-      "wsl",
-      "semgrep",
-      "gitleaks",
-      "trivy",
-      "grype",
-      "syft",
-      "osv-scanner",
-      "zaproxy",
-      "eslint"
-    ]
+    "flagship_scenarios": "7/7 PASSED (complete_rto_seconds=0.321, DELTA_PAISE=0)",
+    "clean_install": "PASSED (0001 -> 0013, dr_rto_s=0.419, ledger_delta_paise=0)",
+    "windows_live_telemetry": "LIVE_VERIFIED (Application + System, 846.83 ms, restart 17->88 events, 0 dupes, DISCONNECTED 0 fake events)",
+    "github_pages": "50 sitemap pages + 10 assets = 0 HTTP 404s, 0 mobile overflow, search & Mermaid verified"
   },
   "verification_instructions": {
     "checksums_linux": "sha256sum -c release/SHA256SUMS.txt",
     "checksums_windows": ".\\scripts\\verify-release.ps1",
     "signature_check": "Verify release/release-manifest.json bytes against release/release-manifest.sig.json (Ed25519 public_key_pem + signature_b64)."
   },
-  "file_count": 106,
+  "file_count": 126,
   "files": [
     {
-      "bytes": 3869,
+      "bytes": 1032,
+      "path": ".github/workflows/codeql.yml",
+      "sha256": "6bd8e9c7b182383d994c46b5171ea94972e7171a0bae91b9db4c8232d108498e"
+    },
+    {
+      "bytes": 12168,
       "path": ".github/workflows/devsecops.yml",
-      "sha256": "48993ed680ddb8060c9a33be1b549ebc1dcedc50fae3d30301b31b697225676d"
+      "sha256": "aa94e3ba338592a0bccc8438620a6437160feafcfd3b09a9a5f1f1b1f93241a4"
     },
     {
-      "bytes": 407,
+      "bytes": 1727,
+      "path": ".github/workflows/docs-pages.yml",
+      "sha256": "bec43869591d023387622b685eed6784612273ec123d60c5408d00c342795f47"
+    },
+    {
+      "bytes": 603,
       "path": ".gitignore",
-      "sha256": "1b02d2b4bc7d0759eff00d2c0300dfaa3d61c45de13375c7c4f9cfe5f9912c16"
+      "sha256": "2a329d3baa1499d4e1f75da7e3764eeaddc163bdc63ab5bf56258e3c2287c4b7"
     },
     {
-      "bytes": 26233,
+      "bytes": 31886,
       "path": "CHANGELOG.md",
-      "sha256": "5ff9e3346e13d28a675ddf8c16c4a74df9511d39d785a0316232623dfce4a2a1"
+      "sha256": "1afa4d3b33c8525eaaee002ccbeb8b818f2799acb2fdc7b06e8631180daed5bf"
     },
     {
       "bytes": 1574,
@@ -76,9 +88,9 @@
       "sha256": "ab874a360ff84a7a4ff4fb03a09a6a63bd79f75c6babf6ff807ddd1cd3968e95"
     },
     {
-      "bytes": 1951,
+      "bytes": 2491,
       "path": "CONTRIBUTING.md",
-      "sha256": "dfbf36da87d8a212483baa0bf52a47b511a61fe78c989a83ce4c0f13cb746205"
+      "sha256": "d928cc6a0bd3de7e20406b00791286c06373ce4ba49367084c14f5fa37c6892d"
     },
     {
       "bytes": 11351,
@@ -86,19 +98,19 @@
       "sha256": "f8c17331b8fd2691d60738b6d0b3f8db34625a185aabf1550040aeff991dec1b"
     },
     {
-      "bytes": 13861,
+      "bytes": 17306,
       "path": "README.md",
-      "sha256": "41b00e80b5568b1192dd49a7dbd6f469bd00981c39957a765efb3b8e8e6f42d6"
+      "sha256": "b2685f5a8300cca9a1580dac93abc200e6a0a6c4d43575f1194a46d94e4b2f0c"
     },
     {
-      "bytes": 3349,
+      "bytes": 3913,
       "path": "SECURITY.md",
-      "sha256": "bab010db13f59436e107c331cbbf8f1c79bdc57c1453396580bea11aa031a4d1"
+      "sha256": "80c4d0fbe9c5e8a11168aba6ada4a1e78d208c153bea7e15b4826112894f0f36"
     },
     {
-      "bytes": 5749,
+      "bytes": 5922,
       "path": "THIRD_PARTY_LICENSES.md",
-      "sha256": "30a8f7eb87e80402fc87e0b3469c9f73a8fc2a42cb4df31298cd3ee0651e6148"
+      "sha256": "a13ee8d3b926028dc87fd29933e92978b8c94722ba7d0f1dd681677a7a49c943"
     },
     {
       "bytes": 1217,
@@ -131,14 +143,29 @@
       "sha256": "f59ecde91da2ddb8dc79e52113ec1a3f9cb95cd9de7f71951672973ea7782075"
     },
     {
-      "bytes": 518,
+      "bytes": 543,
       "path": "backend/requirements.txt",
-      "sha256": "492b4cac976f2bc9a515927fa4b434933840ae4959db970e36f505a276f1e5d6"
+      "sha256": "222bdfceabad5ef7b52cb6ad7e8ee7734362cc8aef6d9d76232c887518107167"
     },
     {
       "bytes": 20115,
       "path": "backend/tests/test_phase15_security_remediation.py",
       "sha256": "efa58a285413880a5ce74f202e760b9be43b479bf132fc78783855a0778403ad"
+    },
+    {
+      "bytes": 14937,
+      "path": "backend/tests/test_security_closure_fixes.py",
+      "sha256": "3c614f7fbb5e068b7504f8122ed42d6dd0c00b5c8b7dbcd3acff38bb6aaae785"
+    },
+    {
+      "bytes": 793,
+      "path": "benchmarks/dast-schemathesis-report.json",
+      "sha256": "a1b23e35f50cdac85eac96ed4edfff303e2855b687bf428c525c311296a21a74"
+    },
+    {
+      "bytes": 1612,
+      "path": "benchmarks/full-api-security-audit.json",
+      "sha256": "5ee63ef25cf27c3884ceca99ac80dfd4e5a978a916031371d08c154a2ff0166d"
     },
     {
       "bytes": 1300,
@@ -193,7 +220,7 @@
     {
       "bytes": 1296,
       "path": "benchmarks/phase13-scenarios-results.json",
-      "sha256": "33d4516dff8b60d2e287cc4ce133bab87f34441bc4fdec21f5a393c9e1de31b6"
+      "sha256": "dd0ffbd7c31acdeab7817aaf7fe7bb1f2defb21e0b7007a4986ab5daf1fdaeea"
     },
     {
       "bytes": 559,
@@ -231,6 +258,11 @@
       "sha256": "04b661ba1491744704d3527f50286cf3cdf1eb98764bf73e4e715f37577e03e5"
     },
     {
+      "bytes": 1545,
+      "path": "benchmarks/windows-live-pipeline-evidence.json",
+      "sha256": "00e7e8442cdafb9f1154d70a71803499e1d5dcca9cdc238f14aecf315bc6b159"
+    },
+    {
       "bytes": 8162,
       "path": "docker-compose.enterprise-lab.yml",
       "sha256": "6b28e261dc3b8eea45d4524a94644ff0df95fc4d686ec1cb340ecf46b9650d3b"
@@ -241,14 +273,19 @@
       "sha256": "c046bf40b00fe6a341d8682cfce7ce04c865f4428815976c5404da59cce75323"
     },
     {
+      "bytes": 6845,
+      "path": "docs/14-phase9-enterprise-grc-resilience.md",
+      "sha256": "1044bd985f92de17bca6b04e4fb384e83620819934444b4ccbc70ca3842ae74d"
+    },
+    {
       "bytes": 13800,
       "path": "docs/15-phase10-validation-security-assessment.md",
       "sha256": "33b9d0fefb36863187aa430291e860ae949748934c2b2a40cd34e06e3e779c78"
     },
     {
-      "bytes": 10565,
+      "bytes": 12407,
       "path": "docs/16-architecture-diagrams.md",
-      "sha256": "dd15a0e3474e03f1efd663412701f294e8492249c846c6f0aa0bbcbd63b92101"
+      "sha256": "85e7bfff4bda713967bd2ff5670c48e42cbda5c08b6f1f1d3c77505dd4e02a3b"
     },
     {
       "bytes": 7100,
@@ -306,9 +343,9 @@
       "sha256": "f8276aeffa6b959649910977e287eab0215133a10750437c42de68b7bc557249"
     },
     {
-      "bytes": 4006,
+      "bytes": 4536,
       "path": "docs/28-installation-guide.md",
-      "sha256": "f6c39041763fd01783418039df19df586fd84aebed1269ce8a336d5cabe7f338"
+      "sha256": "051bb097eb345d7a7f75d4690fde99e5c57fe58ab0e4163555121ea837d10106"
     },
     {
       "bytes": 6443,
@@ -361,19 +398,49 @@
       "sha256": "c9f05074030847260fa634c960965544906a50fe351ccee81b7f4ec0042cd001"
     },
     {
-      "bytes": 3343,
+      "bytes": 3344,
       "path": "docs/38-publication-security-review.md",
-      "sha256": "fddb280276e4858f4cf9e2f9282287646c5e31e56537ff450fcc95851de469a4"
+      "sha256": "9417340f464113f2e2752f87b384271d678aca5887dfe74c1a89b0537a724932"
     },
     {
-      "bytes": 3893,
+      "bytes": 5581,
       "path": "docs/39-known-limitations.md",
-      "sha256": "daa1ebd1e94f2a25b7a464c051c04a95d2fb5260cd595cf399dedddecc43f7b7"
+      "sha256": "596f045958d385e13cf1e4ad29516476f195d26df4f1f994abab87c890e2a11d"
     },
     {
       "bytes": 3683,
       "path": "docs/40-final-project-report.md",
       "sha256": "b20e03a744377373ec7ee50dbd34cdfea0d43a3e168ed1b267be32cf953e2ac4"
+    },
+    {
+      "bytes": 6264,
+      "path": "docs/40-phase17a-crypto-and-kms-report.md",
+      "sha256": "07b261d82b595640b58e57e3a865c8da7366a76eddf15d861c7ec4a3d2842ad5"
+    },
+    {
+      "bytes": 5785,
+      "path": "docs/41-polyglot-rust-go-architecture-and-benchmark-report.md",
+      "sha256": "dfbbc294611abdf9604a03f12c832eaef8fa542b5d88a87b9820a17fcf5e9e76"
+    },
+    {
+      "bytes": 3772,
+      "path": "docs/42-rust-security-hardening-report.md",
+      "sha256": "71731d4b4432b73055a47acd46a322a5fb5b4b7e58ed353f55329e6887e294e1"
+    },
+    {
+      "bytes": 20653,
+      "path": "docs/43-v3-audit-workbooks.xlsx",
+      "sha256": "f1ef477c9ed40da7740ae3930e1386263d6ad4d2351ab911a954db30097e03ac"
+    },
+    {
+      "bytes": 9198,
+      "path": "docs/43-v3-security-audit-and-live-ops-report.md",
+      "sha256": "382d03ac9d2cce90f762f3d97ebf8f4ed28e32690994d29b632da0ab70613a2d"
+    },
+    {
+      "bytes": 2880,
+      "path": "docs/43-v3-security-audit-report.pdf",
+      "sha256": "91f3df788e4f1da5f716cea0bb8760c783c6d1b85036225924ce70f597b0098b"
     },
     {
       "bytes": 202702,
@@ -391,6 +458,11 @@
       "sha256": "80fbb23168d605d8a0e8aeed7526290b37457128bc873a34cadd5a2bc5db8ada"
     },
     {
+      "bytes": 5215,
+      "path": "docs/index.md",
+      "sha256": "ec7478ee1eebb3ade41a670d549a635bdcbd2a411984ad8a2d51bb65b4730dfc"
+    },
+    {
       "bytes": 8381,
       "path": "docs/portfolio/resume-and-linkedin.md",
       "sha256": "55fa95bbf99e845555e1ba1f7fae5108e524d64e5f308c209b06b6f781bbdeb6"
@@ -401,29 +473,44 @@
       "sha256": "d9d62f57fa3739fb55f6898fcef7d94d1b8f2d0cd9878db4763900385670c349"
     },
     {
+      "bytes": 2881,
+      "path": "docs/release-history.md",
+      "sha256": "31a7059cc3a3cf40c14aba5fcc27954caa232a83614f438e8bda2e251b70b9a5"
+    },
+    {
       "bytes": 5710,
       "path": "docs/video/demo-video-package.md",
       "sha256": "a5aa5b1fb133480005f8d2ef81267c5a8c5caa91af8a279d16c408dcac760956"
     },
     {
-      "bytes": 1016,
+      "bytes": 1146,
       "path": "frontend/nginx.conf",
-      "sha256": "6cfa163564feeacc9072a82322572b7224fe7538159b989b0e2f6bad062dcb17"
+      "sha256": "d217e0077c95d8b28f8a620a51ea4487dbb2fccdf1316a25f1cfe3c946857810"
     },
     {
-      "bytes": 296,
+      "bytes": 642,
+      "path": "infrastructure/docker/backend.Dockerfile",
+      "sha256": "b9485bac93bb171c1a541f895bdece1cfe47a14c2cc13b6ccb05c05691fc3547"
+    },
+    {
+      "bytes": 442,
       "path": "infrastructure/docker/frontend.Dockerfile",
-      "sha256": "8afc7688954084676f9731f6af89451bb069bb30b1d2fc4b1fdd0da9f7eaafe0"
+      "sha256": "6e2821b84d7e4bd157ab836f1051d0fabc726c7b08b0c58beea062cf4f4f4001"
     },
     {
-      "bytes": 3552,
+      "bytes": 5127,
       "path": "mkdocs.yml",
-      "sha256": "0cb834c5ce0e8cafca6f4e648c3d84aabab7fe90fc503dd5e1615b617f98365d"
+      "sha256": "7a42e8ad297f17f1fdbcbbb5f34d673c955812f7b3f8f7495b81c1771f43626a"
     },
     {
       "bytes": 4290,
       "path": "release/ADVISORY_v1.3.1.md",
       "sha256": "5e75818fd24219b24445d6019c5cebdb9040954b9e3d9bfed52c67081ce2cbd6"
+    },
+    {
+      "bytes": 3187,
+      "path": "release/ADVISORY_v2.0.0-rc.2.md",
+      "sha256": "114404b5929d13859fec5dc3da60e965f2f866186f1cf06f4e1a163397b851f3"
     },
     {
       "bytes": 2589,
@@ -451,6 +538,11 @@
       "sha256": "752b4270cbd8d6e4b306991a85045c6d83c8ed31069970d208d446001bffab1c"
     },
     {
+      "bytes": 3858,
+      "path": "release/RELEASE_NOTES_v2.0.0-live-lab-rc.2.md",
+      "sha256": "6d5ccc423a20133c62a462f5567f7b76e58834a2213cf5eb0cf20bb802aa069e"
+    },
+    {
       "bytes": 4016,
       "path": "release/acceptance-matrix.json",
       "sha256": "a0fc3ac477595353cfa489adcce80f9a5f2b6be456268eaf4de4747d5f7563b3"
@@ -466,9 +558,9 @@
       "sha256": "192c738dd01492d299167d20f50afc99df8612e930433460797eabca10d5a55d"
     },
     {
-      "bytes": 68768,
+      "bytes": 243556,
       "path": "release/sbom.cdx.json",
-      "sha256": "6b1b4c408a161837d99d2034ae8032b8a4c50626b013af423a9013e739351ce0"
+      "sha256": "6ca21c38033e460d0b041ac4e0acc99d9383a130be111afcb383907fcdcfa123"
     },
     {
       "bytes": 867,
@@ -481,6 +573,11 @@
       "sha256": "0e40f524e2a0a5ca1ed9ce2f23080f316f5dacbcd2204b30dc07bd60aa7a2526"
     },
     {
+      "bytes": 24643,
+      "path": "scripts/generate_v3_audit_deliverables.py",
+      "sha256": "48a9fdc77581df402a2e05b34a165b1c3155e293fe9b50a0626ed5df67590602"
+    },
+    {
       "bytes": 1102,
       "path": "scripts/healthcheck.ps1",
       "sha256": "5bfb249c2d6efd81325fd706e35b9a3588ae1f1cd0700c5cbbf242b1108961cb"
@@ -491,9 +588,14 @@
       "sha256": "9710e532f2edb4042a52c77c4a09e0c5fb85b61b7a9993a1e5393d29c041c4fa"
     },
     {
-      "bytes": 2518,
+      "bytes": 2532,
       "path": "scripts/migrate_sqlite_to_postgres.py",
-      "sha256": "dde9fddbcae35b57c0854799ef65d0a02aad5a6430c7e8a87565e45698c528d7"
+      "sha256": "c983ff1cc1a03b84ebf3df7227fda380bf0598ff49f4026772eed8b63c8a42f1"
+    },
+    {
+      "bytes": 226,
+      "path": "scripts/requirements-reporting.txt",
+      "sha256": "31fe027a9fc7622c114480efb76d208061bebcadb750ab8595f9b5de43219f01"
     },
     {
       "bytes": 2378,
@@ -518,22 +620,22 @@
     {
       "bytes": 11838,
       "path": "scripts/run_demo.py",
-      "sha256": "0f462238b150636a8447c1cc08f8ef4a4665a4ba08506ae29c83f1aa0fab4eb3"
+      "sha256": "20fe73b39ef084a681919788b1164bc135786d6e45e7a80eb773d30ff50f77bf"
     },
     {
-      "bytes": 27229,
+      "bytes": 27336,
       "path": "scripts/run_flagship_scenarios.py",
-      "sha256": "ab019f803624b2cf6c861c214b2871b3f5bf182f5c406aa2e0d39afd0dc4d9e6"
+      "sha256": "f2c19288a989767d42361ac99f3c2f7997698ee60beab5690f192b141478b127"
     },
     {
-      "bytes": 6049,
+      "bytes": 6105,
       "path": "scripts/setup.ps1",
-      "sha256": "f8115e37c01ce3653cccedc7e9b642428ee3bf7e5d6f79dac5652890715ddb81"
+      "sha256": "f8af116eb10bed51ee6932339bbe91719ffde188e64cbc024a32fd8b7696c6df"
     },
     {
-      "bytes": 3434,
+      "bytes": 3451,
       "path": "scripts/setup.sh",
-      "sha256": "2b202aa5584e394992568e1dd642c4b24cc6b32cfb4b5c673889944b80cfe850"
+      "sha256": "dbc1c90a58fc07f4be958b86aef8eb4bbd235d03e9bc047d42a0c244c70ea619"
     },
     {
       "bytes": 1518,
@@ -556,14 +658,14 @@
       "sha256": "bed422c2f5334231d28bca32095fceed657965f50cff82e338b0c545494c5e8f"
     },
     {
-      "bytes": 1764,
+      "bytes": 2544,
       "path": "scripts/verify-release.ps1",
-      "sha256": "3c376366db1f1f00eb97ace41423e9187843c4838065438bb812e94021827fed"
+      "sha256": "a6d3d41a8d6524af50a26a226689c7b8aa416b056c6fb408810a47f6cce8d785"
     },
     {
-      "bytes": 717,
+      "bytes": 1369,
       "path": "scripts/verify-release.sh",
-      "sha256": "6c4b3ef977a8ebec4301e61094e100792f7fb0eab073ae40861f67de494aa178"
+      "sha256": "4aca55d5744d02374f3f5e9c9506f14afb04397b25e353ba46a3bffe51a0f6aa"
     },
     {
       "bytes": 2215,
@@ -571,9 +673,9 @@
       "sha256": "e14f7ce82e91ca3c8092493e2c012427a1d9bd645f07bf778b7eba3ff5558c86"
     },
     {
-      "bytes": 4808,
+      "bytes": 4797,
       "path": "scripts/verify_clean_install.py",
-      "sha256": "1effda9691df61fa3ded3927cdc99c76b602d37f6c70c62d221bfb717d3fd177"
+      "sha256": "e4501781bcb980d8aa423862fe7685bbd7abda17068870a425e661b06b826718"
     },
     {
       "bytes": 7271,
