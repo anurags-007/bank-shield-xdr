@@ -62,7 +62,8 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
     allowed_external_feed_hosts: str = (
         "feodotracker.abuse.ch,urlhaus.abuse.ch,urlhaus-api.abuse.ch,"
-        "mb-api.abuse.ch,www.cisa.gov,raw.githubusercontent.com"
+        "mb-api.abuse.ch,www.cisa.gov,raw.githubusercontent.com,"
+        "api.osv.dev,api.first.org"
     )
     allowed_oidc_jwks_hosts: str = ""
     max_login_attempts: int = 5

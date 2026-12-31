@@ -1,0 +1,20 @@
+title: Endpoint Security Defense Impairment (Defender / Auditd)
+id: BS-SIGMA-EVASION-001
+status: test
+description: Detects Windows Defender service disablement or Linux auditd daemon stop.
+author: BANK-SHIELD Detection Engineering
+level: critical
+tags:
+  - attack.defense_evasion
+  - attack.t1562.001
+logsource:
+  category: endpoint
+detection:
+  selection_evt:
+    event_type:
+      - WIN_EVENT_5001
+      - WIN_EVENT_5007
+      - SECURITY_TOOL_DISABLED
+  selection_cmd:
+    summary|contains: Stop-Service WinDefend
+  condition: selection_evt or selection_cmd

@@ -10,7 +10,8 @@ import (
 
 var (
 	inlineBearerRe = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+`)
-	inlineKvSecRe  = regexp.MustCompile(`(?i)\b(password|passwd|secret|token|secret_id|api_key|private_key)([=:]\s*)([^\s,;]+)`)
+	inlineKvSecRe  = regexp.MustCompile(`(?i)\b(password|passwd|secret|token|secret_id|api_key|private_key|client_secret|access_token|refresh_token|sas_token|session_key)([=:]\s*)([^\s,;]+)`)
+	inlineCliSecRe = regexp.MustCompile(`(?i)(--?(?:password|passwd|secret|token|api[-_]key|client[-_]secret)\s+)([^\s,;]+)`)
 )
 
 const SchemaVersion = "2.0"
@@ -18,7 +19,8 @@ const SchemaVersion = "2.0"
 var sensitiveKeys = []string{
 	"password", "passwd", "secret", "token", "authorization",
 	"api_key", "apikey", "private_key", "mfa_secret", "totp",
-	"pin", "cvv", "card_number", "aadhaar",
+	"pin", "cvv", "card_number", "aadhaar", "client_secret",
+	"session_key", "sas_token", "cookie", "dsn",
 }
 
 // Event is the versioned telemetry envelope shared between Go, Rust, and Python.
@@ -85,6 +87,7 @@ func SanitizeText(s string, maxLen int) string {
 	}
 	cleaned := inlineBearerRe.ReplaceAllString(b.String(), "$1 [REDACTED]")
 	cleaned = inlineKvSecRe.ReplaceAllString(cleaned, "$1$2[REDACTED]")
+	cleaned = inlineCliSecRe.ReplaceAllString(cleaned, "$1[REDACTED]")
 	cleaned = strings.TrimSpace(cleaned)
 	runes := []rune(cleaned)
 	if len(runes) > maxLen {

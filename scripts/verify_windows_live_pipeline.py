@@ -97,9 +97,12 @@ def main() -> None:
 
         # 2. Build Go collector binary
         go_env = env.copy()
-        go_env["PATH"] = f"C:\\Program Files\\Go\\bin;{go_env.get('PATH', '')}"
+        import shutil
+
+        go_bin = shutil.which("go") or r"C:\Program Files\Go\bin\go.exe"
+        go_env["PATH"] = f"{Path(go_bin).parent};{go_env.get('PATH', '')}"
         subprocess.run(
-            [r"C:\Program Files\Go\bin\go.exe", "build", "-o", str(go_exe), "./cmd/collector"],
+            [go_bin, "build", "-o", str(go_exe), "./cmd/collector"],
             cwd=str(REPO_ROOT / "services" / "go-telemetry"),
             env=go_env,
             check=True,
@@ -142,7 +145,14 @@ def main() -> None:
             go_run_env["BSX_GO_INGEST_TOKEN"] = secrets.token_hex(16)
             go_run_env["BSX_GO_FORWARD_TOKEN"] = token
             go_run_env["BSX_GO_SPOOL_DIR"] = str(spool_dir)
-            go_run_env["BSX_WINLOG_CHANNELS"] = "Application,System"
+            go_run_env["BSX_GO_ENABLE_AGENT"] = "true"
+            go_run_env["BSX_WINLOG_CHANNELS"] = (
+                "Application,System,"
+                "Microsoft-Windows-Windows Defender/Operational,"
+                "Microsoft-Windows-PowerShell/Operational,"
+                "Microsoft-Windows-Sysmon/Operational,"
+                "Security"
+            )
             go_run_env["BSX_WINLOG_CHECKPOINT"] = str(ckpt_path)
 
             t_start = time.perf_counter()
@@ -157,16 +167,23 @@ def main() -> None:
 
             ops_live = {}
             poll_errors = 0
-            for _ in range(30):
-                time.sleep(0.4)
+            for _ in range(15):
+                time.sleep(1.0)
                 try:
                     _, ops_live = _http_json(
                         f"http://127.0.0.1:{api_port}/api/v1/system/operations-status",
                         headers=auth_hdr,
                     )
+                    _, ag_resp = _http_json(
+                        f"http://127.0.0.1:{api_port}/api/v1/agents",
+                        headers=auth_hdr,
+                    )
+                    agents_list = ag_resp.get("agents", [])
+                    has_sw = bool(agents_list and agents_list[0].get("software_count", 0) > 0)
                     if (
                         ops_live.get("go_collector", {}).get("status") == "LIVE_VERIFIED"
                         and ops_live.get("telemetry", {}).get("total_events", 0) > 0
+                        and has_sw
                     ):
                         break
                 except Exception as exc:
@@ -226,14 +243,35 @@ def main() -> None:
                 for it in ev_resp.get("items", [])[:3]
             ]
 
+            _, ag_final = _http_json(
+                f"http://127.0.0.1:{api_port}/api/v1/agents",
+                headers=auth_hdr,
+            )
+            live_agent = (ag_final.get("agents") or [{}])[0]
             evidence = {
                 "verified_at_utc": datetime.now(UTC).isoformat(),
                 "operating_mode": ops_live.get("operating_mode"),
                 "data_provenance": ops_live.get("data_provenance"),
                 "rust_engine": ops_live.get("rust_engine"),
                 "go_collector_live": ops_live.get("go_collector"),
+                "agents_summary": ops_live.get("agents_summary"),
+                "live_agent_probe": {
+                    "agent_id": live_agent.get("agent_id"),
+                    "os_family": live_agent.get("os_family"),
+                    "status": live_agent.get("status"),
+                    "software_count": live_agent.get("software_count"),
+                    "security_posture": live_agent.get("security_posture"),
+                    "capabilities": live_agent.get("capabilities"),
+                },
                 "ingested_events_count": ops_live.get("telemetry", {}).get("total_events", 0),
-                "channels_collected": ["Application", "System"],
+                "channels_requested": [
+                    "Application",
+                    "System",
+                    "Microsoft-Windows-Windows Defender/Operational",
+                    "Microsoft-Windows-PowerShell/Operational",
+                    "Microsoft-Windows-Sysmon/Operational",
+                    "Security",
+                ],
                 "e2e_collection_to_storage_ms": e2e_ms,
                 "winlog_checkpoint": ckpt_data,
                 "collector_restart_events_before": count_before_restart,
@@ -249,12 +287,14 @@ def main() -> None:
                 ),
             }
             OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-            OUT_PATH.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+            OUT_PATH.write_bytes((json.dumps(evidence, indent=2) + "\n").encode("utf-8"))
             print(json.dumps(evidence, indent=2))
             assert evidence["operating_mode"] == "LIVE"
             assert evidence["data_provenance"] == "LIVE_TELEMETRY_ONLY"
             assert evidence["go_collector_live"]["status"] == "LIVE_VERIFIED"
             assert evidence["ingested_events_count"] > 0
+            assert evidence["live_agent_probe"]["status"] == "ONLINE"
+            assert evidence["live_agent_probe"]["software_count"] > 0
             assert evidence["go_collector_disconnected_status"] == "DISCONNECTED"
             assert evidence["zero_fake_events_when_disconnected"] is True
         finally:

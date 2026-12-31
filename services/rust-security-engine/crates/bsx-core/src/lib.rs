@@ -9,9 +9,12 @@ use aho_corasick::AhoCorasickBuilder;
 use rayon::prelude::*;
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
+
+pub mod correlation;
+pub mod normalization;
 
 pub const ENGINE_VERSION: &str = "2.1.0-rust";
 pub const MAX_REGEX_LEN: usize = 128;
@@ -729,12 +732,101 @@ pub struct AuditChainEntry {
     pub entry_hash: String,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct AuditChainFullEntry {
+    pub sequence_no: u64,
+    pub prev_hash: String,
+    pub entry_hash: String,
+    pub actor_user_id: Option<String>,
+    pub actor_email: String,
+    pub action: String,
+    pub resource_type: String,
+    pub resource_id: String,
+    pub outcome: String,
+    pub ip_address: String,
+    pub correlation_id: String,
+    pub details_json: String,
+    pub created_at_iso: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct AuditChainVerification {
     pub valid: bool,
     pub total_checked: usize,
     pub broken_at_sequence: Option<u64>,
     pub reason: String,
+}
+
+/// Verify audit hash chain links AND full canonical SHA-256 entry hashes in constant time.
+pub fn verify_audit_chain_full(entries: &[AuditChainFullEntry]) -> AuditChainVerification {
+    if entries.is_empty() {
+        return AuditChainVerification {
+            valid: true,
+            total_checked: 0,
+            broken_at_sequence: None,
+            reason: "No audit entries recorded yet.".into(),
+        };
+    }
+    let mut expected_prev = "0".repeat(64);
+    for (expected_seq, row) in (1u64..).zip(entries.iter()) {
+        if row.sequence_no != expected_seq {
+            return AuditChainVerification {
+                valid: false,
+                total_checked: (expected_seq - 1) as usize,
+                broken_at_sequence: Some(row.sequence_no),
+                reason: format!(
+                    "Sequence gap detected: expected {expected_seq}, found {}.",
+                    row.sequence_no
+                ),
+            };
+        }
+        if !constant_time_eq(row.prev_hash.as_bytes(), expected_prev.as_bytes()) {
+            return AuditChainVerification {
+                valid: false,
+                total_checked: (expected_seq - 1) as usize,
+                broken_at_sequence: Some(row.sequence_no),
+                reason: "Previous hash link mismatch.".into(),
+            };
+        }
+        let canonical_obj = json!({
+            "action": row.action,
+            "actor_email": row.actor_email,
+            "actor_user_id": row.actor_user_id,
+            "correlation_id": row.correlation_id,
+            "created_at_iso": row.created_at_iso,
+            "details_json": row.details_json,
+            "ip_address": row.ip_address,
+            "outcome": row.outcome,
+            "prev_hash": row.prev_hash,
+            "resource_id": row.resource_id,
+            "resource_type": row.resource_type,
+            "sequence_no": row.sequence_no,
+        });
+        let Ok(serialized) = serde_json::to_string(&canonical_obj) else {
+            return AuditChainVerification {
+                valid: false,
+                total_checked: (expected_seq - 1) as usize,
+                broken_at_sequence: Some(row.sequence_no),
+                reason: "Audit serialization error.".into(),
+            };
+        };
+        let recomputed = sha256_hex(serialized.as_bytes());
+        if !constant_time_eq(recomputed.as_bytes(), row.entry_hash.as_bytes()) {
+            return AuditChainVerification {
+                valid: false,
+                total_checked: (expected_seq - 1) as usize,
+                broken_at_sequence: Some(row.sequence_no),
+                reason: "Entry hash verification mismatch (payload tampered).".into(),
+            };
+        }
+        expected_prev = row.entry_hash.clone();
+    }
+    AuditChainVerification {
+        valid: true,
+        total_checked: entries.len(),
+        broken_at_sequence: None,
+        reason: "Full audit payload & hash chain verified in Rust.".into(),
+    }
 }
 
 pub fn verify_audit_chain_links(entries: &[AuditChainEntry]) -> AuditChainVerification {
@@ -871,5 +963,62 @@ mod tests {
             let root = compute_merkle_root(&leaves);
             prop_assert_eq!(root.len(), 64);
         }
+
+        #[test]
+        fn prop_normalize_and_correlate_never_panic(
+            src in prop::sample::select(vec!["syslog", "windows_event_log", "linux_auditd", "suricata_eve", "zeek_json", "unknown"]),
+            evt in "[A-Za-z0-9_]{0,30}",
+            msg in ".*",
+            ts in 1700000000i64..1800000000i64,
+        ) {
+            let raw = json!({"source_type": src, "event_type": evt, "summary": msg, "metadata": {"password": msg}});
+            if let Ok(norm) = normalization::normalize_event_value(&raw, "prop-src", "2026-12-31T00:00:00Z") {
+                prop_assert_eq!(norm["metadata"]["password"].as_str(), Some("[REDACTED]"));
+            }
+            let mut corr = correlation::StatefulCorrelator::new(300);
+            let res = corr.evaluate_batch(&[correlation::CorrInputEvent {
+                event_id: "e1".into(),
+                event_type: evt,
+                category: "AUTH".into(),
+                ip_address: "198.51.100.1".into(),
+                destination_ip: Some("203.0.113.5".into()),
+                destination_port: Some(443),
+                actor_user_id: Some("u1".into()),
+                customer_id: Some("c1".into()),
+                timestamp_epoch_s: ts,
+            }]);
+            prop_assert_eq!(res.processed, 1);
+        }
+    }
+
+    #[test]
+    fn stateful_correlation_and_fingerprint_dedup() {
+        let mut corr = correlation::StatefulCorrelator::new(300);
+        let mut evs = Vec::new();
+        for i in 0..6 {
+            evs.push(correlation::CorrInputEvent {
+                event_id: format!("ev-{i}"),
+                event_type: "AUTH_LOGIN_FAILED".into(),
+                category: "AUTH".into(),
+                ip_address: "198.51.100.88".into(),
+                destination_ip: None,
+                destination_port: None,
+                actor_user_id: Some(format!("user-{i}")),
+                customer_id: None,
+                timestamp_epoch_s: 1767200000 + i * 5,
+            });
+        }
+        let res = corr.evaluate_batch(&evs);
+        let codes: Vec<&str> = res
+            .detections
+            .iter()
+            .map(|d| d.rule_code.as_str())
+            .collect();
+        assert!(codes.contains(&"CORR-RUST-BRUTE-FORCE"));
+        assert!(codes.contains(&"CORR-RUST-PASSWORD-SPRAY"));
+
+        // Repeating same bucket triggers bounded dedupe
+        let res2 = corr.evaluate_batch(&evs);
+        assert!(res2.detections.is_empty());
     }
 }

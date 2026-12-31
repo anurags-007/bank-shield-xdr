@@ -28,10 +28,11 @@ Modern financial cybercrime spans both **cyber infrastructure** (brute-force log
 **BANK-SHIELD XDR** unifies a **Rust security engine (`2.1.0-rust`)**, a **Go telemetry collector**, a **Python FastAPI intelligence plane**, and a **React/TypeScript SOC Command Center (`38` views)** inside one self-hosted open-source platform with **zero mandatory paid APIs**.
 
 ### Key Capabilities
-- **Rust Security Engine (`services/rust-security-engine/`):** `#![forbid(unsafe_code)]` PyO3 (`0.29.3`, ABI v2) extension (`bsx-core`, `bsx-forensics`, `bsx-py`) handling linear-time regex SIEM matching, Aho-Corasick IOC scanning, RFC 3164/5424 syslog parsing, streaming forensic inspection, secret zeroization (`zeroize`), Merkle roots, and Ed25519 signature checks.
-- **Go Telemetry Collector (`services/go-telemetry/`):** Concurrent HTTP/Syslog ingestion with bounded goroutine pools, disk WAL spooling, dead-letter queue (DLQ), secret redaction, and read-only Windows Event Log collection (`Application`, `System` live-verified with checkpoint persistence; `Security`, `Defender`, `PowerShell` allowlisted pending elevated testing).
+- **Rust Security Engine (`services/rust-security-engine/`):** `#![forbid(unsafe_code)]` PyO3 (`0.29.3`, ABI v2) extension (`bsx-core`, `bsx-forensics`, `bsx-py` `2.1.0-rust`) handling linear-time regex SIEM matching (`100` rules, `100,024.2` eps at `1M` scale), ECS normalization (`25,050.6` eps), sliding-window stateful correlation, alert fingerprint deduplication, Aho-Corasick IOC scanning, RFC 3164/5424 syslog parsing, streaming SHA-256 & zero-execution PE/ELF/ZIP inspection, full-payload audit-chain verification, secret zeroization (`zeroize`), and Merkle roots.
+- **Go Telemetry Collector (`services/go-telemetry/`):** Concurrent HTTP/Syslog ingestion with optional TLS 1.2+/mTLS (`tlscfg`), bounded goroutine pools, disk WAL spooling, dead-letter queue (DLQ), secret redaction, read-only Windows Event Log collection (`Application`, `System`, `Defender/Operational`, `PowerShell/Operational` live-verified; `Security` / `Sysmon` probed), Linux `journald`/`auth`/`auditd` adapters, read-only `sysinv` process/software/socket inventory, FIM hashing, and `ONLINE`/`STALE`/`OFFLINE` heartbeat reporting.
+- **File Integrity Monitoring & Asset/Vulnerability Lifecycle (`20261231_0015`–`0016`):** Debounced Rust SHA-256 FIM policies with separation-of-duties baseline approvals (`config:approve` on `soc_manager`, returning `403` to `super_admin` & `auditor`), strict ecosystem + package + SemVer/PEP440 CVE/KEV/EPSS matcher rejecting lookalikes, and per-asset CycloneDX SBOM generation.
+- **SIEM, Threat Intel & Unified Correlation:** `100` SIEM detection rules (`42` Phase 3 `BS-*` + `42` Phase 6 `BS6-*` + `16` Phase 6 v2 `BS-ADV-*` with recursive-descent Sigma condition parser) + `28` cross-domain `CORR7-*` rules using `EvidenceDependencyGroup` lineage, CISA KEV + abuse.ch Feodo Tracker feeds, and restricted allowlisted threat hunting.
 - **Authoritative Double-Entry Ledger:** Exact `BigInteger` minor units (paise), optimistic `version` locking, creator-scoped idempotency keys, and backend-enforced Maker-Checker dual control (`DELTA_PAISE = 0`).
-- **SIEM, Threat Intel & Unified Correlation:** `84` SIEM detection rules (`42` Phase 3 `BS-*` + `42` Phase 6 `BS6-*`) + `28` cross-domain `CORR7-*` rules using `EvidenceDependencyGroup` lineage, CISA KEV + abuse.ch Feodo Tracker feeds, and restricted allowlisted threat hunting.
 - **AI Fraud, UEBA, Mule Graph, SOAR & Forensics:** 32 point-in-time fraud features (XGBoost/RF + local SHAP, shadow-gated), NetworkX mule analytics (`MULE-001`–`015`) + Cytoscape explorer, 18 ATO + 10 UEBA peer groups, 17-state NIST CSF SOAR playbooks with TOTP dual control, AES-256-GCM encrypted MFA secrets (Alembic `0013`) and forensics vault, plus offline-verifiable Ed25519 audit checkpoints.
 
 ---
@@ -53,8 +54,8 @@ flowchart TB
         MW["Pure ASGI Middleware (CSP, 1 MiB Cap, 429 Rate Limit, X-Correlation-ID)"]
         ING["Authenticated Ingestion (/api/v1/security-events/ingest/batch)"]
         RUST["Rust Security Engine (bsx-py 2.1.0-rust, PyO3 0.29.3, ABI v2)"]
-        CORE["Banking Ledger (Paise, DELTA=0) | Fraud ML (Shadow) | Mule Graph | UEBA | SOAR | Vault"]
-        DB["Profile A: SQLite WAL (0001-0013) | CI: PostgreSQL 16 + Valkey 8"]
+        CORE["Banking Ledger (Paise, DELTA=0) | Fraud ML (Shadow) | FIM | Asset Vuln | SOAR | Vault"]
+        DB["Profile A: SQLite WAL (0001-0016) | CI: PostgreSQL 16 + Valkey 8"]
     end
 
     UI["React 18 + TypeScript SOC Dashboard (38 Views, #101419/#F4F6F8, Cytoscape)"]
@@ -83,8 +84,8 @@ See all architecture, data-flow, trust-boundary, and deployment diagrams in [`do
 | **`TEST`** | `OPERATING_MODE=TEST` | `ISOLATED_TEST_FIXTURES` | Isolated ephemeral test execution without mutating persistent operational databases. |
 
 **Windows Telemetry Channels (`services/go-telemetry/internal/winlog/winlog_windows.go`):**
-- `Application`, `System`: **LIVE_LAB_VERIFIED** (`28` initial + `45` multi-channel restart-recovered events ingested end-to-end in `757.05 ms`, checkpoints `Application: 17381`, `System: 48148`, `0` replay duplicates).
-- `Security`, `Microsoft-Windows-Windows Defender/Operational`, `Microsoft-Windows-PowerShell/Operational`: Allowlisted and implemented; live collection verification **pending** elevated Windows permissions.
+- `Application`, `System`, `Defender/Operational`, `PowerShell/Operational`: **LIVE_VERIFIED** (`183.8s` continuous soak with collector & backend mid-soak restart recovery, `153` events ingested, `120` software packages inventoried, `0` fake events when `DISCONNECTED`, `DELTA_PAISE = 0`).
+- `Security` (`EXIT=5` access denied without elevation) and `Sysmon/Operational` (`EXIT=15007` not installed): **BLOCKED / NOT_INSTALLED** on unprivileged host; probed cleanly without privilege escalation.
 
 ---
 
@@ -92,9 +93,9 @@ See all architecture, data-flow, trust-boundary, and deployment diagrams in [`do
 
 | Layer | Profile A — Native Live Lab (Verified Local) | Profile B — Enterprise Lab (Compose / CI) | Profile C — Enterprise Reference |
 |---|---|---|---|
-| **Engines** | Rust `2.1.0-rust` (`PyO3 0.29.3`), Go `1.24`, Python `3.12`, React `18` | Same | Clustered HA services |
-| **Database & Cache** | SQLite WAL (`0001`–`0013`), DPAPI / POSIX `0600` local KEK | PostgreSQL 16 + Valkey 8 (**CI-verified on Ubuntu 24.04**) | Multi-AZ PostgreSQL HA + Valkey cluster + Kafka |
-| **SIEM / Graph / IAM / KMS** | Built-in 84 SIEM + 28 CORR7 rules, NetworkX, AES-256-GCM MFA/Vault | Wazuh, OpenSearch, Neo4j, Suricata, Zeek, Keycloak, OpenBao, MISP, Shuffle (**Fixture-only / `BLOCKED` locally without Docker/WSL2**) | HSM-backed KMS, S3 Object Lock WORM, enterprise SIEM/SOAR |
+| **Engines** | Rust `2.1.0-rust` (`PyO3 0.29.3`), Go `1.24+`, Python `3.12`, React `18` | Same | Clustered HA services |
+| **Database & Cache** | SQLite WAL (`0001`–`0016`), DPAPI / POSIX `0600` local KEK, in-memory fallback rate limiter | PostgreSQL 16 + Valkey 8 distributed HTTP rate limiting (**CI-verified on Ubuntu 24.04**) | Multi-AZ PostgreSQL HA + Valkey cluster + Kafka |
+| **SIEM / Graph / IAM / KMS** | Built-in `100` SIEM + `28` CORR7 rules, FIM, Asset Vuln, NetworkX, AES-256-GCM MFA/Vault | Wazuh, OpenSearch, Neo4j, Suricata, Zeek, Keycloak, OpenBao, MISP, Shuffle (**Fixture-only / `BLOCKED` locally without Docker/WSL2**) | HSM-backed KMS, S3 Object Lock WORM, enterprise SIEM/SOAR |
 
 See [`docs/03-deployment-profiles.md`](docs/03-deployment-profiles.md) and [`docs/22-profile-b-deployment.md`](docs/22-profile-b-deployment.md).
 
@@ -104,13 +105,12 @@ See [`docs/03-deployment-profiles.md`](docs/03-deployment-profiles.md) and [`doc
 
 | Domain | Dataset / Source (License) | Measured Results & Status |
 |---|---|---|
-| **Network Intrusion ML** | **NSL-KDD** (`KDDTrain+_20Percent` deduplicated `80/20` train/val -> `KDDTest+` `n=22,544`, UNB CIC) | Validation-calibrated `random_forest_balanced` (`thr=0.05`): **Precision `91.245%`**, **Recall `91.685%`**, **F1 `91.465%`**, **PR-AUC `96.864%`**, **FPR `11.626%`**, **FNR `8.315%`** (DoS `98.87%`, Probe `100.0%`, U2R `88.06%`, R2L `66.21%`). Shadow/recommendation mode only. |
-| **SIEM Log Parsing & Brute Force** | **Loghub** (`OpenSSH_2k.log` + `Linux_2k.log`, `4,000` real lines, MIT) | `4,000/4,000` parsed in `18.97 ms`; Rust evaluated `42` rules in `18.498 ms` (`216,233.7` eps) with `1,747` `BS-AUTH-001` condition matches (`precision=1.0`, `recall=1.0`). |
-| **Windows Credential Telemetry** | **OTRF Security-Datasets** (`empire_mimikatz_logonpasswords.zip`, `716,749` bytes, Apache-2.0) | `6,026` real Windows/Sysmon records evaluated at `98,580.0` eps (`243` `BS-INS-001` matches; requires alert correlation rather than 1:1 incident creation). |
-| **Public IOC Feeds** | **CISA KEV** (Public Domain) + **abuse.ch Feodo Tracker** (CC0 1.0) | Rust `match_iocs_json` matched `200/200` injected hits across `2,000` lines in `2.634 ms` (`759,243.8` lines/sec). |
-| **Financial Fraud & Graph ML** | Synthetic generator (`Faker` + `NumPy`, `32` PIT features) | Chronological & unseen-account validation cleanly separated; **shadow-gated (`NO_GO` for autonomous blocking)** until validated against authorized non-synthetic financial datasets. |
+| **UNSW-NB15 Intrusion ML** | `UNSW_NB15_training-set` (`101,269` dedup) -> `testing-set` (`82,332` official, ACCS Academic Use) | **`xgboost`:** `PR-AUC 0.98905`, `ROC-AUC 0.98527`, `Recall 0.98837`, `Precision 0.81341`, `F1 0.89240` (`FPR 0.27778` Normal shift); shadow-only. |
+| **ULB Credit Card Fraud** | OpenML `1597` (`284,807` txns, `56,962` sequential holdout / `75` fraud, `ODC-DbCL 1.0`) | **`random_forest`:** `PR-AUC 0.80817`, `Precision 0.87692`, `Recall 0.76000`, `FPR 0.00014` (`TN=56879, FP=8, FN=18, TP=57`); **`xgboost`:** `PR-AUC 0.78689`; shadow-only (`NO_GO` auto-block). |
+| **NSL-KDD Network Intrusion ML** | `KDDTrain+_20Percent` -> `KDDTest+` (`n=22,544`, UNB CIC) | Validation-calibrated `random_forest_balanced` (`thr=0.05`): Precision `91.245%`, Recall `91.685%`, `F1 91.465%`, `PR-AUC 96.864%`, `FPR 11.626%`. Shadow/recommendation mode only. |
+| **OTRF 100-Rule & Loghub SIEM** | `auditpol_evasion` (`13,645`), `psh_httplistener` (`110`, Apache-2.0) & `Loghub` (`4,000`, MIT) | Rust compiled `100` rules evaluated `otrf_auditpol_evasion` at `48,572.5` eps (`105` matches `BS-ADV-004/005/006`); `Loghub` `4,000` lines (`216,233.7` eps); `1,000,000` scale test @ `100,024.2` eps (`384.29 MB` RSS). |
 
-All acquired raw datasets are gitignored under `backend/data/datasets/`; SHA-256 checksums, URLs, and metrics live in [`benchmarks/dataset_manifest.json`](benchmarks/dataset_manifest.json), [`benchmarks/detection-optimization-and-siem-quality.json`](benchmarks/detection-optimization-and-siem-quality.json), and [`benchmarks/otrf-modern-dataset-eval.json`](benchmarks/otrf-modern-dataset-eval.json).
+All acquired raw datasets are gitignored under `backend/data/datasets/`; SHA-256 checksums, URLs, and metrics live in [`benchmarks/dataset_manifest.json`](benchmarks/dataset_manifest.json), [`benchmarks/detection-optimization-and-siem-quality.json`](benchmarks/detection-optimization-and-siem-quality.json), [`benchmarks/otrf-modern-dataset-eval.json`](benchmarks/otrf-modern-dataset-eval.json), [`benchmarks/phase7-real-datasets-eval.json`](benchmarks/phase7-real-datasets-eval.json), and [`benchmarks/v2.1-scale-and-reliability.json`](benchmarks/v2.1-scale-and-reliability.json).
 
 ---
 
@@ -138,7 +138,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 # 2. Start Backend (:8000) & Frontend Preview (:4173) bound to localhost
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 
-# 3. Verify database migrations (0001 -> 0013), DELTA_PAISE = 0, and HTTP health
+# 3. Verify database migrations (0001 -> 0016), Rust engine, DELTA_PAISE = 0, and HTTP health
 powershell -ExecutionPolicy Bypass -File scripts\healthcheck.ps1
 
 # 4. Run encrypted backup / stop services / rollback to v1.3.1-profile-a-lab if needed
@@ -168,7 +168,7 @@ All 24 verified screenshots live under [`release/screenshots-v1.2/`](release/scr
 
 ```text
 bank-shield-xdr/
-├── backend/                     # FastAPI control plane, Alembic (0001-0013), Fraud ML, Graph, SOAR, Vault
+├── backend/                     # FastAPI control plane, Alembic (0001-0016), Fraud ML, Graph, FIM, Vuln, SOAR
 ├── frontend/                    # React 18 + TypeScript + Vite 6 + Tailwind + Cytoscape SOC UI (38 views)
 ├── services/
 │   ├── rust-security-engine/    # Cargo workspace: bsx-core, bsx-forensics, bsx-py (PyO3 0.29.3 / Maturin)

@@ -75,13 +75,13 @@ powershell -ExecutionPolicy Bypass -File scripts\healthcheck.ps1  # Verifies Ale
 
 ---
 
-## Verified Key Metrics (`v2.0.0-live-lab-rc.2`)
+## Verified Key Metrics (`v2.1` Branch + `v2.0.0-live-lab-rc.2` Baseline)
 
-- **Multi-Language Test Suites:** `86/86` backend `pytest` (incl. Playwright Chrome E2E), `10/10` Vitest + `tsc` + Vite, `9/9` Rust tests + `clippy` + `cargo-deny` + `cargo-audit` (`0` vulns), Go `vet/test/staticcheck/gosec/govulncheck` + CI `go test -race` + Go `FuzzNormalizeAndRedact` (`72,958` execs, `0` crashes), and `7/7` flagship scenarios (`DELTA_PAISE = 0`).
-- **Multi-Scanner Security Closure:** `0` open GitHub CodeQL alerts (`13/14` fixed in source + Alert #5 dismissed as verified false positive), `0` runtime `pip-audit` vulnerabilities (`pillow 13.0.0` `CVE-2026-137940` isolated outside runtime `.venv`), `Trivy 0.77.0` (`0` vulns & `0` Dockerfile misconfigs), `OSV-Scanner` (`0` lockfile issues), `Grype` (`0` vulns), `Gitleaks` (`0` real secrets), `343`-operation OpenAPI multi-role audit (`0` 5xx), plus GitHub Actions **Semgrep**, **OWASP ZAP Baseline**, **PostgreSQL 16 + Valkey 8**, and verified **GitHub Pages (`0` 404s)**.
-- **Live Windows Collection (`LIVE` Mode):** Collected `["Application", "System"]` channels end-to-end via Go `wevtutil.exe` -> WAL spool -> FastAPI -> Rust -> SQLite (`846.83 ms` E2E, `17 -> 88` events across collector restart, `0` replay duplicates, `0` fake events when `DISCONNECTED`).
-- **External Dataset Benchmarks (`REPLAY` Mode):**
-  - **NSL-KDD (`KDDTrain+_20Percent` -> `KDDTest+`, `n=22,544`):** Precision `91.245%`, Recall `91.685%`, F1 `91.465%`, PR-AUC `96.864%`, FPR `11.626%`, FNR `8.315%` (shadow/recommendation mode).
-  - **Loghub (`OpenSSH_2k` + `Linux_2k`, `4,000` lines):** `216,233.7` eps Rust SIEM evaluation, `1,747` real failed-auth detections (`BS-AUTH-001`).
-  - **OTRF Security-Datasets (`empire_mimikatz_logonpasswords`):** `6,026` real records evaluated at `98,580.0` eps (`243` `BS-INS-001` matches).
-  - **CISA KEV + Feodo Tracker IOCs:** `759,243.8` lines/sec Aho-Corasick matching.
+- **Multi-Language Test & Verification:**
+  - **100-Rule Rust Engine Scaling:** `10k` (`94,038.0` eps, `22.08x` vs Python with exact equivalence), `100k` (`99,033.4` eps), `1,000,000` events (`9,997.58 ms` = `100,024.2` eps, `384.29 MB` peak RSS on `15.43 GB` RAM host).
+  - **Multi-Scanner Security Closure:** `0` Ruff/Bandit/Trivy/OSV-Scanner/`pip-audit`/`npm audit`/`cargo-audit`/`cargo-deny`/`gosec`/`govulncheck`/`staticcheck` issues, `0` real secrets in `Gitleaks`, plus GitHub Actions `Semgrep`, `OWASP ZAP Baseline`, `go test -race`, and `PostgreSQL 16` + `Valkey 8` integration.
+- **Live Windows Collection (`LIVE` Mode, `183.8s` Continuous Soak):** Verified `Application`, `System`, `Defender/Operational`, and `PowerShell/Operational` probing (`Security` denied `EXIT=5` without elevation, `Sysmon` `EXIT=15007` not installed), Go collector & backend mid-soak restart recovery (`collector` RSS `18.68–60.88 MB`), `153` ingested events, `0` fake events when `DISCONNECTED`, and `DELTA_PAISE = 0`.
+- **External Dataset Benchmarks (`REPLAY` / Shadow Only):**
+  - **UNSW-NB15 (`82,332` official test flows):** `xgboost` `PR-AUC 0.98905`, `ROC-AUC 0.98527`, `Recall 0.98837`, `F1 0.89240` (`FPR 0.27778` Normal shift; shadow only).
+  - **ULB Credit Card Fraud (`OpenML 1597`, `56,962` sequential holdout rows):** `random_forest` `PR-AUC 0.80817`, `Precision 0.87692`, `Recall 0.76000`, `FPR 0.00014` (`TN=56879, FP=8, FN=18, TP=57`; shadow only).
+  - **NSL-KDD, Loghub & OTRF:** `KDDTest+` `91.685%` recall (`random_forest_balanced`); `Loghub` `4,000` lines (`216,233.7` eps); `OTRF` `auditpol` `13,645` records across 100 rules (`48,572.5` eps, `105` hits).

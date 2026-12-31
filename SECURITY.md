@@ -1,11 +1,12 @@
 # Security Policy — BANK-SHIELD XDR
 
 ## Scope & Safe Laboratory Boundaries
-BANK-SHIELD XDR (`v2.0.0-live-lab-rc.1`) is a **cybersecurity laboratory, live host telemetry (Windows `Application`/`System` Profile A), and fraud intelligence research platform**.
+BANK-SHIELD XDR (`v2.1.0-live-lab-dev`, preserving stable `v1.3.1-profile-a-lab` and `v2.0.0-live-lab-rc.2`) is a **cybersecurity laboratory, live host telemetry (Windows `Application`/`System`/`Defender/Operational`/`PowerShell/Operational` Profile A), FIM, strict SemVer CVE/KEV/EPSS, and fraud intelligence research platform**.
 - Never connect this software to real banking networks, payment switches (UPI/NPCI/SWIFT), or live customer PII.
 - Never expose the local SOC dashboard or API publicly; bind all Profile A services to `127.0.0.1`.
 - All high-impact response actions and Fraud/Network ML predictions default to **human-in-the-loop approval or shadow mode**.
 - Operating modes (`LIVE`, `REPLAY`, `SIMULATION`, `TEST`) remain strictly isolated; `LIVE` mode refuses silent fallback to synthetic telemetry when collectors disconnect.
+- FIM baseline approvals enforce separation of duties (`config:approve` on `soc_manager`; denied `403` to `super_admin` and `auditor`).
 - Threat hunting queries (`POST /api/v1/threat-hunting/search`) enforce an allowlisted field grammar (`_parse_restricted_hunt_query`), rejecting unsafe operators with HTTP `400`.
 - User account lock/unlock (`POST /api/v1/users/{id}/lock|unlock`) immediately flushes in-process RBAC caches and revokes active sessions.
 

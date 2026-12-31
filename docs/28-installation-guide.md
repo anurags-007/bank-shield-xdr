@@ -1,4 +1,4 @@
-# BANK-SHIELD XDR — Installation, Operations & Profile B Readiness Guide (`v2.0.0-live-lab-rc.2`)
+# BANK-SHIELD XDR — Installation, Operations & Profile B Readiness Guide (`v2.1` Live-Lab)
 
 **Document ID:** `DOC-28`  
 **Covers:** Windows PowerShell Setup, Linux/macOS Bash Setup, Polyglot Rust/Go Build, Isolated Reporting Deps, & Profile B Readiness
@@ -22,8 +22,8 @@
 
 ```powershell
 # 1. Inspect runtime prerequisites, create .venv, install pinned requirements,
-#    generate random BOM-free ACL-restricted .env (if absent), apply Alembic 0001 -> 0013,
-#    build frontend bundle, and seed empty DB with synthetic data + ML model:
+#    generate random BOM-free ACL-restricted .env + KEK (if absent), compile Rust/Go when toolchains exist,
+#    apply Alembic 0001 -> 0016, build frontend bundle, and seed empty DB with synthetic data:
 .\scripts\setup.ps1
 
 # Optional: automatically start backend (:8000) & frontend (:4173) and check health:

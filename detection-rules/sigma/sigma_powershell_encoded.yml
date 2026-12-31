@@ -1,0 +1,23 @@
+title: Encoded or Download-Cradle PowerShell Execution
+id: BS-SIGMA-PS-001
+status: test
+description: Detects obfuscated -EncodedCommand or DownloadString execution excluding benign admin healthcheck scripts.
+author: BANK-SHIELD Detection Engineering
+level: high
+tags:
+  - attack.execution
+  - attack.t1059.001
+logsource:
+  product: windows
+  service: powershell
+detection:
+  selection:
+    source_type:
+      - windows_event_log
+      - wazuh_json
+    summary|contains:
+      - -EncodedCommand
+      - DownloadString
+  filter_benign:
+    summary|contains: BankShieldHealthCheckSigned
+  condition: selection and not filter_benign

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,12 +21,18 @@ import (
 	"github.com/anurags-007/bank-shield-xdr/services/go-telemetry/internal/telemetry"
 )
 
-// Forwarder sends normalized batches to the FastAPI control plane.
+// Forwarder sends normalized events to the FastAPI control plane.
 type Forwarder interface {
 	Forward(ctx context.Context, ev telemetry.Event) error
 }
 
-// HTTPForwarder implements Forwarder over bounded-timeout HTTP.
+// BatchForwarder optionally sends multiple queued events in a single HTTP request.
+type BatchForwarder interface {
+	Forwarder
+	ForwardBatch(ctx context.Context, evs []telemetry.Event) error
+}
+
+// HTTPForwarder implements Forwarder and BatchForwarder over bounded-timeout HTTP/HTTPS.
 type HTTPForwarder struct {
 	client *http.Client
 	url    string
@@ -33,9 +40,18 @@ type HTTPForwarder struct {
 }
 
 func NewHTTPForwarder(url, token string, timeout time.Duration) *HTTPForwarder {
+	return NewHTTPForwarderWithTLS(url, token, timeout, nil)
+}
+
+func NewHTTPForwarderWithTLS(url, token string, timeout time.Duration, tlsCfg *tls.Config) *HTTPForwarder {
+	tr := &http.Transport{}
+	if tlsCfg != nil {
+		tr.TLSClientConfig = tlsCfg
+	}
 	return &HTTPForwarder{
 		client: &http.Client{
-			Timeout: timeout,
+			Timeout:   timeout,
+			Transport: tr,
 			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 				return http.ErrUseLastResponse // prevent SSRF via redirect
 			},
@@ -46,9 +62,16 @@ func NewHTTPForwarder(url, token string, timeout time.Duration) *HTTPForwarder {
 }
 
 func (f *HTTPForwarder) Forward(ctx context.Context, ev telemetry.Event) error {
+	return f.ForwardBatch(ctx, []telemetry.Event{ev})
+}
+
+func (f *HTTPForwarder) ForwardBatch(ctx context.Context, evs []telemetry.Event) error {
+	if len(evs) == 0 {
+		return nil
+	}
 	payload := map[string]any{
 		"source_name":   "go-telemetry-collector",
-		"events":        []telemetry.Event{ev},
+		"events":        evs,
 		"run_detection": true,
 	}
 	body, err := json.Marshal(payload)
@@ -89,11 +112,14 @@ type Server struct {
 	rates     map[string]*rateBucket
 	wg        sync.WaitGroup
 
-	accepted  atomic.Uint64
-	deduped   atomic.Uint64
-	rejected  atomic.Uint64
-	forwarded atomic.Uint64
-	dlqCount  atomic.Uint64
+	accepted   atomic.Uint64
+	deduped    atomic.Uint64
+	rejected   atomic.Uint64
+	forwarded  atomic.Uint64
+	dlqCount   atomic.Uint64
+	startedAt  time.Time
+	channelsMu sync.RWMutex
+	channels   []telemetry.ChannelStatus
 }
 
 type rateBucket struct {
@@ -112,7 +138,26 @@ func NewServer(cfg config.Config, sp *spool.DurableSpool, fwd Forwarder) (*Serve
 		queue:     make(chan telemetry.Event, cfg.QueueCapacity),
 		seen:      make(map[string]time.Time),
 		rates:     make(map[string]*rateBucket),
+		startedAt: time.Now().UTC(),
 	}, nil
+}
+
+// SetChannels updates the live probed source capabilities reported in healthz and heartbeats.
+func (s *Server) SetChannels(chs []telemetry.ChannelStatus) {
+	s.channelsMu.Lock()
+	defer s.channelsMu.Unlock()
+	cp := make([]telemetry.ChannelStatus, len(chs))
+	copy(cp, chs)
+	s.channels = cp
+}
+
+// SnapshotStats returns bounded collector counters safely for heartbeats and health probes.
+func (s *Server) SnapshotStats() (uptimeSec int64, qDepth int, fwd, dlq, rej, ded uint64, chs []telemetry.ChannelStatus) {
+	s.channelsMu.RLock()
+	chs = make([]telemetry.ChannelStatus, len(s.channels))
+	copy(chs, s.channels)
+	s.channelsMu.RUnlock()
+	return int64(time.Since(s.startedAt).Seconds()), len(s.queue), s.forwarded.Load(), s.dlqCount.Load(), s.rejected.Load(), s.deduped.Load(), chs
 }
 
 // StartWorkers launches the bounded worker pool.
@@ -140,7 +185,26 @@ func (s *Server) StartWorkers(ctx context.Context) {
 					if !ok {
 						return
 					}
-					s.processEvent(ctx, ev)
+					if _, isBatch := s.forwarder.(BatchForwarder); isBatch {
+						batch := make([]telemetry.Event, 1, 25)
+						batch[0] = ev
+					drainLoop:
+						for len(batch) < 25 {
+							select {
+							case nextEv, more := <-s.queue:
+								if !more {
+									s.processBatch(ctx, batch)
+									return
+								}
+								batch = append(batch, nextEv)
+							default:
+								break drainLoop
+							}
+						}
+						s.processBatch(ctx, batch)
+					} else {
+						s.processEvent(ctx, ev)
+					}
 				}
 			}
 		}()
@@ -196,6 +260,48 @@ func (s *Server) ReplayPendingFromSpool(ctx context.Context) (int, error) {
 		s.queueMu.RUnlock()
 	}
 	return replayed, nil
+}
+
+func (s *Server) processBatch(ctx context.Context, batch []telemetry.Event) {
+	bf, ok := s.forwarder.(BatchForwarder)
+	if !ok {
+		for _, ev := range batch {
+			s.processEvent(ctx, ev)
+		}
+		return
+	}
+	var lastErr error
+	for attempt := 0; attempt < s.cfg.MaxRetries; attempt++ {
+		if ctx.Err() != nil {
+			for _, ev := range batch {
+				_ = s.spool.AppendWAL(ev)
+			}
+			return
+		}
+		if err := bf.ForwardBatch(ctx, batch); err == nil {
+			cnt := s.forwarded.Add(uint64(len(batch)))
+			_ = s.spool.SaveCheckpoint(batch[len(batch)-1].EventID, cnt)
+			return
+		} else {
+			lastErr = err
+		}
+		select {
+		case <-ctx.Done():
+			for _, ev := range batch {
+				_ = s.spool.AppendWAL(ev)
+			}
+			return
+		case <-time.After(time.Duration(25*(attempt+1)) * time.Millisecond):
+		}
+	}
+	errMsg := "max batch retries exceeded"
+	if lastErr != nil {
+		errMsg = lastErr.Error()
+	}
+	for _, ev := range batch {
+		s.dlqCount.Add(1)
+		_ = s.spool.AppendDLQ(ev, errMsg)
+	}
 }
 
 func (s *Server) processEvent(ctx context.Context, ev telemetry.Event) {
@@ -291,7 +397,17 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"status":"ok","queue_depth":%d}`, len(s.queue))
+		uptime, qd, fwd, dlq, _, _, chs := s.SnapshotStats()
+		payload := map[string]any{
+			"status":         "ok",
+			"agent_id":       s.cfg.AgentID,
+			"queue_depth":    qd,
+			"forwarded":      fwd,
+			"dlq_count":      dlq,
+			"uptime_seconds": uptime,
+			"channels":       chs,
+		}
+		_ = json.NewEncoder(w).Encode(payload)
 	})
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
 		if !s.isAuthorized(r) {

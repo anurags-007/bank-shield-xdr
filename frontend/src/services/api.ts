@@ -1,10 +1,12 @@
 import type {
   AccountRiskProfileOut,
+  AgentsListResponse,
   AlertDetailOut,
   AlertSuppressionOut,
   AmlCaseDetailOut,
   AmlCaseItem,
   ApiErrorEnvelope,
+  AssetsVulnOverviewResponse,
   AtoAssessmentItem,
   AuditLogEntry,
   AuditVerifyResponse,
@@ -15,9 +17,11 @@ import type {
   CustomerOut,
   DeepHealthResponse,
   OperationsStatusResponse,
+  DetectionRuleAnalyticsResponse,
   DetectionRuleOut,
   EntityResolutionItem,
   EventSourceOut,
+  FimOverviewResponse,
   FraudOverviewOut,
   FraudPredictionItem,
   FraudTxnDetailOut,
@@ -1353,4 +1357,40 @@ export const api = {
     apiFetch<Record<string, unknown>>("/api/v1/disaster-recovery/drills/full-recovery", {
       method: "POST",
     }),
+  // Phase 2-6 Live Endpoint Agents, FIM, Vulnerability & Rule Analytics
+  listAgents: () => apiFetch<AgentsListResponse>("/api/v1/agents"),
+  getAgentDetail: (agentId: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/agents/${encodeURIComponent(agentId)}`),
+  getFimOverview: () => apiFetch<FimOverviewResponse>("/api/v1/fim/overview"),
+  runFimScan: (policyId: string, hostname?: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/fim/policies/${policyId}/scan`, {
+      method: "POST",
+      body: JSON.stringify(hostname ? { hostname } : {}),
+    }),
+  approveFimBaseline: (eventId: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/fim/events/${eventId}/approve-baseline`, {
+      method: "POST",
+    }),
+  getAssetsVulnOverview: () => apiFetch<AssetsVulnOverviewResponse>("/api/v1/assets-vuln/overview"),
+  syncKevAdvisories: (maxEntries = 100) =>
+    apiFetch<Record<string, unknown>>(
+      `/api/v1/assets-vuln/advisories/sync-kev?max_entries=${maxEntries}`,
+      { method: "POST" },
+    ),
+  runVulnScan: (hostname?: string) =>
+    apiFetch<Record<string, unknown>>("/api/v1/assets-vuln/scan", {
+      method: "POST",
+      body: JSON.stringify(hostname ? { hostname } : {}),
+    }),
+  getAssetSbom: (hostname: string) =>
+    apiFetch<Record<string, unknown>>(
+      `/api/v1/assets-vuln/assets/${encodeURIComponent(hostname)}/sbom`,
+    ),
+  updateVulnLifecycle: (findingId: string, lifecycle_status: string, remediation_note: string) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/assets-vuln/findings/${findingId}/lifecycle`, {
+      method: "PATCH",
+      body: JSON.stringify({ lifecycle_status, remediation_note }),
+    }),
+  getDetectionRuleAnalytics: () =>
+    apiFetch<DetectionRuleAnalyticsResponse>("/api/v1/detection-rules/analytics/summary"),
 };

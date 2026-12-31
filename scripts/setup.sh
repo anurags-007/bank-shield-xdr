@@ -11,7 +11,7 @@ for arg in "$@"; do
   esac
 done
 
-echo "[setup] BANK-SHIELD XDR v1.3 — Detect. Correlate. Investigate. Protect."
+echo "[setup] BANK-SHIELD XDR v2.1 — Detect. Correlate. Investigate. Protect."
 
 command -v python3 >/dev/null 2>&1 || { echo "Error: python3 (3.12+) is required."; exit 1; }
 command -v node >/dev/null 2>&1 || { echo "Error: Node.js 20+ is required."; exit 1; }
@@ -37,14 +37,26 @@ fi
 if [ ! -f ".env" ]; then
   echo "[setup] Generating safe local .env with random JWT and synthetic lab secrets..."
   RAND_JWT="$(.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+  RAND_KEK="$(.venv/bin/python -c 'import base64, os; print(base64.b64encode(os.urandom(32)).decode())')"
   RAND_PASS="$(.venv/bin/python -c 'import secrets; print("Lab!" + secrets.token_urlsafe(12) + "#26")')"
   sed -e "s|^DATABASE_URL=.*|DATABASE_URL=sqlite:///./data/bankshield_xdr.db|" \
+      -e "s|^VALKEY_URL=.*|VALKEY_URL=|" \
       -e "s|CHANGE_ME_GENERATE_AT_LEAST_64_RANDOM_CHARACTERS_HERE|${RAND_JWT}|" \
       -e "s|CHANGE_ME_SYNTHETIC_DEV_PASSWORD|${RAND_PASS}|" \
       .env.example > .env
+  printf "\nBANKSHIELD_MASTER_KEK_B64=%s\n" "$RAND_KEK" >> .env
   chmod 600 .env
 else
   echo "[setup] Preserving existing .env configuration."
+fi
+
+if command -v cargo >/dev/null 2>&1 && [ -x ".venv/bin/maturin" ]; then
+  echo "[setup] Building Rust Security Engine (bsx-py)..."
+  (cd services/rust-security-engine && ../../.venv/bin/maturin build --release -m crates/bsx-py/Cargo.toml && ../../.venv/bin/pip install --force-reinstall target/wheels/*.whl)
+fi
+if command -v go >/dev/null 2>&1; then
+  echo "[setup] Building Go Telemetry Collector..."
+  (cd services/go-telemetry && go build -o collector ./cmd/collector)
 fi
 
 if [ -f "frontend/package.json" ]; then

@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.security import utc_now
 from app.models.telemetry import SecurityEvent
 
@@ -44,12 +45,19 @@ def emit_security_event(
     ip_address: str = "127.0.0.1",
     metadata: dict[str, Any] | None = None,
     synthetic_label: str | None = None,
+    is_synthetic: bool | None = None,
     occurred_at: datetime | None = None,
 ) -> SecurityEvent:
-    """Persist a structured security event aligned with future Phase 3 SIEM ingestion."""
+    """Persist a structured security event with accurate mode provenance."""
     clean_meta = _sanitize_metadata(metadata)
+    settings = get_settings()
+    actual_synth = (
+        bool(is_synthetic)
+        if is_synthetic is not None
+        else bool(settings.simulation_mode and settings.operating_mode.upper() != "LIVE")
+    )
     evt = SecurityEvent(
-        schema_version="1.0",
+        schema_version="2.0",
         event_type=event_type,
         category=category,
         severity=severity,
@@ -62,7 +70,7 @@ def emit_security_event(
         correlation_id=correlation_id,
         summary=summary[:255],
         metadata_json=json.dumps(clean_meta, sort_keys=True, separators=(",", ":"), default=str),
-        is_synthetic=True,
+        is_synthetic=actual_synth,
         synthetic_label=synthetic_label,
         occurred_at=occurred_at or utc_now(),
     )

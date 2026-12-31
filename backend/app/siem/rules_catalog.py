@@ -862,6 +862,9 @@ def ensure_default_rules(db: Session) -> dict[str, int]:
                 db.add(RuleMitreMapping(rule_id=rule.id, technique_id=tech.id))
         created += 1
 
-    if created:
+    from app.siem.rules_catalog_v2 import ensure_extended_detection_catalog
+
+    ext_created = ensure_extended_detection_catalog(db, tech_map)
+    if created or ext_created:
         db.flush()
-    return {"total_catalog": len(RULES_SPEC), "created": created}
+    return {"total_catalog": len(RULES_SPEC) + 16, "created": created + ext_created}

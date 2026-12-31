@@ -1,5 +1,5 @@
 {
-  "verified_at_utc": "2026-12-31T14:00:24.699380+00:00",
+  "verified_at_utc": "2026-12-31T18:21:10.391557+00:00",
   "operating_mode": "LIVE",
   "data_provenance": "LIVE_TELEMETRY_ONLY",
   "rust_engine": {
@@ -12,47 +12,134 @@
     "status": "LIVE_VERIFIED",
     "details": {
       "status": "ok",
-      "queue_depth": 17
+      "agent_id": "bsx-go-anurag",
+      "queue_depth": 0,
+      "forwarded": 125,
+      "dlq_count": 0,
+      "uptime_seconds": 5,
+      "channels": [
+        {
+          "channel": "Application",
+          "status": "AVAILABLE"
+        },
+        {
+          "channel": "System",
+          "status": "AVAILABLE"
+        },
+        {
+          "channel": "Security",
+          "status": "ACCESS_DENIED",
+          "detail": "Requires Event Log Readers or local admin permission"
+        },
+        {
+          "channel": "Microsoft-Windows-Windows Defender/Operational",
+          "status": "AVAILABLE"
+        },
+        {
+          "channel": "Microsoft-Windows-PowerShell/Operational",
+          "status": "AVAILABLE"
+        },
+        {
+          "channel": "Microsoft-Windows-Sysmon/Operational",
+          "status": "NOT_INSTALLED",
+          "detail": "Channel not registered on host"
+        }
+      ]
     }
   },
-  "ingested_events_count": 17,
-  "channels_collected": [
-    "Application",
-    "System"
-  ],
-  "e2e_collection_to_storage_ms": 846.83,
-  "winlog_checkpoint": {
-    "Application": 17448,
-    "System": 48389
+  "agents_summary": {
+    "total": 1,
+    "online": 1
   },
-  "collector_restart_events_before": 17,
-  "collector_restart_events_after": 88,
+  "live_agent_probe": {
+    "agent_id": "bsx-go-anurag",
+    "os_family": "WINDOWS",
+    "status": "ONLINE",
+    "software_count": 120,
+    "security_posture": {
+      "firewall_enabled": "ENABLED",
+      "av_enabled": "ENABLED",
+      "realtime_protection": "ENABLED",
+      "auditd_active": "NOT_APPLICABLE",
+      "detail": "Read-only Windows Registry + Defender/Firewall posture check"
+    },
+    "capabilities": [
+      {
+        "channel": "Application",
+        "status": "AVAILABLE",
+        "detail": ""
+      },
+      {
+        "channel": "System",
+        "status": "AVAILABLE",
+        "detail": ""
+      },
+      {
+        "channel": "Security",
+        "status": "ACCESS_DENIED",
+        "detail": "Requires Event Log Readers or local admin permission"
+      },
+      {
+        "channel": "Microsoft-Windows-Windows Defender/Operational",
+        "status": "AVAILABLE",
+        "detail": ""
+      },
+      {
+        "channel": "Microsoft-Windows-PowerShell/Operational",
+        "status": "AVAILABLE",
+        "detail": ""
+      },
+      {
+        "channel": "Microsoft-Windows-Sysmon/Operational",
+        "status": "NOT_INSTALLED",
+        "detail": "Channel not registered on host"
+      }
+    ]
+  },
+  "ingested_events_count": 73,
+  "channels_requested": [
+    "Application",
+    "System",
+    "Microsoft-Windows-Windows Defender/Operational",
+    "Microsoft-Windows-PowerShell/Operational",
+    "Microsoft-Windows-Sysmon/Operational",
+    "Security"
+  ],
+  "e2e_collection_to_storage_ms": 5596.36,
+  "winlog_checkpoint": {
+    "Application": 17471,
+    "Microsoft-Windows-PowerShell/Operational": 17080,
+    "Microsoft-Windows-Windows Defender/Operational": 3770,
+    "System": 48499
+  },
+  "collector_restart_events_before": 73,
+  "collector_restart_events_after": 137,
   "collector_restart_no_replay_duplicates": true,
   "sample_persisted_events_sanitized": [
     {
-      "id": "8a0ca3b9-750b-4ebd-b059-8a72e0527b98",
-      "event_type": "WIN_EVT_566",
-      "source_type": null,
-      "severity": "INFO",
-      "occurred_at": "2026-12-31T14:00:17.087772"
+      "id": "12320a4f-ce5d-4d23-adbd-24e297b6bcf9",
+      "event_type": "WIN_EVT_4104",
+      "source_type": "windows_event_log",
+      "severity": "MEDIUM",
+      "occurred_at": "2026-12-31T18:21:01.136689"
     },
     {
-      "id": "8a80ed85-bca7-4088-ab05-8f7fefb5b3c7",
-      "event_type": "WIN_EVT_5",
-      "source_type": null,
-      "severity": "INFO",
-      "occurred_at": "2026-12-31T14:00:17.048987"
+      "id": "2c4e19c0-5d44-425f-84f1-be97bbe0af92",
+      "event_type": "WIN_EVT_4104",
+      "source_type": "windows_event_log",
+      "severity": "MEDIUM",
+      "occurred_at": "2026-12-31T18:21:01.134679"
     },
     {
-      "id": "74182083-98b5-4f8a-87ee-68d9dfa3b242",
-      "event_type": "WIN_EVT_1",
-      "source_type": null,
-      "severity": "INFO",
-      "occurred_at": "2026-12-31T14:00:17.031305"
+      "id": "a8cb4897-1ae3-4b72-911e-edf586d2179e",
+      "event_type": "WIN_EVT_4104",
+      "source_type": "windows_event_log",
+      "severity": "MEDIUM",
+      "occurred_at": "2026-12-31T18:21:01.089709"
     }
   ],
   "go_collector_disconnected_status": "DISCONNECTED",
-  "events_before_disconnect": 88,
-  "events_after_disconnect": 88,
+  "events_before_disconnect": 137,
+  "events_after_disconnect": 137,
   "zero_fake_events_when_disconnected": true
 }

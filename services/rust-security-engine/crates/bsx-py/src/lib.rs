@@ -6,13 +6,22 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 
 use bsx_core::{
-    compile_rules, compute_merkle_root, constant_time_eq, decrypt_aes256_gcm_zeroized,
-    evaluate_rules_for_batch, evaluate_rules_for_event, match_iocs_batch, parse_syslog_line,
-    redact_sensitive_value, regex_is_match_bounded, safe_compile_regex,
-    sha256_hex as core_sha256_hex, verify_audit_chain_links, verify_ed25519_pem_b64,
-    AuditChainEntry, CompiledRule, RuleDefinition, ENGINE_VERSION,
+    compile_rules, compute_merkle_root, constant_time_eq,
+    correlation::{
+        compute_alert_fingerprint, deduplicate_alerts_json, CorrInputEvent, StatefulCorrelator,
+    },
+    decrypt_aes256_gcm_zeroized, evaluate_rules_for_batch, evaluate_rules_for_event,
+    match_iocs_batch,
+    normalization::normalize_event_value,
+    parse_syslog_line, redact_sensitive_value, regex_is_match_bounded, safe_compile_regex,
+    sha256_hex as core_sha256_hex, verify_audit_chain_full, verify_audit_chain_links,
+    verify_ed25519_pem_b64, AuditChainEntry, AuditChainFullEntry, CompiledRule, RuleDefinition,
+    ENGINE_VERSION,
 };
-use bsx_forensics::{analyze_bytes, analyze_file_streaming, DEFAULT_MAX_EVIDENCE_BYTES};
+use bsx_forensics::{
+    analyze_bytes, analyze_bytes_with_iocs, analyze_file_streaming, sha256_file_streaming,
+    DEFAULT_MAX_EVIDENCE_BYTES,
+};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -250,6 +259,131 @@ fn sha256_hex(data: &[u8]) -> String {
     core_sha256_hex(data)
 }
 
+#[pyfunction]
+fn sha256_file_hex(py: Python<'_>, file_path: &str, max_bytes: usize) -> PyResult<String> {
+    map_panic(|| {
+        py.detach(|| {
+            sha256_file_streaming(Path::new(file_path), max_bytes.min(64 * 1024 * 1024))
+                .map_err(|e| PyValueError::new_err(e.to_string()))
+        })
+    })
+}
+
+#[pyfunction]
+fn normalize_events_batch_json(
+    py: Python<'_>,
+    events_json: &str,
+    default_source_name: &str,
+    default_ts_iso: &str,
+) -> PyResult<String> {
+    if events_json.len() > MAX_PAYLOAD_BYTES {
+        return Err(PyValueError::new_err("Events JSON exceeds 16 MiB bound."));
+    }
+    map_panic(|| {
+        py.detach(|| {
+            let items: Vec<Value> = serde_json::from_str(events_json)
+                .map_err(|e| PyValueError::new_err(format!("Invalid events JSON: {e}")))?;
+            let mut out = Vec::with_capacity(items.len());
+            for item in &items {
+                let norm = normalize_event_value(item, default_source_name, default_ts_iso)
+                    .map_err(|e| PyValueError::new_err(e.to_string()))?;
+                out.push(norm);
+            }
+            serde_json::to_string(&out)
+                .map_err(|e| PyValueError::new_err(format!("Serialization failed: {e}")))
+        })
+    })
+}
+
+#[pyfunction]
+fn correlate_events_batch_json(
+    py: Python<'_>,
+    events_json: &str,
+    window_seconds: i64,
+) -> PyResult<String> {
+    if events_json.len() > MAX_PAYLOAD_BYTES {
+        return Err(PyValueError::new_err("Events JSON exceeds 16 MiB bound."));
+    }
+    map_panic(|| {
+        py.detach(|| {
+            let evs: Vec<CorrInputEvent> = serde_json::from_str(events_json)
+                .map_err(|e| PyValueError::new_err(format!("Invalid events JSON: {e}")))?;
+            let mut engine = StatefulCorrelator::new(window_seconds);
+            let res = engine.evaluate_batch(&evs);
+            serde_json::to_string(&res)
+                .map_err(|e| PyValueError::new_err(format!("Serialization failed: {e}")))
+        })
+    })
+}
+
+#[pyfunction]
+fn deduplicate_alerts_batch_json(
+    py: Python<'_>,
+    alerts_json: &str,
+    window_seconds: i64,
+) -> PyResult<String> {
+    if alerts_json.len() > MAX_PAYLOAD_BYTES {
+        return Err(PyValueError::new_err("Alerts JSON exceeds 16 MiB bound."));
+    }
+    map_panic(|| {
+        py.detach(|| {
+            let arr: Vec<Value> = serde_json::from_str(alerts_json)
+                .map_err(|e| PyValueError::new_err(format!("Invalid alerts JSON: {e}")))?;
+            let out = deduplicate_alerts_json(&arr, window_seconds);
+            serde_json::to_string(&out)
+                .map_err(|e| PyValueError::new_err(format!("Serialization failed: {e}")))
+        })
+    })
+}
+
+#[pyfunction]
+fn compute_alert_fingerprint_hex(
+    rule_code: &str,
+    entity_key: &str,
+    severity: &str,
+    window_bucket: i64,
+) -> String {
+    compute_alert_fingerprint(rule_code, entity_key, severity, window_bucket)
+}
+
+#[pyfunction]
+fn verify_audit_chain_full_json(py: Python<'_>, entries_json: &str) -> PyResult<String> {
+    if entries_json.len() > MAX_PAYLOAD_BYTES {
+        return Err(PyValueError::new_err("Audit JSON exceeds 16 MiB bound."));
+    }
+    map_panic(|| {
+        py.detach(|| {
+            let entries: Vec<AuditChainFullEntry> = serde_json::from_str(entries_json)
+                .map_err(|e| PyValueError::new_err(format!("Invalid audit JSON: {e}")))?;
+            let res = verify_audit_chain_full(&entries);
+            serde_json::to_string(&res)
+                .map_err(|e| PyValueError::new_err(format!("Serialization failed: {e}")))
+        })
+    })
+}
+
+#[pyfunction]
+fn analyze_forensic_bytes_with_iocs_json(
+    py: Python<'_>,
+    raw_bytes: &[u8],
+    filename: &str,
+    custom_iocs: Vec<String>,
+) -> PyResult<String> {
+    map_panic(|| {
+        py.detach(|| {
+            let rep = analyze_bytes_with_iocs(
+                raw_bytes,
+                filename,
+                DEFAULT_MAX_EVIDENCE_BYTES,
+                &custom_iocs,
+            )
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            serde_json::to_string(&rep)
+                .map_err(|e| PyValueError::new_err(format!("Serialization failed: {e}")))
+        })
+    })
+}
+
 #[pymodule]
 fn bankshield_rust_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CompiledRuleSet>()?;
@@ -262,12 +396,19 @@ fn bankshield_rust_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(parse_syslog_line_json, m)?)?;
     m.add_function(wrap_pyfunction!(match_iocs_json, m)?)?;
     m.add_function(wrap_pyfunction!(analyze_forensic_bytes_json, m)?)?;
+    m.add_function(wrap_pyfunction!(analyze_forensic_bytes_with_iocs_json, m)?)?;
     m.add_function(wrap_pyfunction!(analyze_forensic_file_json, m)?)?;
     m.add_function(wrap_pyfunction!(compute_merkle_root_hex, m)?)?;
     m.add_function(wrap_pyfunction!(verify_ed25519_sig, m)?)?;
     m.add_function(wrap_pyfunction!(verify_audit_chain_links_json, m)?)?;
+    m.add_function(wrap_pyfunction!(verify_audit_chain_full_json, m)?)?;
     m.add_function(wrap_pyfunction!(decrypt_aes256_gcm, m)?)?;
     m.add_function(wrap_pyfunction!(constant_time_eq_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(sha256_hex, m)?)?;
+    m.add_function(wrap_pyfunction!(sha256_file_hex, m)?)?;
+    m.add_function(wrap_pyfunction!(normalize_events_batch_json, m)?)?;
+    m.add_function(wrap_pyfunction!(correlate_events_batch_json, m)?)?;
+    m.add_function(wrap_pyfunction!(deduplicate_alerts_batch_json, m)?)?;
+    m.add_function(wrap_pyfunction!(compute_alert_fingerprint_hex, m)?)?;
     Ok(())
 }

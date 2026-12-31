@@ -299,3 +299,33 @@ flowchart LR
     PR --> DAST["Semgrep (Py/TS/Go/Rust) + OWASP ZAP Baseline"]
     PY & RS & GO & FE & PG & DAST --> REL["SHA256SUMS + CycloneDX SBOM (375 Components) + Secret Guard"]
 ```
+
+---
+
+## 22. Live Endpoint Agents, FIM & Strict Vulnerability Lifecycle (`v2.1`)
+
+```mermaid
+flowchart TB
+    AGT["Go Collector (TLS/mTLS Optional, SysInv, WinLog, Linux Logs)"] -->|"Register + Heartbeat + Inventory"| API["/api/v1/agents/*"]
+    API --> ST["Truthful State (ONLINE <=90s / STALE >90s / OFFLINE >300s)"]
+    API --> INV["Software Inventory + Process + Network Socket Snapshots"]
+    INV --> VULN["Strict SemVer / PEP440 + Ecosystem CVE/KEV/EPSS Matcher"]
+    VULN --> SBOM["Per-Asset CycloneDX SBOM & Lifecycle (OPEN->PATCHED)"]
+    FIM["FIM Watch Policies + Exclusions"] -->|"Rust Streaming SHA-256 + Debounce"| EVT["FIM Change Events"]
+    EVT -->|"Separation of Duties (config:approve -> soc_manager)"| BASE["Approved Baseline"]
+```
+
+## 23. Profile B Distributed Valkey Rate Limiter & PG16 Concurrency Flow (`v2.1`)
+
+```mermaid
+flowchart LR
+    REQ["HTTP Request (/api/v1/*)"] --> MW["Pure ASGI Middleware"]
+    MW --> CHECK{"VALKEY_URL Set?"}
+    CHECK -- Yes --> VK["Bounded Valkey Pipeline (INCR + EXPIRE 65s, 0.4s Timeout)"]
+    VK -- OK --> ALLOW{"Count <= Limit?"}
+    ALLOW -- No --> HTTP429["HTTP 429 + Retry-After: 60"]
+    ALLOW -- Yes --> APP["FastAPI + PostgreSQL 16 / SQLite WAL"]
+    VK -- "Outage / Timeout" --> FALLBACK["Graceful Fallback -> Bounded Local Deque"]
+    CHECK -- No --> FALLBACK
+    FALLBACK --> APP
+```

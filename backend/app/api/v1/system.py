@@ -51,6 +51,8 @@ def operations_status(
     """Live operations telemetry status: mode, Rust/Go engines, last event, and provenance."""
     import httpx
 
+    from app.api.v1.agents_api import compute_honest_agent_status
+    from app.models.endpoint_telemetry import EndpointAgent
     from app.models.siem import SecurityAlert
     from app.models.soar_forensics import Incident
     from app.models.telemetry import SecurityEvent
@@ -116,10 +118,13 @@ def operations_status(
                             if isinstance(raw_details, dict):
                                 allowed_go_keys = (
                                     "status",
+                                    "agent_id",
                                     "queue_depth",
                                     "spool_pending",
                                     "forwarded",
                                     "dlq_count",
+                                    "uptime_seconds",
+                                    "channels",
                                 )
                                 go_details = {
                                     k: raw_details[k] for k in allowed_go_keys if k in raw_details
@@ -128,6 +133,13 @@ def operations_status(
                             go_status = "DEGRADED"
             except Exception:
                 go_status = "DISCONNECTED"
+
+    agent_rows = db.execute(select(EndpointAgent)).scalars().all()
+    agents_online = sum(
+        1
+        for a in agent_rows
+        if compute_honest_agent_status(a.last_heartbeat_at, a.status) == "ONLINE"
+    )
 
     provenance_map = {
         "LIVE": "LIVE_TELEMETRY_ONLY",
@@ -141,6 +153,7 @@ def operations_status(
         "data_provenance": provenance_map.get(mode, "UNKNOWN"),
         "rust_engine": get_rust_engine_info(),
         "go_collector": {"status": go_status, "details": go_details},
+        "agents_summary": {"total": len(agent_rows), "online": agents_online},
         "database_status": "CONNECTED",
         "telemetry": {
             "total_events": total_events,

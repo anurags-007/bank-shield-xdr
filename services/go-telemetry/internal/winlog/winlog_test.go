@@ -11,6 +11,10 @@ func TestReadWindowsApplicationChannelAndRejectUnauthorized(t *testing.T) {
 		t.Fatal("expected unauthorized channel rejection")
 	}
 	if runtime.GOOS != "windows" {
+		st := ProbeChannel(context.Background(), "Application")
+		if st.Status != "UNSUPPORTED_OS" {
+			t.Fatalf("expected UNSUPPORTED_OS on non-Windows, got %+v", st)
+		}
 		t.Skip("Windows Event Log test runs on Windows hosts")
 	}
 	events, maxID, err := ReadChannelEvents(context.Background(), "Application", 0, 5)
@@ -22,5 +26,15 @@ func TestReadWindowsApplicationChannelAndRejectUnauthorized(t *testing.T) {
 	}
 	if events[0].SourceType != "windows_event_log" {
 		t.Fatalf("unexpected source_type: %s", events[0].SourceType)
+	}
+
+	// Verify Defender, PowerShell, Security, and Sysmon read-only probes never panic/alter policies
+	probes := ProbeAllowedChannels(context.Background())
+	if len(probes) != 6 {
+		t.Fatalf("expected 6 probed Windows channels, got %d", len(probes))
+	}
+	// DTD / ENTITY injection rejection check
+	if _, _, xErr := ParseChannelXML("Application", []byte(`<!DOCTYPE foo [<!ENTITY x SYSTEM "file:///etc/passwd">]><Event/>`), 0); xErr == nil {
+		t.Fatal("expected XML DTD/ENTITY rejection")
 	}
 }

@@ -1,10 +1,11 @@
 <#
 .SYNOPSIS
-    BANK-SHIELD XDR v1.3 Profile A One-Command Environment Setup (Windows PowerShell)
+    BANK-SHIELD XDR v2.1 Profile A One-Command Environment Setup (Windows PowerShell)
 .DESCRIPTION
     Checks prerequisites, RAM, and disk space; initializes an isolated .venv with pinned dependencies;
+    builds native Rust engine (bsx-py) & Go collector (collector.exe) when toolchains are present;
     generates a safe random local .env if absent (never overwriting existing config or databases);
-    applies Alembic migrations; builds frontend; optionally seeds an empty DB + ML artifacts;
+    applies Alembic migrations (0001 -> 0016); builds frontend; seeds an empty DB if requested;
     and optionally starts services with -Start.
 #>
 param(
@@ -15,7 +16,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
-Write-Host "[setup] BANK-SHIELD XDR v1.3 — Detect. Correlate. Investigate. Protect."
+Write-Host "[setup] BANK-SHIELD XDR v2.1 — Detect. Correlate. Investigate. Protect."
 
 # 1. Check prerequisites & runtimes
 $PyCmd = Get-Command python -ErrorAction SilentlyContinue
@@ -59,16 +60,43 @@ $EnvPath = Join-Path $Root ".env"
 if (-not (Test-Path $EnvPath)) {
     Write-Host "[setup] Generating safe local .env with fresh random JWT & lab secrets..."
     $RandJwt = & "$Root\.venv\Scripts\python.exe" -c "import secrets; print(secrets.token_urlsafe(48))"
+    $RandKek = & "$Root\.venv\Scripts\python.exe" -c "import base64, os; print(base64.b64encode(os.urandom(32)).decode())"
     $RandAdminPass = & "$Root\.venv\Scripts\python.exe" -c "import secrets; print('Lab!' + secrets.token_urlsafe(12) + '#26')"
     $EnvContent = Get-Content (Join-Path $Root ".env.example") -Raw
     $EnvContent = $EnvContent -replace "DATABASE_URL=postgresql\+psycopg://.*", "# Local SQLite Profile A default`nDATABASE_URL=sqlite:///./data/bankshield_xdr.db"
+    $EnvContent = $EnvContent -replace "VALKEY_URL=.*", "VALKEY_URL="
     $EnvContent = $EnvContent -replace "CHANGE_ME_GENERATE_AT_LEAST_64_RANDOM_CHARACTERS_HERE", $RandJwt
     $EnvContent = $EnvContent -replace "CHANGE_ME_SYNTHETIC_DEV_PASSWORD", $RandAdminPass
+    $EnvContent = $EnvContent.TrimEnd() + "`nBANKSHIELD_MASTER_KEK_B64=$RandKek`n"
     [System.IO.File]::WriteAllText($EnvPath, $EnvContent, [System.Text.UTF8Encoding]::new($false))
     & icacls $EnvPath /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
     Write-Host "[setup] Generated initial local admin synthetic password in .env (SEED_DEFAULT_PASSWORD)."
 } else {
     Write-Host "[setup] Preserving existing .env configuration."
+}
+
+# 5b. Build native Rust Security Engine (if cargo + maturin available) & Go Telemetry Collector
+if ((Get-Command cargo -ErrorAction SilentlyContinue) -and (Test-Path "$Root\.venv\Scripts\maturin.exe")) {
+    Write-Host "[setup] Building Rust Security Engine (bsx-py)..."
+    Push-Location "$Root\services\rust-security-engine"
+    try {
+        & "$Root\.venv\Scripts\maturin.exe" build --release -m crates/bsx-py/Cargo.toml
+        if ($LASTEXITCODE -eq 0) {
+            $Wheel = Get-ChildItem "target\wheels\*.whl" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($Wheel) { & "$Root\.venv\Scripts\pip.exe" install --force-reinstall $Wheel.FullName }
+        }
+    } finally {
+        Pop-Location
+    }
+}
+if (Get-Command go -ErrorAction SilentlyContinue) {
+    Write-Host "[setup] Building Go Telemetry Collector (collector.exe)..."
+    Push-Location "$Root\services\go-telemetry"
+    try {
+        & go build -o collector.exe ./cmd/collector
+    } finally {
+        Pop-Location
+    }
 }
 
 # 6. Install frontend dependencies & build production bundle

@@ -1,4 +1,7 @@
-import { ShieldAlert } from "lucide-react";
+import { useContext } from "react";
+import { QueryClientContext, useQuery } from "@tanstack/react-query";
+import { Radio, ShieldAlert } from "lucide-react";
+import { api, getStoredTokens } from "../../services/api";
 
 const SEV_STYLE: Record<string, string> = {
   CRITICAL: "border-bs-critical/50 bg-bs-critical/15 text-bs-critical",
@@ -95,17 +98,117 @@ export function RiskIndicator({
   );
 }
 
-export function SimulationIndicator({
-  label = "SYNTHETIC LAB · SIMULATED DATA",
+function formatRuntimeBadge(data: {
+  operating_mode: string;
+  agents_summary?: { total: number; online: number };
+}) {
+  const mode = (data.operating_mode || "SIMULATION").toUpperCase();
+  if (mode === "LIVE") {
+    const online = data.agents_summary?.online ?? 0;
+    return {
+      text: `LIVE TELEMETRY · ${online} AGENT${online === 1 ? "" : "S"} ONLINE`,
+      cls: "border-bs-low/40 bg-bs-low/10 text-bs-low",
+      live: true,
+    };
+  }
+  if (mode === "REPLAY") {
+    return {
+      text: "REPLAY MODE · ARCHIVED DATASET",
+      cls: "border-bs-info/40 bg-bs-info/10 text-bs-info",
+      live: false,
+    };
+  }
+  if (mode === "TEST") {
+    return {
+      text: "ISOLATED TEST ENVIRONMENT",
+      cls: "border-bs-info/40 bg-bs-info/10 text-bs-info",
+      live: false,
+    };
+  }
+  return {
+    text: "SIMULATION LAB · SYNTHETIC DATA",
+    cls: "border-bs-medium/40 bg-bs-medium/10 text-bs-medium",
+    live: false,
+  };
+}
+
+function ConnectedRuntimeModeBadge({ fallbackLabel }: { fallbackLabel: string }) {
+  const hasToken = Boolean(getStoredTokens().access);
+  const opsQ = useQuery({
+    queryKey: ["system-operations-status"],
+    queryFn: api.getOperationsStatus,
+    enabled: hasToken,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  if (opsQ.isError) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded border border-bs-critical/40 bg-bs-critical/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-bs-critical">
+        <ShieldAlert className="w-3 h-3 shrink-0" />
+        BACKEND OFFLINE · NOT CONNECTED
+      </span>
+    );
+  }
+  const style = opsQ.data
+    ? formatRuntimeBadge(opsQ.data)
+    : {
+        text: fallbackLabel,
+        cls: "border-bs-medium/40 bg-bs-medium/10 text-bs-medium",
+        live: false,
+      };
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${style.cls}`}
+    >
+      {style.live ? <Radio className="w-3 h-3 shrink-0" /> : <ShieldAlert className="w-3 h-3 shrink-0" />}
+      {style.text}
+    </span>
+  );
+}
+
+export function RuntimeModeBadge({
+  label,
 }: {
   label?: string;
 }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded border border-bs-medium/40 bg-bs-medium/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-bs-medium">
-      <ShieldAlert className="w-3 h-3 shrink-0" />
-      {label}
-    </span>
-  );
+  const qc = useContext(QueryClientContext);
+  if (label) {
+    const isLiveLabel = label.toUpperCase().startsWith("LIVE");
+    const cls = isLiveLabel
+      ? "border-bs-low/40 bg-bs-low/10 text-bs-low"
+      : "border-bs-medium/40 bg-bs-medium/10 text-bs-medium";
+    return (
+      <span
+        className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${cls}`}
+      >
+        {isLiveLabel ? (
+          <Radio className="w-3 h-3 shrink-0" />
+        ) : (
+          <ShieldAlert className="w-3 h-3 shrink-0" />
+        )}
+        {label}
+      </span>
+    );
+  }
+  const fallback = "SIMULATION LAB · SYNTHETIC DATA";
+  if (!qc) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded border border-bs-medium/40 bg-bs-medium/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-bs-medium">
+        <ShieldAlert className="w-3 h-3 shrink-0" />
+        {fallback}
+      </span>
+    );
+  }
+  return <ConnectedRuntimeModeBadge fallbackLabel={fallback} />;
+}
+
+export function SimulationIndicator({
+  label,
+}: {
+  label?: string;
+}) {
+  return <RuntimeModeBadge label={label} />;
 }
 
 export function IntegrationStatus({

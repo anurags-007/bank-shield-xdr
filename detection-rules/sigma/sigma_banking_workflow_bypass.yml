@@ -1,0 +1,19 @@
+title: Unauthorized Banking Maker-Checker Workflow Tampering
+id: BS-SIGMA-BANK-001
+status: test
+description: Detects self-approval bypass attempts and workflow policy tampering events.
+author: BANK-SHIELD Detection Engineering
+level: critical
+tags:
+  - attack.impact
+  - attack.t1565
+logsource:
+  product: bankshield
+  service: maker_checker
+detection:
+  selection:
+    event_type:
+      - UNAUTHORIZED_APPROVAL_ATTEMPT
+      - SELF_APPROVAL_BLOCKED
+      - WORKFLOW_TAMPER_ATTEMPT
+  condition: selection
