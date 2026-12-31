@@ -263,3 +263,39 @@ flowchart LR
     DR --> ART["Generate SHA256SUMS + Ed25519 Signed Manifest"]
     ART --> REL["Tag Profile A Laboratory Release"]
 ```
+
+---
+
+## 19. Polyglot Architecture (`v2.0.0-live-lab-rc.1`: Rust, Go, Python & TypeScript)
+
+```mermaid
+flowchart TB
+    WIN["Windows Event Logs (Application, System - LIVE Verified; Security/Defender/PS Pending)"] -->|"wevtutil.exe (5s timeout, allowlist)"| GO["Go Collector (services/go-telemetry)"]
+    GO -->|"WAL Spool + Checkpoint + DLQ"| API["FastAPI Control Plane (/api/v1/security-events/ingest/batch)"]
+    API <-->|"PyO3 0.29.3 (ABI v2, #![forbid(unsafe_code)])"| RUST["Rust Security Engine (bsx-core, bsx-forensics)"]
+    API --> PGSQL["Profile A: SQLite WAL (0001-0013) | CI: PostgreSQL 16 + Valkey 8"]
+    API --> UI["React 18 + TypeScript SOC Dashboard (38 Views)"]
+```
+
+## 20. Operating Modes & Provenance Boundaries
+
+```mermaid
+flowchart LR
+    MODE{"OPERATING_MODE"} -->|"LIVE"| M_LIVE["LIVE_TELEMETRY_ONLY (Go WinLog / Collector, Fail-Closed Disconnected = 0 Fake Events)"]
+    MODE -->|"REPLAY"| M_REP["EXTERNAL_DATASET_REPLAY (Loghub, NSL-KDD, OTRF, CISA KEV, Feodo)"]
+    MODE -->|"SIMULATION"| M_SIM["SYNTHETIC_SIMULATION (Faker + NumPy, Flagship Scenarios A-G)"]
+    MODE -->|"TEST"| M_TEST["ISOLATED_TEST_FIXTURES (Ephemeral SQLite Temp DBs)"]
+```
+
+## 21. DevSecOps Multi-Language CI/CD Architecture (`devsecops.yml`)
+
+```mermaid
+flowchart LR
+    PR["Pull Request / Push"] --> PY["Backend: Maturin bsx-py + Ruff + Bandit + pip-audit + 0001-0013 + Pytest"]
+    PR --> RS["Rust: fmt + clippy + cargo test + cargo-audit + cargo-deny"]
+    PR --> GO["Go: gofmt + go vet + go test -race + collector build"]
+    PR --> FE["Frontend: npm audit + Vitest + tsc + Vite build"]
+    PR --> PG["Service Containers: Live PostgreSQL 16 + Valkey 8 App Checks"]
+    PR --> DAST["Semgrep (Py/TS/Go/Rust) + OWASP ZAP Baseline"]
+    PY & RS & GO & FE & PG & DAST --> REL["SHA256SUMS + CycloneDX SBOM (375 Components) + Secret Guard"]
+```

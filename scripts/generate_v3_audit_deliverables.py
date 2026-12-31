@@ -88,7 +88,7 @@ def build_markdown(
 
 ## 3. Live Windows Event Log End-to-End Verification (`LIVE` Mode)
 
-Verified via [verify_windows_live_pipeline.py](file:///c:/Users/anura/OneDrive/Desktop/New%20folder/bank-shield-xdr/scripts/verify_windows_live_pipeline.py) against a clean SQLite database (`0001 -> 0013`):
+Verified via [verify_windows_live_pipeline.py](../scripts/verify_windows_live_pipeline.py) against a clean SQLite database (`0001 -> 0013`):
 - **Operating Mode / Provenance:** `{win_live.get("operating_mode")}` / `{win_live.get("data_provenance")}`
 - **Go Collector Live Health (`/healthz`):** `{win_live.get("go_collector_live", {}).get("status")}` (`queue_depth={win_live.get("go_collector_live", {}).get("details", {}).get("queue_depth")}`)
 - **Rust Engine:** `{win_live.get("rust_engine", {}).get("engine_version")}` (`ABI v{win_live.get("rust_engine", {}).get("abi_version")}`, `active={win_live.get("rust_engine", {}).get("active")}`)

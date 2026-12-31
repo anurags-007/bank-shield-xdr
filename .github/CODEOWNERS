@@ -1,0 +1,11 @@
+# Default code owner for BANK-SHIELD XDR
+* @anurags-007
+
+# Security-critical cryptography, authentication, ledger, and Rust/Go engines
+/backend/app/core/ @anurags-007
+/backend/app/auth/ @anurags-007
+/backend/app/ledger/ @anurags-007
+/services/rust-security-engine/ @anurags-007
+/services/go-telemetry/ @anurags-007
+/.github/ @anurags-007
+/SECURITY.md @anurags-007

@@ -1,37 +1,31 @@
-# BANK-SHIELD XDR — Known Limitations & Scope Boundaries (`v1.3.1-profile-a-lab`)
+# BANK-SHIELD XDR — Known Limitations & Scope Boundaries (`v2.0.0-live-lab-rc.1`)
 
 **Document ID:** `DOC-39`  
-**Phase:** 16 — Honest Risk, Infrastructure & Research Disclosure
+**Updated:** `2026-12-31` (`chore/repo-modernization-v2`)
 
 ---
 
-## 1. Synthetic Telemetry & Model Limitations
-- All customer accounts, balances, PAN/phone strings, UPI/IMPS/NEFT/RTGS flows, and attack indicators are synthetic (`Faker` + seeded `NumPy`).
-- High precision/recall on synthetic cohorts reflects clean feature engineering without leakage—**not** real-world banking generalization.
-- Experimental **Graph ML** (`network_ml.py`) remains strictly in shadow mode; deterministic contextual rules (`MULE-001`–`015`) govern alerts.
+## 1. Operational Telemetry & Windows Channel Boundaries
+- **Verified Live Windows Channels (`Application`, `System`):** Verified end-to-end through `bsx-collector.exe` (`wevtutil.exe`) -> durable WAL spool -> authenticated FastAPI ingestion -> Rust detection -> SQLite (`757.05 ms` E2E, persisted checkpoint, `0` replay duplicates on restart, and `0` fake events when `DISCONNECTED`).
+- **Pending Elevated Channels:** `Security`, `Microsoft-Windows-Windows Defender/Operational`, and `Microsoft-Windows-PowerShell/Operational` are allowlisted in `winlog_windows.go`, but live verification remains **pending** elevated Windows laboratory execution without altering audit policies.
+- **Sustained Soak Duration:** Automated multi-phase Windows live collection + restart verification completed (`~30s` cycle, `45` events); a multi-hour (`>= 60` min) continuous burn-in run has not yet been executed in this session.
 
-## 2. Host & Profile B Container Boundaries
-- Verified live on Windows 11 (`15.43 GB` RAM, `SQLite WAL`, native `Uvicorn` + `React` + `NetworkX` + `Chrome`).
-- Live **`PostgreSQL 16`**, **`Valkey 8`**, **`Wazuh`**, **`OpenSearch`**, **`Neo4j CE`**, **`Suricata`**, **`Zeek`**, **`Keycloak`**, **`OpenBao`**, **`MISP`**, **`Shuffle`**, and **`Prometheus`/`Grafana`/`OTel`** servers remain **`BLOCKED`** on the verification host due to absent `Docker Engine` / `WSL2` / `psql`.
-- Associated Python/JSON adapters (`Wazuh`, `OpenSearch`, `Suricata EVE`, `Zeek`, `Keycloak JWKS`, `STIX/MISP`) remain **`FIXTURE_VERIFIED`** until tested against live containers on Linux.
+## 2. Dataset & Machine Learning Boundaries
+- **Network Intrusion ML (`NSL-KDD`):** Validation-calibrated `random_forest_balanced` achieved `Recall=0.91685`, `Precision=0.91245`, `F1=0.91465`, `PR-AUC=0.96864`, `FPR=0.11626`, `FNR=0.08315` on `KDDTest+` (`n=22,544`). Because `KDDTest+` has now been inspected/evaluated, future model development must acquire an independent holdout (e.g., `CICIDS2017` / `UNSW-NB15`). Novel `R2L` attack recall remains `66.205%`, so Network Intrusion ML remains in **shadow/recommendation mode**.
+- **Fraud ML & Graph ML:** Customer accounts, balances, transactions, and mule cohorts remain **synthetic** (`Faker` + `NumPy`); high synthetic PR-AUC reflects synthetic separability and does **not** establish real-world banking generalization. Both Fraud ML and Graph ML (`network_ml.py`) remain **shadow-gated (`NO_GO` for autonomous financial blocking)**.
+- **OTRF Credential Telemetry:** `6,026` real records from `empire_mimikatz_logonpasswords` yielded `243` `BS-INS-001` rule matches; these represent per-event rule triggers requiring alert aggregation/correlation rather than `243` distinct confirmed incidents.
 
-## 3. Security Tooling & Technical Control Boundaries
-- **Executed Locally:** `Ruff`, `Bandit`, `pip check`, `pip-audit` (PyPI & OSV), `npm audit` (runtime & full), `tsc --noEmit`, regex/history hygiene scans, Playwright E2E, and live local HTTP probes.
-- **`BLOCKED` on Windows Host:** `Gitleaks`, `Semgrep`, `OWASP ZAP`, `Trivy`, `Grype`, `Syft`, `OSV-Scanner`, `ESLint` CLI (`NOT_FOUND` on host PATH). GitHub Actions CI defines `pip-audit`, `npm audit`, `Bandit`, `Ruff`, and tracked-secret guardrails for Linux runners.
-- **Residual Laboratory Key Store (`BSX-013` — Phase 17A Remediated in Code):**
-  - *Plaintext MFA Secret Storage (`User.mfa_secret`):* **`VERIFIED_FIXED`** — Encrypted at rest with AES-256-GCM (`mfa:v1:<key_id>:<nonce>:<ct>`) bound via AAD to `(user_id, MFA_SECRET_AES_GCM, key_id)` and migrated via Alembic `0013`.
-  - *Database-Resident Unwrapped DEKs (`EncryptionKeyVersion`):* **`VERIFIED_FIXED`** — Application DEKs (`VAULT_AES_GCM`, `BACKUP_AES_GCM`, `AUDIT_SIGNING`, `MFA_SECRET_AES_GCM`) are envelope-wrapped under an external KEK (`kek:v1:local:...` or `vault:v1:...`).
-  - *JWT Fallback Behavior:* **`VERIFIED_FIXED`** — Explicit `>= 256`-bit high-entropy `JWT_SECRET_KEY` is enforced in `production`, `staging`, and `profile-b`; `HS256`/`RS256` allowlisted; ephemeral fallback restricted to isolated `testing`/Profile A local dev.
-  - *External Key Custody:* **`PARTIALLY_FIXED`** — Profile A stores the Master KEK outside SQLite (`BANKSHIELD_MASTER_KEK_B64` or Windows DPAPI / `0o600` key file). Profile B `OpenBaoTransitProvider` is implemented and fail-closed on outage, but **live OpenBao container testing remains `BLOCKED`** on the Windows host.
-  - *Historical Plaintext Exposure:* **`ACCEPTED_RESIDUAL_RISK`** — Pre-migration database backups, SQLite WAL pages, and SSD wear-leveling blocks from `v1.3.1` or earlier may contain historical plaintext MFA secrets or unwrapped DEKs; rotate MFA enrollments and re-encrypt backups when upgrading legacy databases.
-- **Regex Engine Caveat:** `safe_compile_regex()` rejects nested quantifiers, quantified alternations, backreferences, lookarounds, and excessive wildcards with strict length caps, but Python `re` remains a backtracking NFA engine; true worst-case linear matching requires `google-re2`.
-- **Storage Erasure Caveat:** Overwrite + unlink of plaintext vault blobs in Python removes OS directory references cleanly, but cannot guarantee physical flash cell erasure on SSD wear-leveling hardware or historical SQLite WAL pages.
+## 3. Infrastructure, Profile B Containers & Security Tool Boundaries
+- **PostgreSQL 16 & Valkey 8 (`CONDITIONAL_GO`):** Verified on **GitHub Actions Ubuntu 24.04 CI** (`alembic upgrade head` `0001 -> 0013`, 8-thread concurrent ledger reads with `DELTA_PAISE = 0`, audit-chain integrity, and behavioral Valkey `INCR`/`EXPIRE`/`DEL`). Local persistent deployment on this Windows host remains **`BLOCKED`** due to absent Docker Engine / WSL2 / local `postgres` / `valkey`.
+- **Enterprise Profile B Stack (`BLOCKED` locally):** `OpenBao`, `Keycloak`, `Wazuh`, `OpenSearch`, `Neo4j`, `Suricata`, `Zeek`, `MISP`, and `Shuffle` remain **`FIXTURE_VERIFIED` / `BLOCKED`** on the Windows workstation.
+- **Security Scanners (`Semgrep`, `OWASP ZAP`, `go test -race`, `cargo-fuzz`):**
+  - `Semgrep`, `OWASP ZAP Baseline`, and `go test -race` executed successfully on **GitHub Actions Ubuntu 24.04 CI** (run `52919045761`). Passive OWASP ZAP Baseline does **not** constitute an exhaustive active penetration test.
+  - Native Windows `OWASP ZAP 2.17.1` (requires machine-scope UAC) and `cargo-fuzz`/`libFuzzer` remain unavailable natively on Windows (`Go` `FuzzNormalizeAndRedact` `474,001` execs and `Rust` `proptest` ran natively on Windows).
+  - **No Independent Human Pentest:** All source and DAST reviews were agent/automated; no independent third-party human penetration test has been performed.
+  - **Python Warnings Clarification:** The `20` pytest warnings (`StarletteDeprecationWarning` on `httpx2`, `mlflow` Pydantic v1 validators, `uvicorn`/`websockets.legacy`, and `joblib` Windows physical-core query) originate inside third-party dependencies (`backend/app/` emits `0` deprecation warnings).
 
-## 4. Cryptographic, WORM & Availability Boundaries
-- **Local Anchor Immutability (`FIND-003`):** File-system audit anchors report `is_true_worm=False` / `external_worm_status="NOT_LIVE_VERIFIED"` until backed by S3 Object Lock / hardware WORM.
-- **Release Signer Identity (`FIND-P11-003`):** `release-manifest.sig.json` verifies integrity against the bundled Ed25519 public key; external CA/HSM/Sigstore trust is required for third-party supply chain distribution.
-- **Soak Duration:** Representative sustained mixed TCP soak runs for bounded session duration (`90s` in Phase 12; `120s` in Phase 13) rather than a multi-hour distributed cluster burn-in.
-- **Media & Site Tools:** `mkdocs` and video screen recording (`OBS`/`ffmpeg`) are absent on host; complete `mkdocs.yml` + docs tree and synchronized video script package are supplied without claiming pre-recorded `.mp4` output.
-
-## 5. Non-Certification Statement
-- **Compliance Frameworks (`16` / `110` controls):** Technical control status, laboratory test evidence, and organizational requirements are tracked separately; `formal_compliance_status` remains explicitly **`NOT_CERTIFIED_LAB_ONLY`**.
+## 4. Cryptography, Key Custody, Storage & GitHub Plan Limits
+- **Phase 17A / `BSX-013` Boundary:** Active `User.mfa_secret` is encrypted at rest (`AES-256-GCM`, Alembic `20261230_0013`), wrapped under Windows DPAPI / POSIX `0600` local KEK in Profile A. However, **legacy pre-migration backups/WAL pages/SSD blocks** may still contain historical plaintext secrets (`ACCEPTED_RESIDUAL_RISK`), and **Rust `zeroize` cannot clear Python heap copies or OS swap**.
+- **Audit WORM Immutability (`FIND-003`):** Local Ed25519 audit anchors report `is_true_worm=False` until integrated with S3 Object Lock / hardware WORM.
+- **GitHub Free Public Repository Settings:** GitHub Secret Scanning, Push Protection, Dependabot Alerts, Dependabot Security Updates, Private Vulnerability Reporting, and `.github/dependabot.yml` are enabled; repository branch protection rulesets require repository-admin UI confirmation or paid/organization policy enforcement where restricted.
+- **Non-Certification:** Technical controls remain strictly **`NOT_CERTIFIED_LAB_ONLY`** (`NO_GO` for banking production deployment and enterprise pilot).
