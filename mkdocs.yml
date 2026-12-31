@@ -1,69 +1,118 @@
 site_name: BANK-SHIELD XDR Documentation
-site_description: AI-Powered Banking Cyber Defense & Fraud Intelligence Platform — Detect. Correlate. Investigate. Protect.
-site_author: BANK-SHIELD XDR Contributors
+site_description: Polyglot cybersecurity and banking fraud intelligence platform featuring Rust-powered SIEM detection, Go-based live telemetry, AI/ML analytics, SOAR and digital forensics.
+site_author: anurags-007 & BANK-SHIELD XDR Contributors
+site_url: https://anurags-007.github.io/bank-shield-xdr/
+repo_url: https://github.com/anurags-007/bank-shield-xdr
+repo_name: anurags-007/bank-shield-xdr
 docs_dir: docs
 site_dir: site
-use_directory_urls: false
+use_directory_urls: true
+extra_css:
+  - stylesheets/cyber.css
 
 theme:
-  name: readthedocs
+  name: material
+  logo: assets/logo/bank-shield-mark.svg
+  favicon: assets/logo/bank-shield-mark.svg
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue grey
+      accent: light blue
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: light blue
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - tables
+  - toc:
+      permalink: true
+
+plugins:
+  - search
+
+validation:
+  omitted_files: info
+  not_found: info
+  unrecognized_links: ignore
+
+extra:
+  generator: false
 
 nav:
+  - Home:
+      - Platform Home: index.md
+      - Release History & SBOM: release-history.md
   - Getting Started:
       - Overview & Executive Summary: 27-project-overview.md
-      - Requirements Specification: 01-requirements-specification.md
-      - Repository Structure: 06-repository-structure.md
-  - Installation & Deployment:
       - Installation & Operations Guide: 28-installation-guide.md
       - Deployment Profiles (A / B / C): 03-deployment-profiles.md
       - Profile B Infrastructure Blueprint: 22-profile-b-deployment.md
+      - Requirements Specification: 01-requirements-specification.md
+      - Repository Structure: 06-repository-structure.md
   - Architecture:
       - System Architecture: 02-system-architecture.md
-      - Architecture Diagrams (18+): 16-architecture-diagrams.md
+      - Polyglot & Security Diagrams (21+): 16-architecture-diagrams.md
       - Diagram Source Index: diagrams/architecture-mermaid-sources.md
       - Database ER Diagram: 04-database-er-diagram.md
       - Enterprise UI Design System: 20-enterprise-ui-design-system.md
-  - User & SOC Analyst Guide:
+  - SOC Operations:
       - SOC Analyst User Manual: 29-soc-analyst-handbook.md
       - Frontend Workspace Guide: 21-frontend-workspace-guide.md
       - Frontend Visual Audit (v1.2): 26-frontend-visual-audit.md
-  - Banking & Fraud Intelligence:
-      - Banking Use-Case Catalog: 32-banking-use-cases.md
-      - Fraud ML Model Cards & XAI: 31-fraud-model-cards.md
-      - Phase 4 ML Benchmark Report: 09-fraud-ml-xai-and-model-cards.md
-      - Mule Graph & AML Guide: 10-graph-mule-aml-and-neo4j.md
-  - Detection Engineering & Threat Hunting:
+      - Flagship Demonstration Guide (A-G): 34-demonstration-guide.md
+      - Clean Installation Verification: 19-clean-installation-verification.md
+  - Detection, ML & Graph:
       - Detection Engineering Handbook (84 + 28 Rules): 30-detection-engineering-handbook.md
       - SIEM & Detection Reference: 08-siem-detection-rules-and-sigma.md
       - UEBA, ATO, Insider & TI Analytics: 11-security-analytics-ueba-ato-insider-ti.md
       - Unified Cyber-Fraud Correlation: 12-phase7-unified-correlation-risk.md
-  - Incident Response & Forensics:
-      - SOAR, IR & Forensics Reference: 13-phase8-soar-ir-forensics.md
-      - Flagship Demonstration Guide (Scenarios A-G): 34-demonstration-guide.md
-  - Administration & Compliance:
-      - Enterprise GRC, Zero Trust & DR: 14-phase9-enterprise-grc-resilience.md
-      - Clean Installation Verification: 19-clean-installation-verification.md
-      - PostgreSQL Parity & Concurrency: 24-postgresql-migration-and-concurrency.md
-  - Integrations & API Reference:
-      - Integration Verification Matrix: 23-live-integration-verification.md
-      - API Contract (/api/v1): 05-api-contract.md
-  - Security & Research:
+      - Fraud ML Model Cards & XAI: 31-fraud-model-cards.md
+      - Phase 4 ML Benchmark Report: 09-fraud-ml-xai-and-model-cards.md
+      - Mule Graph & AML Guide: 10-graph-mule-aml-and-neo4j.md
+      - Banking Use-Case Catalog: 32-banking-use-cases.md
+  - Security & Audits:
+      - v2.0.0-live-lab-rc.1 Audit Report: 43-v3-security-audit-and-live-ops-report.md
+      - Rust Security Hardening Report: 42-rust-security-hardening-report.md
+      - Polyglot Rust & Go Architecture: 41-polyglot-rust-go-architecture-and-benchmark-report.md
+      - Phase 17A Crypto & KMS Report: 40-phase17a-crypto-and-kms-report.md
       - Technical White Paper: 33-security-whitepaper.md
       - Final Security Assessment: 37-final-security-assessment.md
       - Publication Security Review: 38-publication-security-review.md
       - Phase 10 Security Assessment: 15-phase10-validation-security-assessment.md
       - Phase 11 Independent Validation: 18-independent-security-validation.md
-  - Performance & Testing:
+      - Known Limitations & Boundaries: 39-known-limitations.md
+  - API, SOAR & Benchmarks:
+      - API Contract (/api/v1): 05-api-contract.md
+      - Integration Verification Matrix: 23-live-integration-verification.md
+      - SOAR, IR & Forensics Reference: 13-phase8-soar-ir-forensics.md
+      - Enterprise GRC, Zero Trust & DR: 14-phase9-enterprise-grc-resilience.md
+      - PostgreSQL Parity & Concurrency: 24-postgresql-migration-and-concurrency.md
       - Phase 11 Performance Engineering: 17-phase11-performance-engineering.md
       - Phase 12 HTTP & Soak Validation: 25-phase12-performance-validation.md
-  - Learning & Interviews:
       - Technical Interview Handbook (105 Q&A): 35-interview-preparation.md
       - Source Code Learning Guide: 36-source-code-learning-guide.md
-  - Known Limitations & Release:
-      - Known Limitations & Boundaries: 39-known-limitations.md
-      - Phase 17A Crypto & KMS Report: 40-phase17a-crypto-and-kms-report.md
-      - Polyglot Rust & Go Architecture Report: 41-polyglot-rust-go-architecture-and-benchmark-report.md
-      - Rust Security Hardening Report: 42-rust-security-hardening-report.md
-      - v3.0 / v2.0.0-live-lab-rc.1 Security Audit Report: 43-v3-security-audit-and-live-ops-report.md
       - Final Project Report: 40-final-project-report.md
       - Implementation Checklist: 07-implementation-roadmap-checklist.md

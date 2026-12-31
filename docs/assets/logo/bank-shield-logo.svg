@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 96" width="560" height="96" fill="none">
+  <rect x="1" y="1" width="558" height="94" rx="8" fill="#101419" stroke="#394452" stroke-width="1.5"/>
+  <g transform="translate(18, 16)">
+    <rect x="2" y="2" width="60" height="60" rx="8" fill="#171C24" stroke="#394452" stroke-width="1.5"/>
+    <path d="M32 10L49 17V29.5C49 40 41.8 48 32 51C22.2 48 15 40 15 29.5V17L32 10Z" fill="#1F2630" stroke="#00A9E5" stroke-width="2.4"/>
+    <path d="M21 31.5H27L30 25L34 37.5L37 30H43" stroke="#65A637" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="32" cy="18" r="2" fill="#00A9E5"/>
+  </g>
+  <text x="96" y="40" fill="#E6EDF3" font-family="Inter, Segoe UI, sans-serif" font-size="24" font-weight="700" letter-spacing="0.5">BANK-SHIELD XDR</text>
+  <text x="96" y="60" fill="#9BA8B8" font-family="Inter, Segoe UI, sans-serif" font-size="12.5" font-weight="500">AI-Powered Banking Cyber Defense &amp; Fraud Intelligence Platform</text>
+  <text x="96" y="78" fill="#00A9E5" font-family="JetBrains Mono, Consolas, monospace" font-size="11" font-weight="600" letter-spacing="1.2">DETECT · CORRELATE · INVESTIGATE · PROTECT</text>
+</svg>

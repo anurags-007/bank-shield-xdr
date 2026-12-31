@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://anurags-007.github.io/bank-shield-xdr/"><img src="https://img.shields.io/badge/docs-GitHub%20Pages-0ea5e9" alt="Documentation Website" /></a>
   <a href="https://github.com/anurags-007/bank-shield-xdr/actions/workflows/devsecops.yml"><img src="https://github.com/anurags-007/bank-shield-xdr/actions/workflows/devsecops.yml/badge.svg?branch=main" alt="DevSecOps CI" /></a>
   <a href="https://github.com/anurags-007/bank-shield-xdr/releases/tag/v2.0.0-live-lab-rc.1"><img src="https://img.shields.io/badge/release-v2.0.0--live--lab--rc.1-blue" alt="Latest Release" /></a>
   <a href="https://github.com/anurags-007/bank-shield-xdr/releases/tag/v1.3.1-profile-a-lab"><img src="https://img.shields.io/badge/stable-v1.3.1--profile--a--lab-green" alt="Stable Release" /></a>
@@ -183,8 +184,9 @@ bank-shield-xdr/
 
 ---
 
-## 10. Documentation Index
+## 10. Official Documentation Website & Index
 
+- **Live Documentation Portal (Static MkDocs Material):** **https://anurags-007.github.io/bank-shield-xdr/**
 - **Setup & Profiles:** [Installation Guide](docs/28-installation-guide.md) · [Deployment Profiles (A/B/C)](docs/03-deployment-profiles.md) · [Profile B Blueprint](docs/22-profile-b-deployment.md) · [Known Limitations](docs/39-known-limitations.md)
 - **Architecture & Data:** [System Architecture](docs/02-system-architecture.md) · [Architecture Diagrams](docs/16-architecture-diagrams.md) · [Database ER Diagram](docs/04-database-er-diagram.md) · [API Contract](docs/05-api-contract.md)
 - **Polyglot & Security Reports:** [Phase 17A Crypto & KMS](docs/40-phase17a-crypto-and-kms-report.md) · [Polyglot Rust & Go Architecture](docs/41-polyglot-rust-go-architecture-and-benchmark-report.md) · [Rust Security Hardening](docs/42-rust-security-hardening-report.md) · [v2.0.0-live-lab-rc.1 Audit Report](docs/43-v3-security-audit-and-live-ops-report.md) · [Security White Paper](docs/33-security-whitepaper.md)
