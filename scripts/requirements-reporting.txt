@@ -1,0 +1,4 @@
+# Optional Isolated Offline Audit Report Generation Dependencies (ReportLab/Pillow, OpenPyXL)
+# Install ONLY in an isolated `.venv-reports` virtualenv — never in application runtime `.venv`.
+openpyxl==3.1.5
+reportlab==5.2.0

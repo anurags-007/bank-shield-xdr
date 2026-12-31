@@ -49,4 +49,18 @@ if (Test-Path "$Root\release\SHA256SUMS.txt") {
     }
     Write-Host "[verify-release] Release SHA-256 sums verified."
 }
+if ((Test-Path "$Root\release\release-manifest.json") -and (Test-Path "$Root\release\release-manifest.sig.json")) {
+    & "$Root\.venv\Scripts\python.exe" -c @"
+import base64, hashlib, json
+from pathlib import Path
+from cryptography.hazmat.primitives import serialization
+mb = Path(r'$Root\release\release-manifest.json').read_bytes()
+sig = json.loads(Path(r'$Root\release\release-manifest.sig.json').read_text(encoding='utf-8'))
+assert hashlib.sha256(mb).hexdigest() == sig['manifest_sha256'], 'Manifest SHA-256 mismatch'
+pub = serialization.load_pem_public_key(sig['public_key_pem'].encode('ascii'))
+pub.verify(base64.b64decode(sig['signature_b64']), mb)
+print('[verify-release] Ed25519 manifest signature verified:', sig['key_id'])
+"@
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+}
 Write-Host "[verify-release] ALL PROFILE A RELEASE GATES PASSED."

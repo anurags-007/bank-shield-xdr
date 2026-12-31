@@ -11,33 +11,45 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.logging import get_logger
+from app.core.logging import get_logger, sanitize_exception_message
 from app.core.security import utc_now
 from app.models.siem import IntegrationConfiguration, IntegrationHealth, SecurityAlert
 from app.models.telemetry import SecurityEvent
-from app.security_analytics.api_security import validate_external_url_safe
+from app.security_analytics.api_security import build_validated_external_url
 from app.security_analytics.threat_intel_feeds import _PinnedPublicSyncBackend
 from app.siem.normalizer import normalize_event
 
 logger = get_logger("bankshield.siem.adapters")
+_MAX_SIEM_HEALTH_BYTES = 262_144
 
 
-def _validate_siem_endpoint(url: str) -> tuple[bool, str, bool]:
-    """Validate SIEM adapter endpoint against SSRF; allow non-prod lab loopback port >= 1024."""
-    parsed = urlparse(url.strip())
+def _validate_siem_endpoint(url: str) -> tuple[bool, str, bool, str | None]:
+    """Validate SIEM adapter endpoint against SSRF; require HTTPS for external targets."""
+    raw = url.strip()
+    if "\\" in raw or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in raw):
+        return False, "Invalid control character or backslash in SIEM endpoint.", False, None
+    parsed = urlparse(raw)
     settings = get_settings()
+    try:
+        port = parsed.port
+    except ValueError:
+        return False, "Invalid port in SIEM endpoint.", False, None
     is_lab_loopback = (
         settings.app_env.lower() != "production"
         and (parsed.hostname or "") == "127.0.0.1"
         and parsed.scheme.lower() in {"http", "https"}
-        and (parsed.port or 0) >= 1024
+        and (port is not None and port >= 1024)
         and not parsed.username
         and not parsed.password
+        and "@" not in parsed.netloc
     )
     if is_lab_loopback:
-        return True, "OK_LAB_LOOPBACK", True
-    ok, reason = validate_external_url_safe(url)
-    return ok, reason, False
+        rebuilt = f"{parsed.scheme.lower()}://127.0.0.1:{port}{parsed.path or ''}"
+        return True, "OK_LAB_LOOPBACK", True, rebuilt.rstrip("/")
+    ok, reason, rebuilt = build_validated_external_url(
+        raw, require_https=True, allowed_ports={443, 8443, 9200, 55000}
+    )
+    return ok, reason, False, (rebuilt.rstrip("/") if rebuilt else None)
 
 
 def ensure_default_integrations(db: Session) -> None:
@@ -114,8 +126,8 @@ class WazuhAdapter:
                 "latency_ms": 0.0,
                 "error": "Disabling TLS verification on external SIEM endpoints is prohibited.",
             }
-        ok, reason, is_lab_loopback = _validate_siem_endpoint(cfg.endpoint_url)
-        if not ok:
+        ok, reason, is_lab_loopback, safe_base = _validate_siem_endpoint(cfg.endpoint_url)
+        if not ok or safe_base is None:
             return {"status": "BLOCKED_SSRF_GUARD", "latency_ms": 0.0, "error": reason}
         user = os.getenv("WAZUH_API_USER", "")
         password = os.getenv("WAZUH_API_PASSWORD", "")
@@ -128,10 +140,16 @@ class WazuhAdapter:
                 transport=transport, timeout=3.0, follow_redirects=False, trust_env=False
             ) as client:
                 resp = client.get(
-                    f"{cfg.endpoint_url.rstrip('/')}/security/user/authenticate",
+                    f"{safe_base}/security/user/authenticate",
                     auth=(user, password) if user else None,
                 )
             lat = round((time.perf_counter() - t0) * 1000, 2)
+            if len(resp.content) > _MAX_SIEM_HEALTH_BYTES:
+                return {
+                    "status": "BLOCKED_OVERSIZED_RESPONSE",
+                    "latency_ms": lat,
+                    "error": "Wazuh health response exceeded size cap.",
+                }
             if resp.status_code < 400:
                 return {"status": "HEALTHY", "latency_ms": lat, "error": None}
             return {
@@ -140,7 +158,11 @@ class WazuhAdapter:
                 "error": f"HTTP {resp.status_code} from Wazuh API",
             }
         except Exception as exc:
-            logger.warning("wazuh_health_check_failed", integration=cfg.name, error=str(exc))
+            logger.warning(
+                "wazuh_health_check_failed",
+                integration=cfg.name,
+                error=sanitize_exception_message(exc),
+            )
             return {
                 "status": "UNREACHABLE",
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
@@ -218,8 +240,8 @@ class OpenSearchAdapter:
                     "Disabling TLS verification on external OpenSearch endpoints is prohibited."
                 ),
             }
-        ok, reason, is_lab_loopback = _validate_siem_endpoint(cfg.endpoint_url)
-        if not ok:
+        ok, reason, is_lab_loopback, safe_base = _validate_siem_endpoint(cfg.endpoint_url)
+        if not ok or safe_base is None:
             return {"status": "BLOCKED_SSRF_GUARD", "latency_ms": 0.0, "error": reason}
         user = os.getenv("OPENSEARCH_USER", "")
         password = os.getenv("OPENSEARCH_PASSWORD", "")
@@ -232,10 +254,16 @@ class OpenSearchAdapter:
                 transport=transport, timeout=3.0, follow_redirects=False, trust_env=False
             ) as client:
                 resp = client.get(
-                    f"{cfg.endpoint_url.rstrip('/')}/_cluster/health",
+                    f"{safe_base}/_cluster/health",
                     auth=(user, password) if user else None,
                 )
             lat = round((time.perf_counter() - t0) * 1000, 2)
+            if len(resp.content) > _MAX_SIEM_HEALTH_BYTES:
+                return {
+                    "status": "BLOCKED_OVERSIZED_RESPONSE",
+                    "latency_ms": lat,
+                    "error": "OpenSearch health response exceeded size cap.",
+                }
             if resp.status_code < 400:
                 return {"status": "HEALTHY", "latency_ms": lat, "error": None}
             return {
@@ -244,7 +272,11 @@ class OpenSearchAdapter:
                 "error": f"HTTP {resp.status_code} from OpenSearch",
             }
         except Exception as exc:
-            logger.warning("opensearch_health_check_failed", integration=cfg.name, error=str(exc))
+            logger.warning(
+                "opensearch_health_check_failed",
+                integration=cfg.name,
+                error=sanitize_exception_message(exc),
+            )
             return {
                 "status": "UNREACHABLE",
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),

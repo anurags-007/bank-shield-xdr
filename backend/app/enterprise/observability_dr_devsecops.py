@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit_log
 from app.core.kms import unwrap_dek_material
-from app.core.logging import get_logger
+from app.core.logging import get_logger, sanitize_exception_message
 from app.core.security import utc_now
 from app.enterprise.zero_trust_crypto_privacy import _get_active_key
 from app.models.banking import LedgerEntry
@@ -390,7 +390,11 @@ def verify_backup_integrity(db: Session, *, backup_job_id: str) -> dict[str, Any
             base64.b64decode(art.nonce_b64), ct_bytes, job.backup_code.encode("utf-8")
         )
     except Exception as exc:
-        logger.warning("backup_verify_decrypt_failed", backup_code=job.backup_code, error=str(exc))
+        logger.warning(
+            "backup_verify_decrypt_failed",
+            backup_code=job.backup_code,
+            error=sanitize_exception_message(exc),
+        )
         db.add(
             BackupVerification(
                 backup_job_id=job.id, passed=False, details="AES-GCM tag verification failed."

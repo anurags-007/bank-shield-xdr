@@ -80,6 +80,8 @@ type Server struct {
 	cfg       config.Config
 	spool     *spool.DurableSpool
 	forwarder Forwarder
+	queueMu   sync.RWMutex
+	closed    bool
 	queue     chan telemetry.Event
 	dedupeMu  sync.Mutex
 	seen      map[string]time.Time
@@ -145,22 +147,55 @@ func (s *Server) StartWorkers(ctx context.Context) {
 	}
 }
 
-// Shutdown drains remaining queued events to the durable spool or forwarder.
+// Shutdown drains remaining queued events to the durable spool safely without close races.
 func (s *Server) Shutdown() {
-	for {
-		select {
-		case ev, ok := <-s.queue:
-			if !ok {
-				s.wg.Wait()
-				return
-			}
-			_ = s.spool.AppendWAL(ev)
-		default:
-			close(s.queue)
-			s.wg.Wait()
-			return
-		}
+	s.queueMu.Lock()
+	if !s.closed {
+		s.closed = true
+		close(s.queue)
 	}
+	s.queueMu.Unlock()
+	s.wg.Wait()
+}
+
+// ReplayPendingFromSpool recovers buffered WAL events on collector restart before clearing WAL.
+func (s *Server) ReplayPendingFromSpool(ctx context.Context) (int, error) {
+	events, err := s.spool.ReplayWAL()
+	if err != nil || len(events) == 0 {
+		return 0, err
+	}
+	if err := s.spool.ClearWAL(); err != nil {
+		return 0, err
+	}
+	replayed := 0
+	for _, ev := range events {
+		if ctx.Err() != nil {
+			_ = s.spool.AppendWAL(ev)
+			continue
+		}
+		ev.NormalizeAndRedact()
+		if s.isDuplicate(ev.EventID) {
+			s.deduped.Add(1)
+			continue
+		}
+		if err := s.spool.AppendWAL(ev); err != nil {
+			return replayed, err
+		}
+		s.queueMu.RLock()
+		if s.closed {
+			s.queueMu.RUnlock()
+			return replayed, errors.New("server shutting down")
+		}
+		select {
+		case s.queue <- ev:
+			s.accepted.Add(1)
+			replayed++
+		default:
+			// Keep in WAL (already appended above) if queue full
+		}
+		s.queueMu.RUnlock()
+	}
+	return replayed, nil
 }
 
 func (s *Server) processEvent(ctx context.Context, ev telemetry.Event) {
@@ -285,6 +320,12 @@ func (s *Server) Enqueue(ev telemetry.Event) (string, error) {
 		s.rejected.Add(1)
 		return "error", err
 	}
+	s.queueMu.RLock()
+	defer s.queueMu.RUnlock()
+	if s.closed {
+		s.rejected.Add(1)
+		return "closing", errors.New("collector shutting down")
+	}
 	select {
 	case s.queue <- ev:
 		s.accepted.Add(1)
@@ -334,13 +375,22 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "spool error", http.StatusInternalServerError)
 		return
 	}
+	s.queueMu.RLock()
+	if s.closed {
+		s.queueMu.RUnlock()
+		s.rejected.Add(1)
+		http.Error(w, "collector shutting down", http.StatusServiceUnavailable)
+		return
+	}
 	select {
 	case s.queue <- ev:
+		s.queueMu.RUnlock()
 		s.accepted.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprintf(w, `{"status":"accepted","event_id":%q}`, ev.EventID)
 	default:
+		s.queueMu.RUnlock()
 		s.rejected.Add(1)
 		http.Error(w, "queue saturated (backpressure)", http.StatusServiceUnavailable)
 	}

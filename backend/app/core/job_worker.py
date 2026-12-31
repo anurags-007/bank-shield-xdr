@@ -9,7 +9,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.logging import get_logger
+from app.core.logging import get_logger, sanitize_exception_message
 from app.core.security import utc_now
 from app.models.enterprise_grc import AsyncBackgroundJob
 
@@ -212,7 +212,11 @@ def claim_and_run_pending_jobs(
                     {"job_code": job.job_code, "status": "FAILED", "retry_in_s": delay}
                 )
         except Exception as exc:
-            logger.warning("background_job_execution_failed", job_code=job.job_code, error=str(exc))
+            logger.warning(
+                "background_job_execution_failed",
+                job_code=job.job_code,
+                error=sanitize_exception_message(exc),
+            )
             job.retry_count += 1
             job.lease_expires_at = None
             err_msg = f"Background job failed ({type(exc).__name__})."

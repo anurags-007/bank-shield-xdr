@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-31T05:44:21.714849+00:00",
+  "generated_at_utc": "2026-12-31T13:57:17.683900+00:00",
   "tool": "schemathesis 4.36.5 (ASGI in-process DAST)",
   "owasp_zap_status": "NOT_INSTALLED (replaced with Schemathesis + ASGI probes)",
   "openapi_total_paths": 319,

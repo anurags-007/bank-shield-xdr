@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.logging import get_logger
+from app.core.logging import get_logger, sanitize_exception_message
 from app.core.security import utc_now
 from app.models.security_analytics import (
     NetworkFlow,
@@ -310,6 +310,12 @@ def fetch_optional_feed_with_ssrf_guard(
                             }
                         current_url = urljoin(final_url, loc)
                         continue
+                    cl_raw = resp.headers.get("content-length")
+                    if cl_raw and cl_raw.isdigit() and int(cl_raw) > max_bytes:
+                        return {
+                            "status": "BLOCKED_OVERSIZED_RESPONSE",
+                            "error": f"Response exceeded max cap ({max_bytes} bytes).",
+                        }
                     total = 0
                     for chunk in resp.iter_bytes():
                         total += len(chunk)
@@ -321,7 +327,7 @@ def fetch_optional_feed_with_ssrf_guard(
                     return {"status": f"HTTP_{resp.status_code}", "bytes": total}
         return {"status": "BLOCKED_SSRF_GUARD", "error": "Too many redirects."}
     except Exception as exc:
-        logger.warning("external_feed_probe_failed", error=str(exc))
+        logger.warning("external_feed_probe_failed", error=sanitize_exception_message(exc))
         return {
             "status": "LIVE_UNAVAILABLE",
             "error": f"External feed connection unavailable ({type(exc).__name__}).",

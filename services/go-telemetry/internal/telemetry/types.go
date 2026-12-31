@@ -3,8 +3,14 @@ package telemetry
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 	"strings"
 	"time"
+)
+
+var (
+	inlineBearerRe = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+`)
+	inlineKvSecRe  = regexp.MustCompile(`(?i)\b(password|passwd|secret|token|secret_id|api_key|private_key)([=:]\s*)([^\s,;]+)`)
 )
 
 const SchemaVersion = "2.0"
@@ -66,23 +72,25 @@ func (e *Event) ComputeDedupeID() string {
 	return "evt-" + hex.EncodeToString(h.Sum(nil))[:24]
 }
 
-// SanitizeText strips control characters and caps length to prevent log injection.
+// SanitizeText strips control characters, inline secrets, and caps length to prevent log injection.
 func SanitizeText(s string, maxLen int) string {
 	var b strings.Builder
 	b.Grow(len(s))
-	count := 0
 	for _, r := range s {
-		if count >= maxLen {
-			break
-		}
 		if r == '\r' || r == '\n' || (r >= 0 && r < 0x20) {
 			b.WriteByte(' ')
 		} else {
 			b.WriteRune(r)
 		}
-		count++
 	}
-	return strings.TrimSpace(b.String())
+	cleaned := inlineBearerRe.ReplaceAllString(b.String(), "$1 [REDACTED]")
+	cleaned = inlineKvSecRe.ReplaceAllString(cleaned, "$1$2[REDACTED]")
+	cleaned = strings.TrimSpace(cleaned)
+	runes := []rune(cleaned)
+	if len(runes) > maxLen {
+		return string(runes[:maxLen])
+	}
+	return cleaned
 }
 
 // RedactMap recursively redacts sensitive keys up to depth 6.

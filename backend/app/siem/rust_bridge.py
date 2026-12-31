@@ -11,7 +11,7 @@ import json
 import os
 from typing import Any
 
-from app.core.logging import get_logger
+from app.core.logging import get_logger, sanitize_exception_message
 
 logger = get_logger("bankshield.siem.rust_bridge")
 
@@ -50,7 +50,10 @@ class RustRuleEvaluator:
                 )
                 self._compiled = _rust_ext.compile_rules_json(payload)
             except Exception as exc:
-                logger.warning("rust_rule_compile_fallback_to_python", error=str(exc))
+                logger.warning(
+                    "rust_rule_compile_fallback_to_python",
+                    error=sanitize_exception_message(exc),
+                )
                 self._compiled = None
 
     @property
@@ -65,7 +68,10 @@ class RustRuleEvaluator:
             events_json = json.dumps(events)
             return list(self._compiled.evaluate_batch_json(events_json))
         except Exception as exc:
-            logger.warning("rust_rule_eval_fallback_to_python", error=str(exc))
+            logger.warning(
+                "rust_rule_eval_fallback_to_python",
+                error=sanitize_exception_message(exc),
+            )
             return None
 
 
@@ -92,7 +98,7 @@ def redact_dict_fast(data: dict[str, Any]) -> dict[str, Any] | None:
         parsed = json.loads(out_json)
         return parsed if isinstance(parsed, dict) else None
     except Exception as exc:
-        logger.warning("rust_redact_fallback_to_python", error=str(exc))
+        logger.warning("rust_redact_fallback_to_python", error=sanitize_exception_message(exc))
         return None
 
 
@@ -105,7 +111,10 @@ def analyze_forensic_bytes_rust(raw_bytes: bytes, filename: str) -> dict[str, An
         parsed = json.loads(out_json)
         return parsed if isinstance(parsed, dict) else None
     except Exception as exc:
-        logger.warning("rust_forensics_fallback_to_python", error=str(exc))
+        logger.warning(
+            "rust_forensics_fallback_to_python",
+            error=sanitize_exception_message(exc),
+        )
         return None
 
 
@@ -116,7 +125,7 @@ def compute_merkle_root_rust(leaves: list[str]) -> str | None:
     try:
         return str(_rust_ext.compute_merkle_root_hex(leaves))
     except Exception as exc:
-        logger.warning("rust_merkle_fallback_to_python", error=str(exc))
+        logger.warning("rust_merkle_fallback_to_python", error=sanitize_exception_message(exc))
         return None
 
 
@@ -127,5 +136,5 @@ def verify_ed25519_sig_rust(pub_pem: str, message: bytes, sig_b64: str) -> bool 
     try:
         return bool(_rust_ext.verify_ed25519_sig(pub_pem, message, sig_b64))
     except Exception as exc:
-        logger.warning("rust_ed25519_fallback_to_python", error=str(exc))
+        logger.warning("rust_ed25519_fallback_to_python", error=sanitize_exception_message(exc))
         return None

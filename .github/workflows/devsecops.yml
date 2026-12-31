@@ -258,6 +258,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Python 3.12 for Ed25519 verification
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
       - name: Verify zero tracked secrets or local SQLite databases
         run: |
           if git ls-files | grep -E '(\.env$|\.db$|\.sqlite$|\.pem$|\.key$)'; then
@@ -267,4 +271,5 @@ jobs:
       - name: Verify release SHA-256 checksums, SBOM & Ed25519 manifest signature
         run: |
           sha256sum -c release/SHA256SUMS.txt
-          python3 -c "import json, hashlib, base64; from pathlib import Path; sb = json.loads(Path('release/sbom.cdx.json').read_text()); assert sb['bomFormat']=='CycloneDX' and len(sb['components']) > 300; print('SBOM components:', len(sb['components']))"
+          python3 -m pip install --no-cache-dir cryptography==51.0.1
+          python3 -c "import base64, hashlib, json; from pathlib import Path; from cryptography.hazmat.primitives import serialization; sb = json.loads(Path('release/sbom.cdx.json').read_text()); assert sb['bomFormat']=='CycloneDX' and len(sb['components']) > 300; mb = Path('release/release-manifest.json').read_bytes(); sig = json.loads(Path('release/release-manifest.sig.json').read_text()); assert hashlib.sha256(mb).hexdigest() == sig['manifest_sha256']; serialization.load_pem_public_key(sig['public_key_pem'].encode()).verify(base64.b64decode(sig['signature_b64']), mb); print('SBOM components:', len(sb['components']), '| Ed25519 verified:', sig['key_id'])"

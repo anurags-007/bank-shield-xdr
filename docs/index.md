@@ -3,7 +3,7 @@
   <p><strong>Polyglot Cybersecurity &amp; Banking Fraud Intelligence Platform</strong><br/>
   <em>Detect. Correlate. Investigate. Protect.</em></p>
   <p>
-    <code>Latest Candidate: v2.0.0-live-lab-rc.1</code> ·
+    <code>Latest Candidate: v2.0.0-live-lab-rc.2</code> ·
     <code>Stable Baseline: v1.3.1-profile-a-lab</code> ·
     <code>License: Apache-2.0</code>
   </p>
@@ -75,11 +75,11 @@ powershell -ExecutionPolicy Bypass -File scripts\healthcheck.ps1  # Verifies Ale
 
 ---
 
-## Verified Key Metrics (`v2.0.0-live-lab-rc.1`)
+## Verified Key Metrics (`v2.0.0-live-lab-rc.2`)
 
-- **Multi-Language Test Suites:** `79/79` backend `pytest` (incl. Playwright Chrome E2E), `10/10` Vitest + `tsc` + Vite (`3.48s`), `9/9` Rust tests + `clippy` + `cargo-deny` + `cargo-audit` (`0` vulns), Go `vet/test/staticcheck/gosec` + GitHub CI `go test -race` + Go `FuzzNormalizeAndRedact` (`474,001` execs, `0` crashes), and `7/7` flagship scenarios (`DELTA_PAISE = 0`).
-- **Multi-Scanner Security Closure:** `Trivy 0.77.0` (`0` HIGH/CRIT), `OSV-Scanner 2.8.1` (`407` pkgs, `0` issues), `Grype 0.124.0` (`0` vulns), `Gitleaks 8.30.1` (`0` real secrets across history), `343`-operation OpenAPI multi-role audit (`0` 5xx), plus GitHub Actions **CodeQL (`0` alerts)**, **Semgrep**, **OWASP ZAP Baseline**, and **Live PostgreSQL 16 + Valkey 8** CI checks.
-- **Live Windows Collection (`LIVE` Mode):** Collected `["Application", "System"]` channels end-to-end via Go `wevtutil.exe` -> WAL spool -> FastAPI -> Rust -> SQLite (`757.05 ms` E2E, checkpoint persistence, `0` replay duplicates on restart, `0` fake events when `DISCONNECTED`).
+- **Multi-Language Test Suites:** `86/86` backend `pytest` (incl. Playwright Chrome E2E), `10/10` Vitest + `tsc` + Vite, `9/9` Rust tests + `clippy` + `cargo-deny` + `cargo-audit` (`0` vulns), Go `vet/test/staticcheck/gosec/govulncheck` + CI `go test -race` + Go `FuzzNormalizeAndRedact` (`72,958` execs, `0` crashes), and `7/7` flagship scenarios (`DELTA_PAISE = 0`).
+- **Multi-Scanner Security Closure:** `0` open GitHub CodeQL alerts (`13/14` fixed in source + Alert #5 dismissed as verified false positive), `0` runtime `pip-audit` vulnerabilities (`pillow 13.0.0` `CVE-2026-137940` isolated outside runtime `.venv`), `Trivy 0.77.0` (`0` vulns & `0` Dockerfile misconfigs), `OSV-Scanner` (`0` lockfile issues), `Grype` (`0` vulns), `Gitleaks` (`0` real secrets), `343`-operation OpenAPI multi-role audit (`0` 5xx), plus GitHub Actions **Semgrep**, **OWASP ZAP Baseline**, **PostgreSQL 16 + Valkey 8**, and verified **GitHub Pages (`0` 404s)**.
+- **Live Windows Collection (`LIVE` Mode):** Collected `["Application", "System"]` channels end-to-end via Go `wevtutil.exe` -> WAL spool -> FastAPI -> Rust -> SQLite (`846.83 ms` E2E, `17 -> 88` events across collector restart, `0` replay duplicates, `0` fake events when `DISCONNECTED`).
 - **External Dataset Benchmarks (`REPLAY` Mode):**
   - **NSL-KDD (`KDDTrain+_20Percent` -> `KDDTest+`, `n=22,544`):** Precision `91.245%`, Recall `91.685%`, F1 `91.465%`, PR-AUC `96.864%`, FPR `11.626%`, FNR `8.315%` (shadow/recommendation mode).
   - **Loghub (`OpenSSH_2k` + `Linux_2k`, `4,000` lines):** `216,233.7` eps Rust SIEM evaluation, `1,747` real failed-auth detections (`BS-AUTH-001`).

@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import record_audit_log
 from app.core.config import get_settings
 from app.core.kms import record_key_audit, unwrap_dek_material, wrap_dek_material
-from app.core.logging import get_logger
+from app.core.logging import get_logger, sanitize_exception_message
 from app.core.security import canonical_sha256, utc_now
 from app.forensics.vault_engine import atomic_write_restricted, resolve_safe_vault_path
 from app.models.banking import BankAccount, Transaction
@@ -218,6 +218,9 @@ def verify_oidc_id_token(
                 with client.stream("GET", final_jwks_url) as resp:
                     if resp.status_code != 200:
                         raise ValueError(f"Failed to retrieve JWKS (HTTP {resp.status_code}).")
+                    cl_raw = resp.headers.get("content-length")
+                    if cl_raw and cl_raw.isdigit() and int(cl_raw) > MAX_EXTERNAL_FEED_BYTES:
+                        raise ValueError("JWKS response exceeded maximum permitted size.")
                     chunks: list[bytes] = []
                     total = 0
                     for ch in resp.iter_bytes():
@@ -229,7 +232,7 @@ def verify_oidc_id_token(
         except ValueError:
             raise
         except Exception as exc:
-            logger.warning("oidc_jwks_fetch_failed", error=str(exc))
+            logger.warning("oidc_jwks_fetch_failed", error=sanitize_exception_message(exc))
             raise ValueError(f"Failed to fetch JWKS safely ({type(exc).__name__}).") from exc
 
     if jwks_data is not None:

@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.logging import get_logger
+from app.core.logging import get_logger, sanitize_exception_message, sanitize_log_text
 from app.graph.ingestion import EDGE_TYPES, NODE_TYPES
 from app.models.graph import GraphEntity, GraphRelationship
 
@@ -65,12 +65,12 @@ class Neo4jCommunityAdapter:
                     "configured": True,
                     "status": "HEALTHY" if ok_val == 1 else "DEGRADED",
                     "mode": "Profile B (Neo4j Community Edition)",
-                    "uri": self.uri,
+                    "uri": sanitize_log_text(self.uri, max_len=160),
                 }
             finally:
                 driver.close()
         except Exception as exc:
-            logger.warning("neo4j_health_check_failed", error=str(exc))
+            logger.warning("neo4j_health_check_failed", error=sanitize_exception_message(exc))
             return {
                 "configured": True,
                 "status": "UNAVAILABLE",

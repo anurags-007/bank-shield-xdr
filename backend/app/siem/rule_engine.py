@@ -5,6 +5,7 @@ import time
 import uuid
 from collections import defaultdict
 from datetime import timedelta
+from functools import lru_cache
 from typing import Any
 
 import re2
@@ -116,6 +117,15 @@ def _has_catastrophic_backtracking_risk(pattern: str) -> str | None:
     return None
 
 
+@lru_cache(maxsize=256)
+def _compile_re2_cached(pattern: str) -> Any:
+    """Compile and cache RE2 pattern with linear-time guarantees (bounded cache)."""
+    opts = re2.Options()
+    opts.case_sensitive = False
+    opts.log_errors = False
+    return re2.compile(pattern, opts)
+
+
 def safe_compile_regex(pattern: str) -> Any:
     """Compile regex strictly with linear-time RE2 engine after structural safety validation."""
     if len(pattern) > MAX_REGEX_LEN:
@@ -124,10 +134,7 @@ def safe_compile_regex(pattern: str) -> Any:
     if risk:
         raise RuleParseError(risk)
     try:
-        opts = re2.Options()
-        opts.case_sensitive = False
-        opts.log_errors = False
-        return re2.compile(pattern, opts)
+        return _compile_re2_cached(pattern)
     except Exception as exc:
         raise RuleParseError(f"Invalid regex pattern: {exc}") from exc
 
@@ -496,6 +503,7 @@ def _evaluate_rule_over_events(
     mode: str = "LIVE",
     executed_by: str | None = None,
     persist_alerts: bool = True,
+    precomputed_matched_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
     from app.core.cache import siem_rule_cache
@@ -524,17 +532,22 @@ def _evaluate_rule_over_events(
         candidate_dicts.append(ed)
 
     matching: list[SecurityEvent] = []
-    rust_matches = (
-        rust_eval.evaluate_batch(candidate_dicts)
-        if rust_eval.using_rust and len(candidate_dicts) >= 16
-        else None
-    )
-    if rust_matches is not None:
-        matching = [evt for evt, hits in zip(candidate_evts, rust_matches, strict=True) if hits]
+    if precomputed_matched_ids is not None:
+        matching = [evt for evt in candidate_evts if evt.id in precomputed_matched_ids]
     else:
-        for evt, ed in zip(candidate_evts, candidate_dicts, strict=True):
-            if evaluate_condition(ed, conditions):
-                matching.append(evt)
+        rust_matches = (
+            rust_eval.evaluate_batch(candidate_dicts)
+            if rust_eval.using_rust and len(candidate_dicts) >= 16
+            else None
+        )
+        if rust_matches is not None:
+            matching = [
+                evt for evt, hits in zip(candidate_evts, rust_matches, strict=True) if hits
+            ]
+        else:
+            for evt, ed in zip(candidate_evts, candidate_dicts, strict=True):
+                if evaluate_condition(ed, conditions):
+                    matching.append(evt)
 
     alerts_created = 0
     alerts_deduped = 0
@@ -727,6 +740,8 @@ def run_detection_pipeline(
     total_deduped = 0
     rules_run = 0
 
+    # Prepare active rule subsets first so Rust can evaluate all rules in ONE shared batch pass
+    prepared_rules: list[tuple[DetectionRule, list[SecurityEvent]]] = []
     for rule in rules:
         req_sources = set(json.loads(rule.required_sources_json or "[]"))
         # Auto-mark telemetry_available if its source events arrived
@@ -747,7 +762,34 @@ def run_detection_pipeline(
                 continue
         else:
             candidate_events = events
+        prepared_rules.append((rule, candidate_events))
 
+    precomputed_hits: dict[str, set[str]] | None = None
+    if len(events) >= 16 and prepared_rules:
+        from app.core.cache import siem_rule_cache
+        from app.siem.rust_bridge import RustRuleEvaluator
+
+        sig = "|".join(f"{r.rule_code}:{r.current_version}" for r, _ in prepared_rules)
+        bundle_key = f"rule_bundle_v2:{canonical_sha256({'sig': sig})}"
+        multi_eval = siem_rule_cache.get(bundle_key)
+        if multi_eval is None:
+            multi_defs = [
+                {"rule_code": r.rule_code, "conditions": json.loads(r.conditions_json)}
+                for r, _ in prepared_rules
+            ]
+            multi_eval = RustRuleEvaluator(multi_defs)
+            siem_rule_cache.set(bundle_key, multi_eval)
+        if multi_eval.using_rust:
+            ordered_dicts = [event_dicts[e.id] for e in events]
+            batch_hits = multi_eval.evaluate_batch(ordered_dicts)
+            if batch_hits is not None:
+                precomputed_hits = {r.rule_code: set() for r, _ in prepared_rules}
+                for evt, rule_codes in zip(events, batch_hits, strict=True):
+                    for rc in rule_codes:
+                        if rc in precomputed_hits:
+                            precomputed_hits[rc].add(evt.id)
+
+    for rule, candidate_events in prepared_rules:
         res = _evaluate_rule_over_events(
             db,
             rule=rule,
@@ -758,6 +800,9 @@ def run_detection_pipeline(
             mode=mode,
             executed_by=executed_by,
             persist_alerts=True,
+            precomputed_matched_ids=(
+                precomputed_hits.get(rule.rule_code) if precomputed_hits is not None else None
+            ),
         )
         rules_run += 1
         total_created += res["alerts_created"]

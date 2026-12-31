@@ -1068,6 +1068,14 @@ def generate_phase6_telemetry(
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("analytics:admin"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    if settings.operating_mode == "LIVE" or not settings.simulation_mode:
+        raise HTTPException(
+            status_code=403,
+            detail="Synthetic telemetry generation is disabled in LIVE operating mode.",
+        )
     corr_id = getattr(request.state, "correlation_id", "unknown")
     sim = generate_synthetic_security_telemetry(profile=payload.profile, seed=payload.seed)
     net_res = ingest_network_telemetry_records(

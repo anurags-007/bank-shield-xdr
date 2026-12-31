@@ -140,8 +140,7 @@ OFFICIAL_FRAMEWORKS: list[dict[str, Any]] = [
         "effective_date": "COMMENCEMENT_NOTIFIED_BY_RULES",
         "version": "2023-ACT",
         "official_source_url": (
-            "https://www.meity.gov.in/writereaddata/files/"
-            "Digital%20Personal%20Data%20Protection%20Act%2C%202023.pdf"
+            "https://www.meity.gov.in/content/digital-personal-data-protection-act-2023"
         ),
         "applicability": "APPLICABLE_ON_COMMENCEMENT",
         "requires_authoritative_review": False,
@@ -609,7 +608,7 @@ def ensure_compliance_catalog(db: Session) -> dict[str, int]:
             "Data Protection Board of India",
             "POTENTIAL_DATA_EXPOSURE",
             72,
-            "https://www.meity.gov.in/writereaddata/files/Digital%20Personal%20Data%20Protection%20Act%2C%202023.pdf",
+            "https://www.meity.gov.in/content/digital-personal-data-protection-act-2023",
             "Verify effective Rules notification timing; draft only until legal review.",
         ),
     ]

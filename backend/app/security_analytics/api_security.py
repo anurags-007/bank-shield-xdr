@@ -72,13 +72,28 @@ OWASP_API_TOP_10_2023: dict[str, dict[str, str]] = {
 }
 
 
+_NAT64_WELL_KNOWN = ipaddress.IPv6Network("64:ff9b::/96")
+_NAT64_LOCAL_USE = ipaddress.IPv6Network("64:ff9b:1::/48")
+
+
 def _is_non_public_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    """Return True for private, loopback, link-local, unspecified, or IPv4-mapped non-public IPs."""
-    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
-        if _is_non_public_ip(ip_obj.ipv4_mapped):
+    """Return True for non-global, private, CGNAT, loopback, link-local, or transition IPs."""
+    if isinstance(ip_obj, ipaddress.IPv6Address):
+        if ip_obj.ipv4_mapped is not None and _is_non_public_ip(ip_obj.ipv4_mapped):
             return True
+        if ip_obj.sixtofour is not None and _is_non_public_ip(ip_obj.sixtofour):
+            return True
+        if ip_obj.teredo is not None:
+            server_ip, client_ip = ip_obj.teredo
+            if _is_non_public_ip(server_ip) or _is_non_public_ip(client_ip):
+                return True
+        if ip_obj in _NAT64_WELL_KNOWN or ip_obj in _NAT64_LOCAL_USE:
+            embedded_v4 = ipaddress.IPv4Address(int(ip_obj) & 0xFFFFFFFF)
+            if _is_non_public_ip(embedded_v4):
+                return True
     return bool(
-        ip_obj.is_private
+        not ip_obj.is_global
+        or ip_obj.is_private
         or ip_obj.is_loopback
         or ip_obj.is_link_local
         or ip_obj.is_multicast
@@ -115,8 +130,13 @@ def build_validated_external_url(
     allowed_ports: set[int] | None = None,
 ) -> tuple[bool, str, str | None]:
     """Validate URL and reconstruct a sanitized destination string from allowlisted parts."""
+    raw = url.strip()
+    if not raw or len(raw) > 2048:
+        return False, "URL is empty or exceeds maximum length (2048).", None
+    if "\\" in raw or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in raw):
+        return False, "URL contains illegal backslash, whitespace, or control characters.", None
     try:
-        parsed = urlparse(url.strip())
+        parsed = urlparse(raw)
     except Exception:
         return False, "Malformed URL", None
     scheme = parsed.scheme.lower()
@@ -128,8 +148,10 @@ def build_validated_external_url(
             f"Only {allowed_desc} URLs with explicit hostnames are permitted.",
             None,
         )
-    if parsed.username or parsed.password:
+    if parsed.username or parsed.password or "@" in parsed.netloc:
         return False, "URLs containing embedded userinfo credentials are rejected.", None
+    if "%" in parsed.hostname:
+        return False, "URL hostname must not contain zone identifiers or percent escapes.", None
     try:
         port = parsed.port
     except ValueError:

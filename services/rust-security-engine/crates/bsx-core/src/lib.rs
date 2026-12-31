@@ -185,7 +185,7 @@ pub fn check_regex_safety(pattern: &str) -> Result<(), BsxError> {
         }
         if ch == '+' || ch == '*' {
             unbounded_quants += 1;
-            if unbounded_quants > 3 {
+            if unbounded_quants > 1 {
                 return Err(BsxError::RuleParse(
                     "Excessive unbounded quantifiers rejected (ReDoS guard).".into(),
                 ));

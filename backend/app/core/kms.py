@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import ctypes
 import ctypes.wintypes
+import ipaddress
 import os
 import secrets
 import sqlite3
@@ -31,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit_log
 from app.core.config import get_settings
+from app.core.logging import sanitize_exception_message
 
 WRAPPED_DEK_PREFIX = "kek:v1:"
 OPENBAO_DEK_PREFIX = "vault:v1:"  # OpenBao transit ciphertext prefix
@@ -279,16 +281,34 @@ class OpenBaoTransitProvider(KeyManagementProvider):
         ).strip()
 
         parsed = urlparse(self.addr)
-        if not self.addr or not parsed.netloc:
+        host = (parsed.hostname or "").lower()
+        if not self.addr or not parsed.netloc or not host:
             raise KmsConfigurationError("OPENBAO_ADDR is required when KMS_PROVIDER=openbao.")
-        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        if (
+            parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+            or "\\" in self.addr
+            or "@" in parsed.netloc
+        ):
             raise KmsConfigurationError(
                 "OPENBAO_ADDR must not contain credentials or query params."
             )
+        if host == "metadata.google.internal":
+            raise KmsConfigurationError("OPENBAO_ADDR must not target cloud metadata endpoints.")
+        try:
+            ip_obj = ipaddress.ip_address(host.strip("[]").split("%", 1)[0])
+            if ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_unspecified:
+                raise KmsConfigurationError(
+                    "OPENBAO_ADDR must not target link-local or unspecified addresses."
+                )
+        except ValueError:
+            pass
         if parsed.scheme != "https" and not (
             settings.app_env.lower() == "testing"
             and parsed.scheme == "http"
-            and parsed.hostname == "127.0.0.1"
+            and host == "127.0.0.1"
         ):
             raise KmsConfigurationError("OpenBao must use HTTPS (TLS) outside local unit tests.")
         if self._token.startswith("hvs.root") or self._token == "root":  # noqa: S105  # nosec B105
@@ -302,6 +322,7 @@ class OpenBaoTransitProvider(KeyManagementProvider):
             timeout=self.timeout,
             verify=verify,
             follow_redirects=False,
+            trust_env=False,
         )
 
     def _ensure_token(self, client: httpx.Client) -> str:
@@ -349,7 +370,8 @@ class OpenBaoTransitProvider(KeyManagementProvider):
                     return resp.json()
             except (httpx.TimeoutException, httpx.TransportError, ProviderOutageError) as exc:
                 last_exc = exc
-        raise ProviderOutageError(f"OpenBao transit provider unavailable: {last_exc}")
+        safe_err = sanitize_exception_message(last_exc) if last_exc is not None else "Unknown"
+        raise ProviderOutageError(f"OpenBao transit provider unavailable ({safe_err}).")
 
     def wrap_key(self, raw_dek: bytes, *, aad: bytes) -> str:
         data = self._request_with_retry(
