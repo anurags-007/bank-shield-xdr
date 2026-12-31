@@ -15,6 +15,7 @@ import io
 import json
 import sys
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 from datetime import UTC, datetime
@@ -40,21 +41,27 @@ def main() -> None:
     DATASET_DIR.mkdir(parents=True, exist_ok=True)
     zip_path = DATASET_DIR / "empire_mimikatz_logonpasswords.zip"
 
-    req = urllib.request.Request(
+    parsed_url = urllib.parse.urlparse(OTRF_URL)
+    if parsed_url.scheme != "https" or not parsed_url.netloc:
+        raise ValueError(f"Blocked non-HTTPS dataset URL: {OTRF_URL}")
+    req = urllib.request.Request(  # noqa: S310
         OTRF_URL,
         headers={"User-Agent": "BANK-SHIELD-XDR-Lab/3.0 (Security Research)"},
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310
-        raw = resp.read()
+    with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310  # noqa: S310
+        raw = resp.read(64 * 1024 * 1024)
     zip_path.write_bytes(raw)
     sha256 = hashlib.sha256(raw).hexdigest()
 
     records: list[dict[str, Any]] = []
+    max_uncompressed = 64 * 1024 * 1024
     with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-        for name in zf.namelist():
-            if not name.endswith(".json"):
+        for info in zf.infolist():
+            if not info.filename.endswith(".json"):
                 continue
-            with zf.open(name) as f:
+            if info.file_size > max_uncompressed:
+                raise ValueError(f"OTRF entry {info.filename} exceeds max size guard.")
+            with zf.open(info) as f:
                 for line in io.TextIOWrapper(f, encoding="utf-8", errors="replace"):
                     line = line.strip()
                     if not line:

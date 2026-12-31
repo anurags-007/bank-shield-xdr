@@ -86,8 +86,11 @@ func ValidateForwardURL(rawURL string, allowLoopback bool) error {
 		if ip.IsLoopback() && !allowLoopback {
 			return errors.New("loopback forward URL disabled")
 		}
-	} else if (host == "localhost" || strings.HasSuffix(host, ".local")) && !allowLoopback {
-		return errors.New("localhost forward URL disabled")
+		if ip.IsPrivate() && !allowLoopback {
+			return errors.New("private forward URL disabled")
+		}
+	} else if (host == "localhost" || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal")) && !allowLoopback {
+		return errors.New("localhost/internal forward URL disabled")
 	}
 	return nil
 }

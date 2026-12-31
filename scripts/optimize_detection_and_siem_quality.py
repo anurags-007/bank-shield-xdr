@@ -244,10 +244,18 @@ def audit_loghub_siem_quality() -> dict[str, Any]:
     hits = evaluator.evaluate_batch(events) or []
     pred_bs_auth_001 = [1 if "BS-AUTH-001" in h else 0 for h in hits]
 
-    tp = sum(1 for y, p in zip(ground_truth_auth_fail, pred_bs_auth_001) if y == 1 and p == 1)
-    fp = sum(1 for y, p in zip(ground_truth_auth_fail, pred_bs_auth_001) if y == 0 and p == 1)
-    fn = sum(1 for y, p in zip(ground_truth_auth_fail, pred_bs_auth_001) if y == 1 and p == 0)
-    tn = sum(1 for y, p in zip(ground_truth_auth_fail, pred_bs_auth_001) if y == 0 and p == 0)
+    tp = sum(
+        1 for y, p in zip(ground_truth_auth_fail, pred_bs_auth_001, strict=True) if y == 1 and p == 1
+    )
+    fp = sum(
+        1 for y, p in zip(ground_truth_auth_fail, pred_bs_auth_001, strict=True) if y == 0 and p == 1
+    )
+    fn = sum(
+        1 for y, p in zip(ground_truth_auth_fail, pred_bs_auth_001, strict=True) if y == 1 and p == 0
+    )
+    tn = sum(
+        1 for y, p in zip(ground_truth_auth_fail, pred_bs_auth_001, strict=True) if y == 0 and p == 0
+    )
 
     # Stateful window aggregation: BS-AUTH-001 requires threshold=3 events per source
     aggregated_alerts = tp // 3

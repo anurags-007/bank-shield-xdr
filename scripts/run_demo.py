@@ -33,8 +33,8 @@ import app.enterprise.observability_dr_devsecops as obs_mod  # noqa: E402
 import app.enterprise.zero_trust_crypto_privacy as zt_mod  # noqa: E402
 import app.forensics.vault_engine as vault_mod  # noqa: E402
 from app.core.database import Base, get_db  # noqa: E402
-from app.core.seed import seed_rbac_and_users  # noqa: E402
 from app.core.security import generate_totp_secret  # noqa: E402
+from app.core.seed import seed_rbac_and_users  # noqa: E402
 from app.models.iam import User  # noqa: E402
 
 DEMO_PASS = "DemoSynthetic!Password#2026"

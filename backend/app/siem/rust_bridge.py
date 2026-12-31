@@ -69,6 +69,13 @@ class RustRuleEvaluator:
             return None
 
 
+def regex_validate_safe_rust(pattern: str) -> bool | None:
+    """Validate regex pattern with Rust's linear-time engine; None if unavailable."""
+    if not is_rust_engine_active() or _rust_ext is None:
+        return None
+    return bool(_rust_ext.regex_validate_safe(pattern))
+
+
 def regex_is_match_safe_rust(pattern: str, text: str) -> bool | None:
     """Evaluate a regex match using Rust's finite-automaton engine; None if unavailable."""
     if not is_rust_engine_active() or _rust_ext is None:

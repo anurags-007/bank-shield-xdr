@@ -8,8 +8,15 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.core.security import utc_now
 from app.models.enterprise_grc import AsyncBackgroundJob
+
+logger = get_logger("bankshield.job_worker")
+
+class _SimulatedJobError(RuntimeError):
+    """Explicit controlled simulation error allowed only in isolated test mode."""
 
 SUPPORTED_ASYNC_JOB_TYPES: frozenset[str] = frozenset(
     {
@@ -77,8 +84,8 @@ def cancel_background_job(db: Session, *, job_id: str) -> AsyncBackgroundJob:
 
 def _execute_job_payload(db: Session, job: AsyncBackgroundJob) -> dict[str, Any]:
     payload = json.loads(job.payload_json or "{}")
-    if payload.get("simulate_error"):
-        raise RuntimeError(str(payload.get("simulate_error")))
+    if payload.get("simulate_error") and get_settings().app_env.lower() == "testing":
+        raise _SimulatedJobError(str(payload.get("simulate_error"))[:200])
 
     jtype = job.job_type
     if jtype == "SIEM_DETECTION":
@@ -183,10 +190,32 @@ def claim_and_run_pending_jobs(
             job.lease_expires_at = None
             succeeded += 1
             details.append({"job_code": job.job_code, "status": "COMPLETED"})
-        except Exception as exc:
+        except _SimulatedJobError:
             job.retry_count += 1
             job.lease_expires_at = None
-            err_msg = str(exc)[:250]
+            sim_val = json.loads(job.payload_json or "{}").get("simulate_error")
+            sim_reason = str(sim_val or "simulated error")[:200]
+            if job.retry_count > job.max_retries:
+                job.status = "DEAD_LETTER"
+                job.dead_letter_reason = sim_reason
+                job.completed_at = utc_now()
+                dead_lettered += 1
+                details.append(
+                    {"job_code": job.job_code, "status": "DEAD_LETTER", "error": sim_reason}
+                )
+            else:
+                delay = min(300, job.backoff_seconds * (2 ** (job.retry_count - 1)))
+                job.status = "FAILED"
+                job.next_retry_at = utc_now() + timedelta(seconds=delay)
+                retried += 1
+                details.append(
+                    {"job_code": job.job_code, "status": "FAILED", "retry_in_s": delay}
+                )
+        except Exception as exc:
+            logger.warning("background_job_execution_failed", job_code=job.job_code, error=str(exc))
+            job.retry_count += 1
+            job.lease_expires_at = None
+            err_msg = f"Background job failed ({type(exc).__name__})."
             if job.retry_count > job.max_retries:
                 job.status = "DEAD_LETTER"
                 job.dead_letter_reason = err_msg

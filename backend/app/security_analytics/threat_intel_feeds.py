@@ -4,13 +4,15 @@ import ipaddress
 import socket
 from datetime import timedelta
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import httpcore
 import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.core.security import utc_now
 from app.models.security_analytics import (
     NetworkFlow,
@@ -21,8 +23,10 @@ from app.models.siem import ThreatIndicator
 from app.models.telemetry import SecurityEvent
 from app.security_analytics.api_security import (
     _is_non_public_ip,
-    validate_external_url_safe,
+    build_validated_external_url,
 )
+
+logger = get_logger("bankshield.threat_intel")
 
 OPEN_TI_SOURCES: list[tuple[str, str, str, str]] = [
     (
@@ -263,7 +267,11 @@ def fetch_optional_feed_with_ssrf_guard(
     allowed_hosts: set[str] | None = None,
     max_bytes: int = MAX_EXTERNAL_FEED_BYTES,
 ) -> dict[str, Any]:
-    """External TI feed probe enforcing DNS pinning, SSRF checks, redirect checks & size caps."""
+    """External TI feed probe enforcing host allowlist, DNS pinning, SSRF checks & size caps."""
+    settings = get_settings()
+    effective_allowlist = (
+        allowed_hosts if allowed_hosts is not None else settings.allowed_external_feed_hosts_set
+    )
     current_url = url
     transport = httpx.HTTPTransport(verify=True, retries=0)
     transport._pool._network_backend = _PinnedPublicSyncBackend()
@@ -272,10 +280,27 @@ def fetch_optional_feed_with_ssrf_guard(
             transport=transport, timeout=3.0, follow_redirects=False, trust_env=False
         ) as client:
             for _hop in range(3):
-                ok, reason = validate_external_url_safe(current_url, allowed_hosts=allowed_hosts)
-                if not ok:
+                ok, reason, safe_target = build_validated_external_url(
+                    current_url,
+                    allowed_hosts=effective_allowlist,
+                    require_https=True,
+                    allowed_ports={443},
+                )
+                if not ok or safe_target is None:
                     return {"status": "BLOCKED_SSRF_GUARD", "error": reason}
-                with client.stream("GET", current_url) as resp:
+                parsed_safe = urlparse(safe_target)
+                host_key = (parsed_safe.hostname or "").lower()
+                matched_host = next((h for h in effective_allowlist if h == host_key), None)
+                if matched_host is None:
+                    return {
+                        "status": "BLOCKED_SSRF_GUARD",
+                        "error": f"Destination host '{host_key}' is not allowlisted.",
+                    }
+                req_path = parsed_safe.path or "/"
+                if parsed_safe.query:
+                    req_path = f"{req_path}?{parsed_safe.query}"
+                final_url = f"https://{matched_host}{req_path}"
+                with client.stream("GET", final_url) as resp:
                     if resp.status_code in {301, 302, 303, 307, 308}:
                         loc = resp.headers.get("location")
                         if not loc:
@@ -283,7 +308,7 @@ def fetch_optional_feed_with_ssrf_guard(
                                 "status": "BLOCKED_SSRF_GUARD",
                                 "error": "Redirect missing Location header.",
                             }
-                        current_url = urljoin(current_url, loc)
+                        current_url = urljoin(final_url, loc)
                         continue
                     total = 0
                     for chunk in resp.iter_bytes():
@@ -296,7 +321,11 @@ def fetch_optional_feed_with_ssrf_guard(
                     return {"status": f"HTTP_{resp.status_code}", "bytes": total}
         return {"status": "BLOCKED_SSRF_GUARD", "error": "Too many redirects."}
     except Exception as exc:
-        return {"status": "LIVE_UNAVAILABLE", "error": str(exc)[:200]}
+        logger.warning("external_feed_probe_failed", error=str(exc))
+        return {
+            "status": "LIVE_UNAVAILABLE",
+            "error": f"External feed connection unavailable ({type(exc).__name__}).",
+        }
 
 
 def run_threat_intel_match_sweep(db: Session) -> dict[str, Any]:

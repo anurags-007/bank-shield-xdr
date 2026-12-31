@@ -43,7 +43,7 @@ from app.core.security import generate_totp_secret  # noqa: E402
 from app.core.seed import seed_rbac_and_users  # noqa: E402
 from app.fraud.model_lifecycle import train_and_evaluate_suite  # noqa: E402
 from app.ledger.service import reconcile_ledger  # noqa: E402
-from app.models.banking import BankAccount, Employee  # noqa: E402
+from app.models.banking import Employee  # noqa: E402
 from app.models.iam import User  # noqa: E402
 from app.siem.rules_catalog import ensure_default_rules  # noqa: E402
 

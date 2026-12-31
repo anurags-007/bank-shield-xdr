@@ -8,18 +8,18 @@
   "scenario_b_mule_network": {
     "status": "PASSED",
     "graph_entities": null,
-    "aml_case_created": "AML-2026-A4D5C7",
+    "aml_case_created": "AML-2026-212A64",
     "merchant_hub_account_type": "CORPORATE"
   },
   "scenario_c_insider_threat": {
     "status": "PASSED",
     "insider_risk_score": null,
-    "case_code": "INSC-836F3C81",
+    "case_code": "INSC-57D7BFD7",
     "review_status": "CLOSED"
   },
   "scenario_d_ransomware_sim": {
     "status": "PASSED",
-    "incident_id": "0bebb0d1-c880-4386-a531-6fd0a48ef147",
+    "incident_id": "b3ed8ec7-28d5-4a02-8363-266e516f66ed",
     "evidence_encrypted_aes256_gcm": true,
     "pdf_report_status": 201
   },
@@ -35,8 +35,8 @@
       200,
       409,
       200,
-      200,
       409,
+      200,
       200,
       200,
       200
@@ -48,7 +48,7 @@
     "status": "PASSED",
     "ed25519_verified": true,
     "dr_passed": true,
-    "complete_rto_seconds": 0.201,
+    "complete_rto_seconds": 0.333,
     "ledger_delta_paise": 0
   }
 }

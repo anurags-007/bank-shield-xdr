@@ -11,6 +11,7 @@ All dependencies are selected to ensure compatibility with free, open-source, of
 |---|---|---|---|
 | Python 3.12 | Runtime | PSF License 2.0 | Permissive |
 | FastAPI | REST & WebSocket API framework | MIT | Permissive |
+| google-re2 (`1.1.20261208`) | Linear-time DFA/NFA SIEM regular expression fallback (ReDoS prevention) | BSD-3-Clause | Permissive (pinned in `backend/requirements.txt`) |
 | Pydantic / pydantic-settings | Schema validation & config | MIT | Permissive |
 | SQLAlchemy 2.0 | ORM & SQL Core | MIT | Permissive |
 | Alembic | Database schema migrations | MIT | Permissive |

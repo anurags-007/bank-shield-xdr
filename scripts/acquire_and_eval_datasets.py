@@ -26,6 +26,7 @@ import io
 import json
 import sys
 import time
+import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
@@ -103,11 +104,14 @@ def _sha256_bytes(data: bytes) -> str:
 
 
 def _download_feed(url: str, dest: Path, license_name: str, timeout: int = 45) -> dict[str, Any]:
-    req = urllib.request.Request(
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"Only HTTPS feed URLs are allowed: {url}")
+    req = urllib.request.Request(  # noqa: S310
         url,
         headers={"User-Agent": "BANK-SHIELD-XDR-Lab/3.0 (Security Research)"},
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310  # noqa: S310
         raw = resp.read()
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(raw)

@@ -1,6 +1,7 @@
 """Phase 12 Comprehensive Playwright E2E, Visual Consistency, Responsive & 24-Screenshot Audit."""
 
 import json
+import os
 import socket
 import threading
 import time
@@ -51,7 +52,19 @@ def test_phase12_redesigned_ui_all_routes_themes_responsive_and_24_screenshots(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Verify themes, 24 screenshots, responsive viewports, zero overflow, and E2E flows."""
-    SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir = (
+        SCREENSHOT_DIR
+        if os.getenv("BSX_UPDATE_SCREENSHOTS") == "1"
+        else tmp_path / "screenshots-v1.2"
+    )
+    out_matrix = (
+        MATRIX_FILE
+        if os.getenv("BSX_UPDATE_SCREENSHOTS") == "1"
+        else tmp_path / "frontend-verification-matrix.json"
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setitem(globals(), "SCREENSHOT_DIR", out_dir)
+    monkeypatch.setitem(globals(), "MATRIX_FILE", out_matrix)
     monkeypatch.setattr(vault_mod, "VAULT_ROOT", tmp_path / "vault")
     monkeypatch.setattr(zt_mod, "ANCHOR_ROOT", tmp_path / "anchors")
     monkeypatch.setattr(obs_mod, "BACKUP_ROOT", tmp_path / "backups")

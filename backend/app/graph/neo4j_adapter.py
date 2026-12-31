@@ -7,8 +7,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.logging import get_logger
 from app.graph.ingestion import EDGE_TYPES, NODE_TYPES
 from app.models.graph import GraphEntity, GraphRelationship
+
+logger = get_logger("bankshield.neo4j")
 
 ALLOWED_LABELS = set(NODE_TYPES)
 ALLOWED_RELS = set(EDGE_TYPES)
@@ -67,11 +70,12 @@ class Neo4jCommunityAdapter:
             finally:
                 driver.close()
         except Exception as exc:
+            logger.warning("neo4j_health_check_failed", error=str(exc))
             return {
                 "configured": True,
                 "status": "UNAVAILABLE",
                 "mode": "Profile A Fallback (Neo4j Unreachable)",
-                "error": str(exc)[:200],
+                "error": f"Neo4j connection error ({type(exc).__name__}).",
             }
 
     def sync_batch_from_db(self, db: Session, *, limit: int = 5000) -> dict[str, Any]:

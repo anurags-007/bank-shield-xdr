@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     BANK-SHIELD XDR v1.3 Profile A One-Command Environment Setup (Windows PowerShell)
 .DESCRIPTION
@@ -62,7 +62,7 @@ if (-not (Test-Path $EnvPath)) {
     $RandAdminPass = & "$Root\.venv\Scripts\python.exe" -c "import secrets; print('Lab!' + secrets.token_urlsafe(12) + '#26')"
     $EnvContent = Get-Content (Join-Path $Root ".env.example") -Raw
     $EnvContent = $EnvContent -replace "DATABASE_URL=postgresql\+psycopg://.*", "# Local SQLite Profile A default`nDATABASE_URL=sqlite:///./data/bankshield_xdr.db"
-    $EnvContent = $EnvContent -replace "CHANGE_ME_GENERATE_AT_AT_LEAST_64_RANDOM_CHARACTERS_HERE|CHANGE_ME_GENERATE_AT_LEAST_64_RANDOM_CHARACTERS_HERE", $RandJwt
+    $EnvContent = $EnvContent -replace "CHANGE_ME_GENERATE_AT_LEAST_64_RANDOM_CHARACTERS_HERE", $RandJwt
     $EnvContent = $EnvContent -replace "CHANGE_ME_SYNTHETIC_DEV_PASSWORD", $RandAdminPass
     Set-Content -Path $EnvPath -Value $EnvContent -Encoding UTF8
     Write-Host "[setup] Generated initial local admin synthetic password in .env (SEED_DEFAULT_PASSWORD)."

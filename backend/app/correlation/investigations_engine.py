@@ -712,13 +712,13 @@ def _parse_restricted_hunt_query(raw_query: str) -> tuple[str, list[dict[str, An
     if any(tok in q.lower() for tok in (";", "--", "/*", "*/", "eval(", "exec(", "union ")):
         raise ValueError("Disallowed syntax token detected in restricted hunt expression.")
 
-    # Split top-level OR vs AND cleanly (no nested arbitrary expressions allowed)
-    if re.search(r"\s+OR\s+", q, re.IGNORECASE):
+    # Split top-level OR vs AND linearly (fixed-width lookarounds avoid quadratic backtracking)
+    if re.search(r"(?<=\s)OR(?=\s)", q, re.IGNORECASE):
         mode = "OR"
-        parts = re.split(r"\s+OR\s+", q, flags=re.IGNORECASE)
+        parts = re.split(r"(?<=\s)OR(?=\s)", q, flags=re.IGNORECASE)
     else:
         mode = "AND"
-        parts = re.split(r"\s+AND\s+", q, flags=re.IGNORECASE)
+        parts = re.split(r"(?<=\s)AND(?=\s)", q, flags=re.IGNORECASE)
 
     tokens = [p.strip() for p in parts if p.strip()]
     if len(tokens) > 12:

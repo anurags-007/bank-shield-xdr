@@ -1,13 +1,13 @@
 """Safe YAML/Sigma-subset detection engine, threshold/window evaluator, and alert generator."""
 
 import json
-import re
 import time
 import uuid
 from collections import defaultdict
 from datetime import timedelta
 from typing import Any
 
+import re2
 import yaml
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
@@ -100,7 +100,7 @@ def _has_catastrophic_backtracking_risk(pattern: str) -> str | None:
 
         if ch in ("+", "*"):
             unbounded_quants += 1
-            if unbounded_quants > 3:
+            if unbounded_quants > 1:
                 return "Excessive unbounded quantifiers rejected (ReDoS guard)."
             if stack:
                 stack[-1]["has_quant"] = True
@@ -116,16 +116,33 @@ def _has_catastrophic_backtracking_risk(pattern: str) -> str | None:
     return None
 
 
-def safe_compile_regex(pattern: str) -> re.Pattern[str]:
+def safe_compile_regex(pattern: str) -> Any:
+    """Compile regex strictly with linear-time RE2 engine after structural safety validation."""
     if len(pattern) > MAX_REGEX_LEN:
         raise RuleParseError(f"Regex pattern exceeds {MAX_REGEX_LEN} characters.")
     risk = _has_catastrophic_backtracking_risk(pattern)
     if risk:
         raise RuleParseError(risk)
     try:
-        return re.compile(pattern, re.IGNORECASE)
-    except re.error as exc:
+        opts = re2.Options()
+        opts.case_sensitive = False
+        opts.log_errors = False
+        return re2.compile(pattern, opts)
+    except Exception as exc:
         raise RuleParseError(f"Invalid regex pattern: {exc}") from exc
+
+
+def validate_regex_pattern_safe(pattern: str) -> None:
+    """Validate regex with Rust linear-time engine first, then RE2 linear-time fallback."""
+    from app.siem.rust_bridge import regex_validate_safe_rust
+
+    try:
+        rust_ok = regex_validate_safe_rust(pattern)
+    except ValueError as exc:
+        raise RuleParseError(str(exc)) from exc
+    if rust_ok is not None:
+        return
+    safe_compile_regex(pattern)
 
 
 def parse_rule_definition(raw_text: str, fmt: str = "YAML") -> dict[str, Any]:
@@ -159,7 +176,7 @@ def parse_rule_definition(raw_text: str, fmt: str = "YAML") -> dict[str, Any]:
             elif mod == "endswith":
                 clauses.append({"field": field_name, "op": "endswith", "value": expected})
             elif mod == "re":
-                safe_compile_regex(str(expected))
+                validate_regex_pattern_safe(str(expected))
                 clauses.append({"field": field_name, "op": "regex", "value": expected})
             elif isinstance(expected, list):
                 clauses.append({"field": field_name, "op": "in", "value": expected})
@@ -204,7 +221,7 @@ def _validate_condition_tree(node: dict[str, Any], depth: int = 0) -> None:
     }:
         raise RuleParseError(f"Unsupported rule operator: {op}")
     if op == "regex":
-        safe_compile_regex(str(node.get("value", "")))
+        validate_regex_pattern_safe(str(node.get("value", "")))
 
 
 def _event_to_dict(

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 import uuid
 from typing import Any
 
@@ -29,6 +30,7 @@ from app.models.enterprise_grc import EncryptionKeyVersion, SecretMetadata
 from app.models.iam import User
 
 MFA_KEY_PURPOSE = "MFA_SECRET_AES_GCM"
+_SAFE_KEY_ID_RE = re.compile(r"^KEY-[A-Z0-9_-]{4,40}$")
 
 
 def is_encrypted_mfa_secret(value: str | None) -> bool:
@@ -152,20 +154,32 @@ def decrypt_mfa_secret(
         raise KmsAccessDeniedError("Unencrypted or missing MFA secret rejected.")
 
     parts = stored_value.split(":", 4)
-    if len(parts) != 5:
+    if len(parts) != 5 or not _SAFE_KEY_ID_RE.match(parts[2]):
+        record_key_audit(
+            db,
+            action="KEY_ACCESS_DENIED",
+            key_id="MFA_MALFORMED_ENVELOPE",
+            purpose=MFA_KEY_PURPOSE,
+            outcome="DENIED",
+            actor_user_id=actor_user_id or user_id,
+            actor_email=actor_email,
+            correlation_id=correlation_id,
+            details={"reason": "malformed_mfa_envelope"},
+        )
         raise KmsAccessDeniedError("Malformed encrypted MFA secret envelope.")
-    key_id, nonce_b64, ct_b64 = parts[2], parts[3], parts[4]
+    _, _, parsed_key_id, nonce_b64, ct_b64 = parts
     key_row = db.execute(
         select(EncryptionKeyVersion).where(
-            EncryptionKeyVersion.key_id == key_id,
+            EncryptionKeyVersion.key_id == parsed_key_id,
             EncryptionKeyVersion.purpose == MFA_KEY_PURPOSE,
         )
     ).scalar_one_or_none()
     if key_row is None or key_row.status == "REVOKED":
+        safe_key_id = key_row.key_id if key_row is not None else "MFA_KEY_NOT_FOUND"
         record_key_audit(
             db,
             action="KEY_ACCESS_DENIED",
-            key_id=key_id,
+            key_id=safe_key_id,
             purpose=MFA_KEY_PURPOSE,
             outcome="DENIED",
             actor_user_id=actor_user_id or user_id,
@@ -173,12 +187,13 @@ def decrypt_mfa_secret(
             correlation_id=correlation_id,
             details={"reason": "key_missing_or_revoked"},
         )
-        raise KmsAccessDeniedError(f"MFA encryption key {key_id} unavailable or revoked.")
+        raise KmsAccessDeniedError("MFA encryption key unavailable or revoked.")
 
+    db_key_id = key_row.key_id
     raw_dek = unwrap_dek_material(
         db,
         wrapped_key_b64=key_row.wrapped_key_b64,
-        key_id=key_row.key_id,
+        key_id=db_key_id,
         purpose=MFA_KEY_PURPOSE,
         version=key_row.version,
         actor_user_id=actor_user_id or user_id,
@@ -189,13 +204,13 @@ def decrypt_mfa_secret(
     try:
         nonce = base64.b64decode(nonce_b64, validate=True)
         ct = base64.b64decode(ct_b64, validate=True)
-        aad = _build_mfa_aad(user_id=user_id, key_id=key_id)
+        aad = _build_mfa_aad(user_id=user_id, key_id=db_key_id)
         pt = AESGCM(raw_dek).decrypt(nonce, ct, aad)
     except (InvalidTag, ValueError) as exc:
         record_key_audit(
             db,
             action="KEY_ACCESS_DENIED",
-            key_id=key_id,
+            key_id=db_key_id,
             purpose=MFA_KEY_PURPOSE,
             outcome="DENIED",
             actor_user_id=actor_user_id or user_id,

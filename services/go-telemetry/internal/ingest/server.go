@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -121,7 +122,18 @@ func (s *Server) StartWorkers(ctx context.Context) {
 			for {
 				select {
 				case <-ctx.Done():
-					return
+					// Drain remaining buffered queue items to WAL cleanly before exit
+					for {
+						select {
+						case ev, ok := <-s.queue:
+							if !ok {
+								return
+							}
+							_ = s.spool.AppendWAL(ev)
+						default:
+							return
+						}
+					}
 				case ev, ok := <-s.queue:
 					if !ok {
 						return
@@ -135,8 +147,20 @@ func (s *Server) StartWorkers(ctx context.Context) {
 
 // Shutdown drains remaining queued events to the durable spool or forwarder.
 func (s *Server) Shutdown() {
-	close(s.queue)
-	s.wg.Wait()
+	for {
+		select {
+		case ev, ok := <-s.queue:
+			if !ok {
+				s.wg.Wait()
+				return
+			}
+			_ = s.spool.AppendWAL(ev)
+		default:
+			close(s.queue)
+			s.wg.Wait()
+			return
+		}
+	}
 }
 
 func (s *Server) processEvent(ctx context.Context, ev telemetry.Event) {
@@ -165,7 +189,11 @@ func (s *Server) processEvent(ctx context.Context, ev telemetry.Event) {
 		}
 	}
 	s.dlqCount.Add(1)
-	_ = s.spool.AppendDLQ(ev, lastErr.Error())
+	errMsg := "max retries exceeded"
+	if lastErr != nil {
+		errMsg = lastErr.Error()
+	}
+	_ = s.spool.AppendDLQ(ev, errMsg)
 }
 
 func (s *Server) isAuthorized(r *http.Request) bool {
@@ -178,13 +206,24 @@ func (s *Server) isAuthorized(r *http.Request) bool {
 	return subtle.ConstantTimeCompare([]byte(tok), []byte(s.cfg.IngestToken)) == 1
 }
 
-func (s *Server) allowRate(ip string) bool {
+func (s *Server) allowRate(remoteAddr string) bool {
+	clientIP := remoteAddr
+	if host, _, err := net.SplitHostPort(remoteAddr); err == nil && host != "" {
+		clientIP = host
+	}
 	now := time.Now()
 	s.rateMu.Lock()
 	defer s.rateMu.Unlock()
-	b, ok := s.rates[ip]
+	if len(s.rates) > 10_000 {
+		for k, bucket := range s.rates {
+			if now.After(bucket.resetAt) {
+				delete(s.rates, k)
+			}
+		}
+	}
+	b, ok := s.rates[clientIP]
 	if !ok || now.After(b.resetAt) {
-		s.rates[ip] = &rateBucket{count: 1, resetAt: now.Add(time.Minute)}
+		s.rates[clientIP] = &rateBucket{count: 1, resetAt: now.Add(time.Minute)}
 		return true
 	}
 	if b.count >= s.cfg.RateLimitPerMin {

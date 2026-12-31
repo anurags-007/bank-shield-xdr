@@ -42,6 +42,7 @@ if [ ! -f ".env" ]; then
       -e "s|CHANGE_ME_GENERATE_AT_LEAST_64_RANDOM_CHARACTERS_HERE|${RAND_JWT}|" \
       -e "s|CHANGE_ME_SYNTHETIC_DEV_PASSWORD|${RAND_PASS}|" \
       .env.example > .env
+  chmod 600 .env
 else
   echo "[setup] Preserving existing .env configuration."
 fi

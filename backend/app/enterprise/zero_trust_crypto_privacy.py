@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import record_audit_log
 from app.core.config import get_settings
 from app.core.kms import record_key_audit, unwrap_dek_material, wrap_dek_material
+from app.core.logging import get_logger
 from app.core.security import canonical_sha256, utc_now
 from app.forensics.vault_engine import atomic_write_restricted, resolve_safe_vault_path
 from app.models.banking import BankAccount, Transaction
@@ -46,8 +47,9 @@ from app.models.enterprise_grc import (
 from app.models.governance import AuditLog
 from app.models.iam import User
 from app.models.soar_forensics import ForensicEvidence, ResponseNotification
-from app.security_analytics.threat_intel_feeds import validate_external_url_safe
+from app.security_analytics.api_security import build_validated_external_url
 
+logger = get_logger("bankshield.zero_trust")
 ANCHOR_ROOT = (Path(__file__).resolve().parents[2] / "data" / "audit_anchors").resolve()
 
 
@@ -179,9 +181,27 @@ def verify_oidc_id_token(
         )
 
     if jwks_data is None and jwks_uri:
-        ok, reason = validate_external_url_safe(jwks_uri)
-        if not ok:
+        from urllib.parse import urlparse
+
+        settings = get_settings()
+        allowed_jwks = settings.allowed_oidc_jwks_hosts_set
+        ok, reason, safe_jwks = build_validated_external_url(
+            jwks_uri,
+            allowed_hosts=allowed_jwks,
+            require_https=True,
+            allowed_ports={443},
+        )
+        if not ok or safe_jwks is None:
             raise ValueError(f"Blocked untrusted OIDC jwks_uri: {reason}")
+        parsed_jwks = urlparse(safe_jwks)
+        host_key = (parsed_jwks.hostname or "").lower()
+        matched_host = next((h for h in allowed_jwks if h == host_key), None)
+        if matched_host is None:
+            raise ValueError("Blocked untrusted OIDC jwks_uri: host not allowlisted.")
+        jwks_path = parsed_jwks.path or "/"
+        if parsed_jwks.query:
+            jwks_path = f"{jwks_path}?{parsed_jwks.query}"
+        final_jwks_url = f"https://{matched_host}{jwks_path}"
         import httpx
 
         from app.security_analytics.threat_intel_feeds import (
@@ -195,7 +215,7 @@ def verify_oidc_id_token(
             with httpx.Client(
                 transport=transport, timeout=5.0, follow_redirects=False, trust_env=False
             ) as client:
-                with client.stream("GET", jwks_uri) as resp:
+                with client.stream("GET", final_jwks_url) as resp:
                     if resp.status_code != 200:
                         raise ValueError(f"Failed to retrieve JWKS (HTTP {resp.status_code}).")
                     chunks: list[bytes] = []
@@ -209,7 +229,8 @@ def verify_oidc_id_token(
         except ValueError:
             raise
         except Exception as exc:
-            raise ValueError(f"Failed to fetch JWKS safely: {exc}") from exc
+            logger.warning("oidc_jwks_fetch_failed", error=str(exc))
+            raise ValueError(f"Failed to fetch JWKS safely ({type(exc).__name__}).") from exc
 
     if jwks_data is not None:
         keys = jwks_data.get("keys") or []
