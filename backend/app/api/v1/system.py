@@ -38,7 +38,90 @@ def liveness_health() -> dict:
         "service": settings.app_name,
         "version": settings.app_version,
         "simulation_mode": settings.simulation_mode,
+        "operating_mode": settings.operating_mode,
         "timestamp_utc": utc_now().isoformat(),
+    }
+
+
+@router.get("/operations-status")
+def operations_status(
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permissions("system:read"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict:
+    """Live operations telemetry status: mode, Rust/Go engines, last event, and provenance."""
+    import httpx
+
+    from app.models.siem import SecurityAlert
+    from app.models.soar_forensics import Incident
+    from app.models.telemetry import SecurityEvent
+    from app.siem.rust_bridge import get_rust_engine_info
+
+    settings = get_settings()
+    mode = settings.operating_mode.upper()
+    if mode == "LIVE" and settings.simulation_mode:
+        # Never silently fall back from LIVE to SIMULATION
+        mode = "LIVE"
+
+    total_events = int(db.execute(select(func.count(SecurityEvent.id))).scalar_one())
+    last_evt_at = db.execute(select(func.max(SecurityEvent.occurred_at))).scalar_one()
+    total_alerts = int(db.execute(select(func.count(SecurityAlert.id))).scalar_one())
+    open_incidents = int(
+        db.execute(
+            select(func.count(Incident.id)).where(Incident.status.notin_(["CLOSED", "RESOLVED"]))
+        ).scalar_one()
+    )
+
+    go_status = "NOT_CONFIGURED"
+    go_details: dict = {}
+    if settings.go_collector_health_url:
+        from urllib.parse import urlparse
+
+        parsed_go = urlparse(settings.go_collector_health_url)
+        if parsed_go.scheme not in {"http", "https"} or not parsed_go.netloc:
+            go_status = "INVALID_URL"
+        else:
+            try:
+                with httpx.Client(timeout=1.5, follow_redirects=False) as client:
+                    r = client.get(settings.go_collector_health_url)
+                    if r.status_code == 200:
+                        go_status = "LIVE_VERIFIED"
+                        raw_details = r.json()
+                        if isinstance(raw_details, dict):
+                            allowed_go_keys = (
+                                "status",
+                                "queue_depth",
+                                "spool_pending",
+                                "forwarded",
+                                "dlq_count",
+                            )
+                            go_details = {
+                                k: raw_details[k] for k in allowed_go_keys if k in raw_details
+                            }
+                    else:
+                        go_status = "DEGRADED"
+            except Exception:
+                go_status = "DISCONNECTED"
+
+    provenance_map = {
+        "LIVE": "LIVE_TELEMETRY_ONLY",
+        "REPLAY": "EXTERNAL_DATASET_REPLAY",
+        "SIMULATION": "SYNTHETIC_SIMULATION",
+        "TEST": "ISOLATED_TEST_FIXTURES",
+    }
+
+    return {
+        "operating_mode": mode,
+        "data_provenance": provenance_map.get(mode, "UNKNOWN"),
+        "rust_engine": get_rust_engine_info(),
+        "go_collector": {"status": go_status, "details": go_details},
+        "database_status": "CONNECTED",
+        "telemetry": {
+            "total_events": total_events,
+            "last_event_at": last_evt_at.isoformat() if last_evt_at else None,
+            "total_alerts": total_alerts,
+            "open_incidents": open_incidents,
+        },
+        "checked_at": utc_now().isoformat(),
     }
 
 

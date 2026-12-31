@@ -69,9 +69,19 @@ def resolve_safe_vault_path(storage_key: str) -> Path:
 
 def run_safe_static_analysis(raw_bytes: bytes, *, filename: str) -> dict[str, Any]:
     """Static metadata + local safe signature inspection (never executes untrusted files)."""
-    sha256_val = hashlib.sha256(raw_bytes).hexdigest()
+    from app.siem.rust_bridge import analyze_forensic_bytes_rust
+
     sha1_val = hashlib.sha1(raw_bytes, usedforsecurity=False).hexdigest()  # legacy IOC match only
     md5_val = hashlib.md5(raw_bytes, usedforsecurity=False).hexdigest()  # legacy IOC match only
+
+    rust_rep = analyze_forensic_bytes_rust(raw_bytes, filename)
+    if rust_rep is not None:
+        rust_rep["sha1_legacy_indicator"] = sha1_val
+        rust_rep["md5_legacy_indicator"] = md5_val
+        rust_rep["clamav_adapter_status"] = "LOCAL_PATTERN_ONLY_FIXTURE"
+        return rust_rep
+
+    sha256_val = hashlib.sha256(raw_bytes).hexdigest()
     matched_rules = [
         {"rule": rname, "severity": rsev}
         for rname, rsev, pat in SAFE_PATTERN_RULES

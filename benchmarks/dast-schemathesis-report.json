@@ -1,0 +1,31 @@
+{
+  "generated_at_utc": "2026-12-31T05:44:21.714849+00:00",
+  "tool": "schemathesis 4.36.5 (ASGI in-process DAST)",
+  "owasp_zap_status": "NOT_INSTALLED (replaced with Schemathesis + ASGI probes)",
+  "openapi_total_paths": 319,
+  "all_probes_passed": true,
+  "probes": [
+    {
+      "probe": "health_and_security_headers",
+      "status_code": 200,
+      "security_headers_present": true,
+      "passed": true
+    },
+    {
+      "probe": "unauthenticated_operations_status_rejected",
+      "status_code": 401,
+      "passed": true
+    },
+    {
+      "probe": "oversized_body_1mib_cap",
+      "status_code": 413,
+      "passed": true
+    },
+    {
+      "probe": "schemathesis_get_operations_no_5xx",
+      "operations_checked": 40,
+      "server_errors_5xx": 0,
+      "passed": true
+    }
+  ]
+}

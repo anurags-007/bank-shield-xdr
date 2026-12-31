@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "bankshield-rust-engine"
+version = "2.0.0"
+description = "Native Rust security processing extension for BANK-SHIELD XDR"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+
+[tool.maturin]
+bindings = "pyo3"
+module-name = "bankshield_rust_engine"

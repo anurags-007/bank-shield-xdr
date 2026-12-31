@@ -1,0 +1,26 @@
+package winlog
+
+import (
+	"context"
+	"runtime"
+	"testing"
+)
+
+func TestReadWindowsApplicationChannelAndRejectUnauthorized(t *testing.T) {
+	if _, _, err := ReadChannelEvents(context.Background(), "ForbiddenChannel", 0, 5); err == nil {
+		t.Fatal("expected unauthorized channel rejection")
+	}
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows Event Log test runs on Windows hosts")
+	}
+	events, maxID, err := ReadChannelEvents(context.Background(), "Application", 0, 5)
+	if err != nil {
+		t.Fatalf("ReadChannelEvents(Application) failed: %v", err)
+	}
+	if len(events) == 0 || maxID <= 0 {
+		t.Fatalf("expected live Windows Application events, got len=%d maxID=%d", len(events), maxID)
+	}
+	if events[0].SourceType != "windows_event_log" {
+		t.Fatalf("unexpected source_type: %s", events[0].SourceType)
+	}
+}

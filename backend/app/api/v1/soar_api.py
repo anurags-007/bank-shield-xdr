@@ -752,10 +752,25 @@ def approve_response_request(
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
     if payload.mfa_code and principal.user.mfa_secret:
+        from app.core.kms import KmsError
+        from app.core.mfa_crypto import decrypt_mfa_secret
+
+        try:
+            secret = decrypt_mfa_secret(
+                db,
+                user_id=principal.user.id,
+                stored_value=principal.user.mfa_secret,
+                actor_user_id=principal.user.id,
+                actor_email=principal.user.email,
+            )
+        except KmsError as exc:
+            raise HTTPException(
+                status_code=503, detail="MFA verification unavailable (KMS fail-closed)."
+            ) from exc
         stepup_ok = verify_and_consume_totp_step(
             db,
             user_id=principal.user.id,
-            secret=principal.user.mfa_secret,
+            secret=secret,
             code=payload.mfa_code,
             purpose="RESPONSE_APPROVAL",
         )

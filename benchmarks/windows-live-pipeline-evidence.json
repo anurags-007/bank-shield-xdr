@@ -1,0 +1,58 @@
+{
+  "verified_at_utc": "2026-12-31T06:20:21.694555+00:00",
+  "operating_mode": "LIVE",
+  "data_provenance": "LIVE_TELEMETRY_ONLY",
+  "rust_engine": {
+    "available": true,
+    "active": true,
+    "engine_version": "2.1.0-rust",
+    "abi_version": 2
+  },
+  "go_collector_live": {
+    "status": "LIVE_VERIFIED",
+    "details": {
+      "status": "ok",
+      "queue_depth": 11
+    }
+  },
+  "ingested_events_count": 22,
+  "channels_collected": [
+    "Application",
+    "System"
+  ],
+  "e2e_collection_to_storage_ms": 757.05,
+  "winlog_checkpoint": {
+    "Application": 17381,
+    "System": 48148
+  },
+  "collector_restart_events_before": 22,
+  "collector_restart_events_after": 45,
+  "collector_restart_no_replay_duplicates": true,
+  "sample_persisted_events_sanitized": [
+    {
+      "id": "fad57164-47f3-4610-a237-0bc8ff0c3b78",
+      "event_type": "WIN_EVT_566",
+      "source_type": null,
+      "severity": "INFO",
+      "occurred_at": "2026-12-31T06:20:14.349725"
+    },
+    {
+      "id": "c13bbf63-bf91-4c15-8065-32126ed80276",
+      "event_type": "WIN_EVT_506",
+      "source_type": null,
+      "severity": "INFO",
+      "occurred_at": "2026-12-31T06:20:14.332185"
+    },
+    {
+      "id": "69faa128-e2f9-427b-bdd4-fc90eb969461",
+      "event_type": "WIN_EVT_566",
+      "source_type": null,
+      "severity": "INFO",
+      "occurred_at": "2026-12-31T06:20:14.330184"
+    }
+  ],
+  "go_collector_disconnected_status": "DISCONNECTED",
+  "events_before_disconnect": 45,
+  "events_after_disconnect": 45,
+  "zero_fake_events_when_disconnected": true
+}

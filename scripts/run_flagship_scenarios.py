@@ -92,8 +92,10 @@ def execute_flagship_scenarios() -> dict:
             seed_rbac_and_users(s, demo_password=DEMO_PASS)
             ensure_default_rules(s)
             mgr = s.execute(select(User).where(User.email == "soc.manager@bankshield.local")).scalar_one()
+            from app.core.mfa_crypto import encrypt_mfa_secret
+
             mgr_secret = generate_totp_secret()
-            mgr.mfa_secret = mgr_secret
+            mgr.mfa_secret = encrypt_mfa_secret(s, user_id=mgr.id, plaintext_secret=mgr_secret)
             mgr.mfa_enabled = True
             emp = Employee(
                 employee_code="EMP-SYNTH-900",

@@ -230,16 +230,29 @@ def approve_and_run_restore(
     settings = get_settings()
     user = db.get(User, principal.user.id)
     if payload.mfa_code:
-        if (
-            user is None
-            or not user.mfa_secret
-            or not verify_and_consume_totp_step(
+        from app.core.kms import KmsError
+        from app.core.mfa_crypto import decrypt_mfa_secret
+
+        if user is None or not user.mfa_secret:
+            raise HTTPException(status_code=403, detail="Invalid or replayed TOTP MFA code.")
+        try:
+            secret = decrypt_mfa_secret(
                 db,
                 user_id=user.id,
-                secret=user.mfa_secret,
-                code=payload.mfa_code,
-                purpose="DR_RESTORE_APPROVAL",
+                stored_value=user.mfa_secret,
+                actor_user_id=user.id,
+                actor_email=user.email,
             )
+        except KmsError as exc:
+            raise HTTPException(
+                status_code=503, detail="MFA verification unavailable (KMS fail-closed)."
+            ) from exc
+        if not verify_and_consume_totp_step(
+            db,
+            user_id=user.id,
+            secret=secret,
+            code=payload.mfa_code,
+            purpose="DR_RESTORE_APPROVAL",
         ):
             raise HTTPException(status_code=403, detail="Invalid or replayed TOTP MFA code.")
     elif (user and user.mfa_enabled) or settings.app_env.lower() == "production":

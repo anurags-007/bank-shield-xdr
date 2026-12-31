@@ -1,0 +1,308 @@
+package ingest
+
+import (
+	"bytes"
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/anurags-007/bank-shield-xdr/services/go-telemetry/internal/config"
+	"github.com/anurags-007/bank-shield-xdr/services/go-telemetry/internal/spool"
+	"github.com/anurags-007/bank-shield-xdr/services/go-telemetry/internal/telemetry"
+)
+
+// Forwarder sends normalized batches to the FastAPI control plane.
+type Forwarder interface {
+	Forward(ctx context.Context, ev telemetry.Event) error
+}
+
+// HTTPForwarder implements Forwarder over bounded-timeout HTTP.
+type HTTPForwarder struct {
+	client *http.Client
+	url    string
+	token  string
+}
+
+func NewHTTPForwarder(url, token string, timeout time.Duration) *HTTPForwarder {
+	return &HTTPForwarder{
+		client: &http.Client{
+			Timeout: timeout,
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return http.ErrUseLastResponse // prevent SSRF via redirect
+			},
+		},
+		url:   url,
+		token: token,
+	}
+}
+
+func (f *HTTPForwarder) Forward(ctx context.Context, ev telemetry.Event) error {
+	payload := map[string]any{
+		"source_name":   "go-telemetry-collector",
+		"events":        []telemetry.Event{ev},
+		"run_detection": true,
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.url, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if f.token != "" {
+		req.Header.Set("Authorization", "Bearer "+f.token)
+	}
+	resp, err := f.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return nil
+	}
+	return fmt.Errorf("backend returned HTTP %d", resp.StatusCode)
+}
+
+// Server provides bounded, authenticated telemetry ingestion with durable spooling.
+type Server struct {
+	cfg       config.Config
+	spool     *spool.DurableSpool
+	forwarder Forwarder
+	queue     chan telemetry.Event
+	dedupeMu  sync.Mutex
+	seen      map[string]time.Time
+	rateMu    sync.Mutex
+	rates     map[string]*rateBucket
+	wg        sync.WaitGroup
+
+	accepted  atomic.Uint64
+	deduped   atomic.Uint64
+	rejected  atomic.Uint64
+	forwarded atomic.Uint64
+	dlqCount  atomic.Uint64
+}
+
+type rateBucket struct {
+	count   int
+	resetAt time.Time
+}
+
+func NewServer(cfg config.Config, sp *spool.DurableSpool, fwd Forwarder) (*Server, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return &Server{
+		cfg:       cfg,
+		spool:     sp,
+		forwarder: fwd,
+		queue:     make(chan telemetry.Event, cfg.QueueCapacity),
+		seen:      make(map[string]time.Time),
+		rates:     make(map[string]*rateBucket),
+	}, nil
+}
+
+// StartWorkers launches the bounded worker pool.
+func (s *Server) StartWorkers(ctx context.Context) {
+	for i := 0; i < s.cfg.WorkerCount; i++ {
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case ev, ok := <-s.queue:
+					if !ok {
+						return
+					}
+					s.processEvent(ctx, ev)
+				}
+			}
+		}()
+	}
+}
+
+// Shutdown drains remaining queued events to the durable spool or forwarder.
+func (s *Server) Shutdown() {
+	close(s.queue)
+	s.wg.Wait()
+}
+
+func (s *Server) processEvent(ctx context.Context, ev telemetry.Event) {
+	if s.forwarder == nil {
+		s.forwarded.Add(1)
+		return
+	}
+	var lastErr error
+	for attempt := 0; attempt < s.cfg.MaxRetries; attempt++ {
+		if ctx.Err() != nil {
+			_ = s.spool.AppendWAL(ev)
+			return
+		}
+		if err := s.forwarder.Forward(ctx, ev); err == nil {
+			cnt := s.forwarded.Add(1)
+			_ = s.spool.SaveCheckpoint(ev.EventID, cnt)
+			return
+		} else {
+			lastErr = err
+		}
+		select {
+		case <-ctx.Done():
+			_ = s.spool.AppendWAL(ev)
+			return
+		case <-time.After(time.Duration(25*(attempt+1)) * time.Millisecond):
+		}
+	}
+	s.dlqCount.Add(1)
+	_ = s.spool.AppendDLQ(ev, lastErr.Error())
+}
+
+func (s *Server) isAuthorized(r *http.Request) bool {
+	auth := r.Header.Get("Authorization")
+	const prefix = "Bearer "
+	if !strings.HasPrefix(auth, prefix) {
+		return false
+	}
+	tok := strings.TrimPrefix(auth, prefix)
+	return subtle.ConstantTimeCompare([]byte(tok), []byte(s.cfg.IngestToken)) == 1
+}
+
+func (s *Server) allowRate(ip string) bool {
+	now := time.Now()
+	s.rateMu.Lock()
+	defer s.rateMu.Unlock()
+	b, ok := s.rates[ip]
+	if !ok || now.After(b.resetAt) {
+		s.rates[ip] = &rateBucket{count: 1, resetAt: now.Add(time.Minute)}
+		return true
+	}
+	if b.count >= s.cfg.RateLimitPerMin {
+		return false
+	}
+	b.count++
+	return true
+}
+
+func (s *Server) isDuplicate(eventID string) bool {
+	now := time.Now()
+	s.dedupeMu.Lock()
+	defer s.dedupeMu.Unlock()
+	if len(s.seen) > 50_000 {
+		for k, exp := range s.seen {
+			if now.After(exp) {
+				delete(s.seen, k)
+			}
+		}
+	}
+	if exp, ok := s.seen[eventID]; ok && now.Before(exp) {
+		return true
+	}
+	s.seen[eventID] = now.Add(5 * time.Minute)
+	return false
+}
+
+// Handler returns the hardened HTTP mux.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"status":"ok","queue_depth":%d}`, len(s.queue))
+	})
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		if !s.isAuthorized(r) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+		_, _ = fmt.Fprintf(
+			w,
+			"bsx_go_accepted_total %d\nbsx_go_deduped_total %d\nbsx_go_rejected_total %d\nbsx_go_forwarded_total %d\nbsx_go_dlq_total %d\nbsx_go_queue_depth %d\n",
+			s.accepted.Load(), s.deduped.Load(), s.rejected.Load(), s.forwarded.Load(), s.dlqCount.Load(), len(s.queue),
+		)
+	})
+	mux.HandleFunc("POST /ingest", s.handleIngest)
+	return mux
+}
+
+// Enqueue validates, deduplicates, spools, and queues an internal collector event (e.g. winlog).
+func (s *Server) Enqueue(ev telemetry.Event) (string, error) {
+	ev.NormalizeAndRedact()
+	if s.isDuplicate(ev.EventID) {
+		s.deduped.Add(1)
+		return "deduplicated", nil
+	}
+	if err := s.spool.AppendWAL(ev); err != nil {
+		s.rejected.Add(1)
+		return "error", err
+	}
+	select {
+	case s.queue <- ev:
+		s.accepted.Add(1)
+		return "accepted", nil
+	default:
+		s.rejected.Add(1)
+		return "saturated", errors.New("queue saturated")
+	}
+}
+
+func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
+	if !s.isAuthorized(r) {
+		s.rejected.Add(1)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if !s.allowRate(r.RemoteAddr) {
+		s.rejected.Add(1)
+		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxBodyBytes)
+	defer r.Body.Close()
+
+	var ev telemetry.Event
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&ev); err != nil {
+		s.rejected.Add(1)
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "payload too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "invalid json", http.StatusBadRequest)
+		return
+	}
+	ev.NormalizeAndRedact()
+	if s.isDuplicate(ev.EventID) {
+		s.deduped.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprintf(w, `{"status":"deduplicated","event_id":%q}`, ev.EventID)
+		return
+	}
+	if err := s.spool.AppendWAL(ev); err != nil {
+		s.rejected.Add(1)
+		http.Error(w, "spool error", http.StatusInternalServerError)
+		return
+	}
+	select {
+	case s.queue <- ev:
+		s.accepted.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = fmt.Fprintf(w, `{"status":"accepted","event_id":%q}`, ev.EventID)
+	default:
+		s.rejected.Add(1)
+		http.Error(w, "queue saturated (backpressure)", http.StatusServiceUnavailable)
+	}
+}

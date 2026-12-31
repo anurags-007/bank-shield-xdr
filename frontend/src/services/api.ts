@@ -14,6 +14,7 @@ import type {
   CorrelationOverview,
   CustomerOut,
   DeepHealthResponse,
+  OperationsStatusResponse,
   DetectionRuleOut,
   EntityResolutionItem,
   EventSourceOut,
@@ -163,6 +164,7 @@ export const api = {
   revokeSession: (id: string) =>
     apiFetch<{ status: string }>(`/api/v1/auth/sessions/${id}`, { method: "DELETE" }),
   getDeepHealth: () => apiFetch<DeepHealthResponse>("/api/v1/system/health/deep"),
+  getOperationsStatus: () => apiFetch<OperationsStatusResponse>("/api/v1/system/operations-status"),
   getSiemStreamTicket: () =>
     apiFetch<{ ticket: string; expires_in_seconds: number }>("/api/v1/siem/stream-ticket", {
       method: "POST",

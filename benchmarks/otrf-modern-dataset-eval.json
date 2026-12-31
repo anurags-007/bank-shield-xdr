@@ -1,0 +1,16 @@
+{
+  "generated_at_utc": "2026-12-31T06:19:41.921702+00:00",
+  "dataset": "OTRF Security-Datasets: empire_mimikatz_logonpasswords",
+  "source_url": "https://raw.githubusercontent.com/OTRF/Security-Datasets/master/datasets/atomic/windows/credential_access/host/empire_mimikatz_logonpasswords.zip",
+  "license": "Apache License 2.0 (Open Threat Research Forge)",
+  "zip_size_bytes": 716749,
+  "zip_sha256": "bb4c057b62d781be5426e011872ba1a15070c07afbb24848a14458f4b22b06fb",
+  "total_records_parsed": 6026,
+  "using_rust": true,
+  "eval_elapsed_ms": 61.128,
+  "throughput_eps": 98580.0,
+  "events_with_rule_hits": 243,
+  "rule_hits_by_code": {
+    "BS-INS-001": 243
+  }
+}

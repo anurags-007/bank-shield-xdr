@@ -129,14 +129,22 @@ def test_ed25519_checkpoints_key_rotation_offline_cli_and_anchor_tamper(
     assert v_miss["anchor_present"] is False
 
     # 5. Historical HMAC checkpoint preserved honestly as legacy symmetric
+    from app.core.kms import unwrap_dek_material
+
     hmac_key = zt_mod._get_active_key(db_session, "AUDIT_SIGNING")
     legacy_manifest = '{"checkpoint_code":"CHK-LEGACY01"}'
     import hashlib as _hl
     import hmac as _hm
 
-    legacy_sig = _hm.new(
-        base64.b64decode(hmac_key.wrapped_key_b64), legacy_manifest.encode("utf-8"), _hl.sha256
-    ).hexdigest()
+    hmac_raw = unwrap_dek_material(
+        db_session,
+        wrapped_key_b64=hmac_key.wrapped_key_b64,
+        key_id=hmac_key.key_id,
+        purpose="AUDIT_SIGNING",
+        version=hmac_key.version,
+        audit_access=False,
+    )
+    legacy_sig = _hm.new(hmac_raw, legacy_manifest.encode("utf-8"), _hl.sha256).hexdigest()
     leg = AuditCheckpoint(
         checkpoint_code="CHK-LEGACY01",
         audit_count=1,
@@ -260,8 +268,10 @@ def test_runtime_zero_trust_enforcement_and_atomic_totp_zero_otp_leakage(
     ).scalar_one()
 
     # 1. Atomic TOTP time-step replay check without storing any OTP code/hash in AuditLog
+    from app.core.mfa_crypto import encrypt_mfa_secret
+
     secret = generate_totp_secret()
-    adm_u.mfa_secret = secret
+    adm_u.mfa_secret = encrypt_mfa_secret(db_session, user_id=adm_u.id, plaintext_secret=secret)
     adm_u.mfa_enabled = True
     db_session.commit()
 

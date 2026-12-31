@@ -295,7 +295,16 @@ def evaluate_condition(event_dict: dict[str, Any], node: dict[str, Any]) -> bool
     if op == "endswith":
         return str(actual).lower().endswith(str(expected).lower())
     if op == "regex":
-        return bool(safe_compile_regex(str(expected)).search(str(actual)[:MAX_REGEX_INPUT_LEN]))
+        from app.siem.rust_bridge import regex_is_match_safe_rust
+
+        bounded = str(actual)[:MAX_REGEX_INPUT_LEN]
+        try:
+            rust_hit = regex_is_match_safe_rust(str(expected), bounded)
+        except ValueError as exc:
+            raise RuleParseError(str(exc)) from exc
+        if rust_hit is not None:
+            return rust_hit
+        return bool(safe_compile_regex(str(expected)).search(bounded))
     if op in {"gt", "gte", "lt", "lte"}:
         try:
             a_num, e_num = float(actual), float(expected)
@@ -474,24 +483,41 @@ def _evaluate_rule_over_events(
     t0 = time.perf_counter()
     from app.core.cache import siem_rule_cache
 
-    cache_key = f"rule:{rule.id}:{rule.current_version}"
+    cache_key = f"rule_v2:{rule.id}:{rule.current_version}"
     cached = siem_rule_cache.get(cache_key)
     if cached is None:
+        from app.siem.rust_bridge import RustRuleEvaluator
+
         conditions = json.loads(rule.conditions_json)
         group_fields: list[str] = json.loads(rule.group_by_fields_json or "[]")
         allowlist: list[dict[str, Any]] = json.loads(rule.allowlist_json or "[]")
-        cached = (conditions, group_fields, allowlist)
+        rust_eval = RustRuleEvaluator([{"rule_code": rule.rule_code, "conditions": conditions}])
+        cached = (conditions, group_fields, allowlist, rust_eval)
         siem_rule_cache.set(cache_key, cached)
     else:
-        conditions, group_fields, allowlist = cached
+        conditions, group_fields, allowlist, rust_eval = cached
 
-    matching: list[SecurityEvent] = []
+    candidate_evts: list[SecurityEvent] = []
+    candidate_dicts: list[dict[str, Any]] = []
     for evt in events:
         ed = event_dicts[evt.id]
         if allowlist and _is_allowlisted(ed, allowlist):
             continue
-        if evaluate_condition(ed, conditions):
-            matching.append(evt)
+        candidate_evts.append(evt)
+        candidate_dicts.append(ed)
+
+    matching: list[SecurityEvent] = []
+    rust_matches = (
+        rust_eval.evaluate_batch(candidate_dicts)
+        if rust_eval.using_rust and len(candidate_dicts) >= 16
+        else None
+    )
+    if rust_matches is not None:
+        matching = [evt for evt, hits in zip(candidate_evts, rust_matches, strict=True) if hits]
+    else:
+        for evt, ed in zip(candidate_evts, candidate_dicts, strict=True):
+            if evaluate_condition(ed, conditions):
+                matching.append(evt)
 
     alerts_created = 0
     alerts_deduped = 0

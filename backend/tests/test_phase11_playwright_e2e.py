@@ -71,9 +71,11 @@ def test_playwright_end_to_end_banking_siem_soar_compliance_dr_and_auth_controls
     with Sess() as s:
         seed_rbac_and_users(s, demo_password=PW_TEST_PASS)
         # Enroll TOTP on auditor for MFA login verification test
+        from app.core.mfa_crypto import encrypt_mfa_secret
+
         aud = s.execute(select(User).where(User.email == "auditor@bankshield.local")).scalar_one()
         aud_secret = generate_totp_secret()
-        aud.mfa_secret = aud_secret
+        aud.mfa_secret = encrypt_mfa_secret(s, user_id=aud.id, plaintext_secret=aud_secret)
         aud.mfa_enabled = True
         s.commit()
 

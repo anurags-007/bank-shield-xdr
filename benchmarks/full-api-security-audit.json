@@ -1,0 +1,65 @@
+{
+  "generated_at_utc": "2026-12-31T06:05:53.782808+00:00",
+  "openapi_total_paths": 319,
+  "total_http_operations": 343,
+  "operations_by_method": {
+    "GET": 166,
+    "POST": 171,
+    "DELETE": 2,
+    "PATCH": 4
+  },
+  "unauth_get_operations_probed": 166,
+  "unauth_protected_rejected": 165,
+  "unexpected_unauth_200_paths": [],
+  "admin_get_operations_probed": 165,
+  "mutating_operations_validation_probed": 175,
+  "server_errors_5xx_count": 0,
+  "server_errors_5xx": [],
+  "rbac_and_session_checks": [
+    {
+      "check": "customer_forbidden_GET_/api/v1/users",
+      "status_code": 403,
+      "passed": true
+    },
+    {
+      "check": "customer_forbidden_GET_/api/v1/system/operations-status",
+      "status_code": 403,
+      "passed": true
+    },
+    {
+      "check": "customer_forbidden_POST_/api/v1/disaster-recovery/drills/full-recovery",
+      "status_code": 403,
+      "passed": true
+    },
+    {
+      "check": "customer_forbidden_POST_/api/v1/detection-rules",
+      "status_code": 403,
+      "passed": true
+    },
+    {
+      "check": "customer_forbidden_GET_/api/v1/soar/playbooks",
+      "status_code": 403,
+      "passed": true
+    },
+    {
+      "check": "auditor_forbidden_POST_/api/v1/users",
+      "status_code": 403,
+      "passed": true
+    },
+    {
+      "check": "auditor_forbidden_POST_/api/v1/transactions",
+      "status_code": 403,
+      "passed": true
+    },
+    {
+      "check": "sse_stream_ticket_issued",
+      "status_code": 200,
+      "passed": true
+    },
+    {
+      "check": "revoked_session_token_rejected",
+      "passed": true
+    }
+  ],
+  "all_checks_passed": true
+}

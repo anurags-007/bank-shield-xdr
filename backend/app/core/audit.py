@@ -1,15 +1,19 @@
 """Hash-chained audit logging and integrity verification."""
 
 import json
+import threading
+import time
 from typing import Any
 
 from sqlalchemy import desc, select
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.security import canonical_sha256, utc_now
 from app.models.governance import AuditLog
 
 GENESIS_HASH = "0" * 64
+_AUDIT_SEQ_LOCK = threading.Lock()
 
 
 def _compute_entry_hash(
@@ -59,50 +63,60 @@ def record_audit_log(
     details: dict[str, Any] | None = None,
 ) -> AuditLog:
     """Append a tamper-evident SHA-256 hash-chained audit entry."""
-    latest = db.execute(
-        select(AuditLog).order_by(desc(AuditLog.sequence_no)).limit(1)
-    ).scalar_one_or_none()
-
-    next_seq = 1 if latest is None else latest.sequence_no + 1
-    prev_hash = GENESIS_HASH if latest is None else latest.entry_hash
     now = utc_now()
     created_at_iso = now.isoformat()
     details_json = json.dumps(details or {}, sort_keys=True, separators=(",", ":"), default=str)
 
-    entry_hash = _compute_entry_hash(
-        sequence_no=next_seq,
-        prev_hash=prev_hash,
-        actor_user_id=actor_user_id,
-        actor_email=actor_email,
-        action=action,
-        resource_type=resource_type,
-        resource_id=resource_id,
-        outcome=outcome,
-        ip_address=ip_address,
-        correlation_id=correlation_id,
-        details_json=details_json,
-        created_at_iso=created_at_iso,
-    )
+    with _AUDIT_SEQ_LOCK:
+        for attempt in range(10):
+            try:
+                latest = db.execute(
+                    select(AuditLog).order_by(desc(AuditLog.sequence_no)).limit(1)
+                ).scalar_one_or_none()
 
-    entry = AuditLog(
-        sequence_no=next_seq,
-        actor_user_id=actor_user_id,
-        actor_email=actor_email,
-        action=action,
-        resource_type=resource_type,
-        resource_id=resource_id,
-        outcome=outcome,
-        ip_address=ip_address,
-        correlation_id=correlation_id,
-        details_json=details_json,
-        prev_hash=prev_hash,
-        entry_hash=entry_hash,
-        created_at_iso=created_at_iso,
-        created_at=now,
-    )
-    db.add(entry)
-    db.flush()
-    return entry
+                next_seq = 1 if latest is None else latest.sequence_no + 1
+                prev_hash = GENESIS_HASH if latest is None else latest.entry_hash
+
+                entry_hash = _compute_entry_hash(
+                    sequence_no=next_seq,
+                    prev_hash=prev_hash,
+                    actor_user_id=actor_user_id,
+                    actor_email=actor_email,
+                    action=action,
+                    resource_type=resource_type,
+                    resource_id=resource_id,
+                    outcome=outcome,
+                    ip_address=ip_address,
+                    correlation_id=correlation_id,
+                    details_json=details_json,
+                    created_at_iso=created_at_iso,
+                )
+
+                entry = AuditLog(
+                    sequence_no=next_seq,
+                    actor_user_id=actor_user_id,
+                    actor_email=actor_email,
+                    action=action,
+                    resource_type=resource_type,
+                    resource_id=resource_id,
+                    outcome=outcome,
+                    ip_address=ip_address,
+                    correlation_id=correlation_id,
+                    details_json=details_json,
+                    prev_hash=prev_hash,
+                    entry_hash=entry_hash,
+                    created_at_iso=created_at_iso,
+                    created_at=now,
+                )
+                with db.begin_nested():
+                    db.add(entry)
+                    db.flush()
+                return entry
+            except (IntegrityError, OperationalError):
+                if attempt == 9:
+                    raise
+                time.sleep(0.01 * (attempt + 1))
+        raise RuntimeError("Failed to append audit log entry after retries.")
 
 
 def verify_audit_chain(db: Session) -> dict[str, Any]:
