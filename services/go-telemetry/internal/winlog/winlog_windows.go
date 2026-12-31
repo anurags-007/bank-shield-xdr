@@ -73,6 +73,14 @@ func ReadChannelEvents(ctx context.Context, channel string, minRecordID int64, m
 
 	var result []telemetry.Event
 	maxSeen := minRecordID
+	if len(parsed.Events) > 0 {
+		newest := parsed.Events[0].System.EventRecord
+		// Handle Windows Event Log clear/rollover where record IDs reset below checkpoint
+		if newest < minRecordID {
+			minRecordID = 0
+			maxSeen = 0
+		}
+	}
 	for _, ev := range parsed.Events {
 		if ev.System.EventRecord <= minRecordID {
 			continue
@@ -90,18 +98,19 @@ func ReadChannelEvents(ctx context.Context, channel string, minRecordID int64, m
 			sev = "MEDIUM"
 		}
 		te := telemetry.Event{
+			EventID:       "win-" + strings.ToLower(channel) + "-" + strconv.FormatInt(ev.System.EventRecord, 10),
 			SchemaVersion: telemetry.SchemaVersion,
 			SourceType:    "windows_event_log",
 			SourceName:    channel,
 			EventType:     "WIN_EVT_" + strconv.Itoa(ev.System.EventID),
 			Severity:      sev,
 			TimestampUTC:  ev.System.TimeCreated.SystemTime,
-			Summary:       telemetry.SanitizeText(ev.System.Provider.Name+" EventID="+strconv.Itoa(ev.System.EventID)+" on "+ev.System.Computer, 255),
+			Summary:       telemetry.SanitizeText(ev.System.Provider.Name+" EventID="+strconv.Itoa(ev.System.EventID), 255),
 			Metadata: map[string]any{
 				"channel":         channel,
 				"event_id":        ev.System.EventID,
 				"event_record_id": ev.System.EventRecord,
-				"computer":        telemetry.SanitizeText(ev.System.Computer, 120),
+				"host_redacted":   true,
 				"provider":        telemetry.SanitizeText(ev.System.Provider.Name, 120),
 			},
 		}

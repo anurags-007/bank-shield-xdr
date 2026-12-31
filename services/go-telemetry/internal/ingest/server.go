@@ -45,7 +45,11 @@ func NewHTTPForwarder(url, token string, timeout time.Duration) *HTTPForwarder {
 }
 
 func (f *HTTPForwarder) Forward(ctx context.Context, ev telemetry.Event) error {
-	payload := map[string]any{"events": []telemetry.Event{ev}}
+	payload := map[string]any{
+		"source_name":   "go-telemetry-collector",
+		"events":        []telemetry.Event{ev},
+		"run_detection": true,
+	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
@@ -229,6 +233,27 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /ingest", s.handleIngest)
 	return mux
+}
+
+// Enqueue validates, deduplicates, spools, and queues an internal collector event (e.g. winlog).
+func (s *Server) Enqueue(ev telemetry.Event) (string, error) {
+	ev.NormalizeAndRedact()
+	if s.isDuplicate(ev.EventID) {
+		s.deduped.Add(1)
+		return "deduplicated", nil
+	}
+	if err := s.spool.AppendWAL(ev); err != nil {
+		s.rejected.Add(1)
+		return "error", err
+	}
+	select {
+	case s.queue <- ev:
+		s.accepted.Add(1)
+		return "accepted", nil
+	default:
+		s.rejected.Add(1)
+		return "saturated", errors.New("queue saturated")
+	}
 }
 
 func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {

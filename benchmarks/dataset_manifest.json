@@ -1,23 +1,61 @@
 {
-  "generated_at_utc": "2026-12-31T05:42:51.654510+00:00",
+  "generated_at_utc": "2026-12-31T06:09:18.967389+00:00",
   "datasets": {
     "cisa_kev": {
       "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
       "local_path": "backend\\data\\datasets\\cisa_kev.json",
       "size_bytes": 2039865,
       "sha256": "5366a7d791b71dcb12d9b89432ff4c618ac70158e6c0521bcdf8cdcc527aa6fe",
-      "downloaded_at_utc": "2026-12-31T05:42:50.953175+00:00",
       "license": "Public Domain (US Government / CISA)",
-      "extracted_cves": 250
+      "downloaded_at_utc": "2026-12-31T06:07:31.792927+00:00"
     },
     "feodo_ipblocklist": {
       "url": "https://feodotracker.abuse.ch/downloads/ipblocklist.csv",
       "local_path": "backend\\data\\datasets\\feodo_ipblocklist.csv",
       "size_bytes": 940,
       "sha256": "ed47be907faee9488c1045282a225b39c1d9ec815532e646610bc61c077c9ca1",
-      "downloaded_at_utc": "2026-12-31T05:42:51.088650+00:00",
       "license": "CC0 1.0 Universal (abuse.ch)",
-      "extracted_ips": 5
+      "downloaded_at_utc": "2026-12-31T06:07:31.889246+00:00"
+    },
+    "loghub_openssh_2k": {
+      "url": "https://raw.githubusercontent.com/logpai/loghub/master/OpenSSH/OpenSSH_2k.log",
+      "local_path": "backend\\data\\datasets\\OpenSSH_2k.log",
+      "size_bytes": 225216,
+      "sha256": "1e4912727fa88245113d41b16a0cd25ceadba7f931e1c406542885b91254264f",
+      "license": "MIT License (LogPAI Loghub Research Dataset)",
+      "downloaded_at_utc": "2026-12-31T06:07:52.978696+00:00"
+    },
+    "loghub_linux_2k": {
+      "url": "https://raw.githubusercontent.com/logpai/loghub/master/Linux/Linux_2k.log",
+      "local_path": "backend\\data\\datasets\\Linux_2k.log",
+      "size_bytes": 216485,
+      "sha256": "b3e20bc1afe732ab1bf3ed1de4bf9c809e4194e02f7dea911d918e5342e8e173",
+      "license": "MIT License (LogPAI Loghub Research Dataset)",
+      "downloaded_at_utc": "2026-12-31T06:08:14.103218+00:00"
+    },
+    "loghub_apache_2k": {
+      "url": "https://raw.githubusercontent.com/logpai/loghub/master/Apache/Apache_2k.log",
+      "local_path": "backend\\data\\datasets\\Apache_2k.log",
+      "size_bytes": 171239,
+      "sha256": "c7efa3eb686e3a96bd2f8f4457b2a7887e9cf2f3649327f1b4e87af841363ce8",
+      "license": "MIT License (LogPAI Loghub Research Dataset)",
+      "downloaded_at_utc": "2026-12-31T06:08:35.195990+00:00"
+    },
+    "nsl_kdd_train_20pct": {
+      "url": "https://raw.githubusercontent.com/defcom17/NSL_KDD/master/KDDTrain%2B_20Percent.txt",
+      "local_path": "backend\\data\\datasets\\KDDTrain+_20Percent.txt",
+      "size_bytes": 3822033,
+      "sha256": "7ea86479faab5ca2190b7f18b4982fb058ce5bf2b46e0e1017d0d9ef90f9c16e",
+      "license": "Public Academic Research Dataset (NSL-KDD / UNB CIC)",
+      "downloaded_at_utc": "2026-12-31T06:08:56.552761+00:00"
+    },
+    "nsl_kdd_test_plus": {
+      "url": "https://raw.githubusercontent.com/defcom17/NSL_KDD/master/KDDTest%2B.txt",
+      "local_path": "backend\\data\\datasets\\KDDTest+.txt",
+      "size_bytes": 3441513,
+      "sha256": "fa46b0935342616aa83b7c2578db355b6a7aaabbc492248172c7a1e8b7ab8f84",
+      "license": "Public Academic Research Dataset (NSL-KDD / UNB CIC)",
+      "downloaded_at_utc": "2026-12-31T06:09:17.808197+00:00"
     }
   },
   "evaluations": {
@@ -26,32 +64,63 @@
       "telemetry_lines": 2000,
       "matched_lines": 200,
       "expected_injected_hits": 200,
-      "elapsed_ms": 3.384,
-      "throughput_lines_per_sec": 591051.5
+      "elapsed_ms": 2.634,
+      "throughput_lines_per_sec": 759243.8
     },
-    "rust_syslog_replay_rules": {
+    "real_loghub_siem_evaluation": {
+      "dataset": "Loghub OpenSSH_2k + Linux_2k (real captured logs)",
+      "total_lines": 4000,
+      "syslog_parsed_ok": 4000,
+      "parse_elapsed_ms": 18.97,
       "using_rust": true,
       "rules_compiled": 42,
-      "syslog_lines_parsed": 1000,
-      "parse_elapsed_ms": 10.092,
-      "rule_eval_elapsed_ms": 6.951,
-      "events_with_rule_hits": 250,
-      "total_rule_triggers": 250,
-      "eval_throughput_eps": 143860.1
+      "rule_eval_elapsed_ms": 18.498,
+      "eval_throughput_eps": 216233.7,
+      "events_with_rule_hits": 1747,
+      "total_rule_triggers": 1747,
+      "top_triggered_rules": {
+        "BS-AUTH-001": 1747
+      }
+    },
+    "real_nsl_kdd_intrusion_holdout": {
+      "dataset": "NSL-KDD (Train: KDDTrain+_20Percent -> Independent Holdout: KDDTest+)",
+      "train_rows": 25192,
+      "test_rows": 22544,
+      "feature_count_encoded": 119,
+      "exact_feature_overlap_train_test": 118,
+      "train_positive_rate": 0.4661,
+      "test_positive_rate": 0.5692,
+      "train_ms": 346.86,
+      "infer_ms": 55.66,
+      "precision": 0.96801,
+      "recall": 0.62721,
+      "f1": 0.76121,
+      "pr_auc": 0.96936,
+      "roc_auc": 0.96505,
+      "brier": 0.16558,
+      "fpr": 0.02739,
+      "fnr": 0.37279,
+      "confusion_matrix": {
+        "tn": 9445,
+        "fp": 266,
+        "fn": 4784,
+        "tp": 8049
+      }
     },
     "fraud_ml_chronological_disjoint": {
-      "dataset_profile": "small",
+      "dataset_profile": "synthetic_small",
       "seed": 42,
       "total_rows": 8000,
       "train_rows": 5600,
       "val_rows": 1200,
       "test_rows": 1200,
       "unseen_account_test_rows": 759,
-      "train_ms": 258.63,
+      "train_ms": 221.95,
       "test_pr_auc": 1.0,
       "test_roc_auc": 1.0,
       "test_f1": 1.0,
       "test_brier": 0.00114,
+      "separability_note": "PR-AUC=1.0 reflects clean synthetic generator feature separation; real-world banking fraud generalization remains NOT_VERIFIED and models remain shadow-gated.",
       "unseen_pr_auc": 1.0,
       "unseen_roc_auc": 1.0,
       "unseen_f1": 1.0,

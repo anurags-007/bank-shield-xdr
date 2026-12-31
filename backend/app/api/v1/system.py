@@ -74,16 +74,33 @@ def operations_status(
     go_status = "NOT_CONFIGURED"
     go_details: dict = {}
     if settings.go_collector_health_url:
-        try:
-            with httpx.Client(timeout=1.5) as client:
-                r = client.get(settings.go_collector_health_url)
-                if r.status_code == 200:
-                    go_status = "LIVE_VERIFIED"
-                    go_details = r.json()
-                else:
-                    go_status = "DEGRADED"
-        except Exception:
-            go_status = "DISCONNECTED"
+        from urllib.parse import urlparse
+
+        parsed_go = urlparse(settings.go_collector_health_url)
+        if parsed_go.scheme not in {"http", "https"} or not parsed_go.netloc:
+            go_status = "INVALID_URL"
+        else:
+            try:
+                with httpx.Client(timeout=1.5, follow_redirects=False) as client:
+                    r = client.get(settings.go_collector_health_url)
+                    if r.status_code == 200:
+                        go_status = "LIVE_VERIFIED"
+                        raw_details = r.json()
+                        if isinstance(raw_details, dict):
+                            allowed_go_keys = (
+                                "status",
+                                "queue_depth",
+                                "spool_pending",
+                                "forwarded",
+                                "dlq_count",
+                            )
+                            go_details = {
+                                k: raw_details[k] for k in allowed_go_keys if k in raw_details
+                            }
+                    else:
+                        go_status = "DEGRADED"
+            except Exception:
+                go_status = "DISCONNECTED"
 
     provenance_map = {
         "LIVE": "LIVE_TELEMETRY_ONLY",

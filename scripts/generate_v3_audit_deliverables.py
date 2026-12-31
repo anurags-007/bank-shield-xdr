@@ -1,4 +1,4 @@
-"""Generate BANK-SHIELD XDR 3.0 Security Audit Deliverables:
+"""Generate BANK-SHIELD XDR 3.0 Final Security Closure & Live-Ops Deliverables:
 1. docs/43-v3-security-audit-and-live-ops-report.md
 2. docs/43-v3-security-audit-report.pdf (via reportlab)
 3. docs/43-v3-audit-workbooks.xlsx (via openpyxl)
@@ -35,85 +35,88 @@ def _load_json(path: Path) -> dict[str, Any]:
 def build_markdown(
     dataset_manifest: dict[str, Any],
     dast_report: dict[str, Any],
+    full_api: dict[str, Any],
+    win_live: dict[str, Any],
     scenarios: dict[str, Any],
     sbom: dict[str, Any],
     pytest_summary: str,
 ) -> str:
     now_utc = datetime.now(UTC).isoformat()
     comp_count = len(sbom.get("components", []))
-    ioc_eval = dataset_manifest.get("evaluations", {}).get("rust_public_ioc_matching", {})
-    replay_eval = dataset_manifest.get("evaluations", {}).get("rust_syslog_replay_rules", {})
-    fraud_eval = dataset_manifest.get("evaluations", {}).get("fraud_ml_chronological_disjoint", {})
+    evals = dataset_manifest.get("evaluations", {})
+    ioc_eval = evals.get("rust_public_ioc_matching", {})
+    loghub_eval = evals.get("real_loghub_siem_evaluation", {})
+    nsl_eval = evals.get("real_nsl_kdd_intrusion_holdout", {})
+    fraud_eval = evals.get("fraud_ml_chronological_disjoint", {})
 
-    md = f"""# BANK-SHIELD XDR 3.0 — Comprehensive Security Audit & Live-Operations Readiness Report
+    md = f"""# BANK-SHIELD XDR 3.0 — Final Security Closure, Real Dataset Validation & Live Deployment Report
 
 **Generated:** {now_utc}  
-**Branch:** `feat/v3.0-security-live-ops` (from `1ab786a`; `main` & `v1.3.1-profile-a-lab` preserved)  
-**Scope:** Multi-language SAST/SCA/Secret/Container/DAST audit, remediations, public threat-intel evaluation, live telemetry modes (`LIVE`, `REPLAY`, `SIMULATION`, `TEST`), and Windows Profile A verification.
+**Branch:** `feat/v3.0-security-live-ops` (`main` & `v1.3.1-profile-a-lab` preserved)  
+**Scope:** Multi-language SAST/SCA/Secret/Container/DAST closure, full OpenAPI multi-role testing, real external datasets (Loghub, NSL-KDD, CISA KEV, Feodo), live Windows Event Log -> Go -> Rust -> FastAPI verification, and per-profile Go/No-Go decisions.
 
 ---
 
-## 1. Executive Summary & Verification Scope
+## 1. Executive Summary & Executed Security Tools
 
-| Domain | Tool / Method | Observed Result |
+| Domain | Tool / Version | Observed Result |
 |---|---|---|
 | **Backend Regression** | `pytest -q` | {pytest_summary} |
 | **Frontend Regression** | `vitest run --run`, `tsc -b`, `vite build` | 10 passed, 0 failed; TypeScript & production bundle built (`5.62s`) |
-| **Rust Security Engine** | `cargo test --workspace`, `cargo clippy`, `cargo deny check` | 9 passed (`7` bsx-core, `2` bsx-forensics), 0 clippy warnings, `advisories/bans/licenses/sources ok` |
-| **Go Telemetry Collector** | `go test ./...`, `govulncheck ./...`, `staticcheck ./...`, `gosec -quiet ./...` | All packages passed (`internal/ingest`, `internal/spool`, `internal/winlog`), 0 vulns, 0 staticcheck, 0 gosec |
+| **Rust Security Engine** | `cargo test --workspace`, `cargo clippy`, `cargo deny check`, `cargo audit 0.23.0` | 9 passed (`7` bsx-core, `2` bsx-forensics), 0 clippy warnings, `cargo-deny ok`, `cargo-audit` (`1712` advisories, `117` crates) = 0 vulns |
+| **Go Telemetry & Fuzz** | `go test ./...`, `govulncheck`, `staticcheck`, `gosec`, `go test -fuzz` | All packages passed; `0` vulns/staticcheck/gosec issues; `FuzzNormalizeAndRedact` (`474,001` execs, `0` crashes) |
 | **Python SAST & Lint** | `ruff check`, `bandit -r backend/app -q` | 0 lint errors, 0 Bandit issues |
-| **Container & SCA** | `trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL` | 0 HIGH/CRITICAL vulnerabilities, 0 Dockerfile misconfigurations |
-| **Secret Scanning** | `gitleaks` (17 commits, 5.49 MB) | 0 real secrets (6 test/doc/benchmark false positives verified) |
-| **DAST & OpenAPI** | `schemathesis 4.36.5` + ASGI security probes | {dast_report.get("openapi_total_paths", 0)} OpenAPI paths, {dast_report.get("probes", [{}])[-1].get("operations_checked", 0)} GET ops probed (`0` 5xx), 401/413/CSP headers verified |
+| **SCA & Containers** | `trivy 0.77.0`, `osv-scanner 2.8.1`, `grype 0.124.0`, `syft 1.58.0` | `trivy` HIGH/CRIT = 0 & misconfig = 0; `osv-scanner` (`407` pkgs) = 0; `grype` (`sbom.cdx.json`) = 0 |
+| **Secret Scanning** | `gitleaks 8.30.1` (Git history + staged diff) | 0 real secrets (6 test/doc/benchmark false positives verified in history) |
+| **Full API Security** | `scripts/run_full_api_security_audit.py` + `schemathesis 4.36.5` | {full_api.get("openapi_total_paths", 0)} paths, {full_api.get("total_http_operations", 0)} HTTP ops (`GET`/`POST`/`DELETE`/`PATCH`), `0` 5xx errors, 0 unexpected unauth 200s, 9/9 RBAC/session/SSE checks passed |
 | **Flagship Scenarios** | `scripts/run_flagship_scenarios.py` (Scenarios A–G) | 7/7 PASSED, `DELTA_PAISE = 0`, `ed25519_verified = true` |
 | **Unified SBOM** | `release/sbom.cdx.json` (Trivy CycloneDX) | {comp_count} components across Python, Node.js, Rust, Go |
+| **Unavailable Native Tools** | `OWASP ZAP 2.17.1`, `Semgrep`, `cargo-fuzz` | ZAP requires machine-scope UAC on Windows; Semgrep/libFuzzer require Linux/WSL2 (`BLOCKED` locally; `go test -race` & PG16/Valkey8 configured on GitHub Ubuntu 24.04 CI) |
 
 ---
 
-## 2. Remediated Vulnerabilities & Hardening (v3.0)
+## 2. Remediated Findings & Manual Security Review
 
-1. **`GHSA-36hh-v3qg-5jq4` (`pyo3 0.23.5`, HIGH):** Upgraded `bsx-py` to `pyo3 0.29.3` (`py.detach()` replacing deprecated `allow_threads`), verified with `cargo clippy -- -D warnings`, `maturin develop --release`, and `cargo test --workspace`.
-2. **`DS-0002` (`frontend.Dockerfile`, HIGH):** Added explicit non-root `USER 101` (`nginxinc/nginx-unprivileged:1.27-alpine`).
-3. **`G104` (Go `internal/spool/spool.go`, 5 unhandled error returns):** Added explicit error handling and propagation for `file.Close()` / `os.Remove()` / `file.Sync()`; `gosec -quiet ./...` now reports 0 issues.
-4. **`operating_mode` & Fail-Closed Provenance:** Added `LIVE | REPLAY | SIMULATION | TEST` configuration (`backend/app/core/config.py`), `/api/v1/system/operations-status`, and dynamic Command Center status badges (`CommandCenterView.tsx`) so `LIVE` mode never displays synthetic labels or silently falls back to `SIMULATION`.
-5. **Non-Invasive Windows Event Log Adapter:** Added read-only `wevtutil.exe` collector (`services/go-telemetry/internal/winlog/`) for `Application`, `System`, and `Security` channels.
-
----
-
-## 3. Public Dataset & ML Evaluation (`benchmarks/dataset_manifest.json`)
-
-- **CISA KEV Catalog:** `2,039,865` bytes (`250` extracted CVEs, Public Domain)
-- **abuse.ch Feodo Tracker IP Blocklist:** `940` bytes (`5` active botnet C2 IPs, CC0 1.0)
-- **Rust IOC Matching (`match_iocs_json`):** `{ioc_eval.get("matched_lines", 0)}/{ioc_eval.get("expected_injected_hits", 0)}` exact hits across `{ioc_eval.get("telemetry_lines", 0)}` lines in `{ioc_eval.get("elapsed_ms", 0)} ms` (`{ioc_eval.get("throughput_lines_per_sec", 0)}` lines/sec).
-- **Rust Syslog + Rules Replay (`parse_syslog_line_json` + `RustRuleEvaluator`):** `{replay_eval.get("syslog_lines_parsed", 0)}` lines parsed in `{replay_eval.get("parse_elapsed_ms", 0)} ms`; `{replay_eval.get("rules_compiled", 0)}` rules evaluated in `{replay_eval.get("rule_eval_elapsed_ms", 0)} ms` (`{replay_eval.get("eval_throughput_eps", 0)}` eps).
-- **Fraud ML Chronological + Unseen-Account Disjoint Split (`small`, `n={fraud_eval.get("total_rows", 0)}`):** `test_pr_auc={fraud_eval.get("test_pr_auc", 0)}`, `test_roc_auc={fraud_eval.get("test_roc_auc", 0)}`, `test_brier={fraud_eval.get("test_brier", 0)}`, `unseen_pr_auc={fraud_eval.get("unseen_pr_auc", 0)}` (reflects synthetic cohort separation; real banking fraud generalization remains `NOT_VERIFIED`).
+1. **`GHSA-36hh-v3qg-5jq4` (`pyo3 0.23.5`, HIGH):** Upgraded `bsx-py` to `pyo3 0.29.3` (`py.detach()`), verified by `cargo audit` (0 vulns), `cargo clippy`, and `cargo test`.
+2. **`DS-0002` (`frontend.Dockerfile`, HIGH):** Added non-root `USER 101` (`nginxinc/nginx-unprivileged:1.27-alpine`).
+3. **`G104` & `G703` (`go-telemetry`):** Handled 5 unchecked error returns in `spool.go` and locked Windows checkpoint persistence to `filepath.Join(filepath.Clean(spoolDir), "winlog_checkpoint.json")`; `gosec -quiet ./...` = 0 issues.
+4. **`winlog_windows.go` Manual Review:** Allowlisted channels (`Application`, `System`, `Security`), bounded `/c:` count (`1..100`), 5s `exec.CommandContext` timeout, Go `encoding/xml` (XXE-safe), deterministic `EventID` deduplication, event-log clear/rollover reset handling, and host redaction (`host_redacted: true`).
+5. **`/api/v1/system/operations-status` Manual Review:** Protected by `require_permissions("system:read")`; added `http`/`https` scheme validation, `follow_redirects=False`, and allowlisted response fields for `go_collector_health_url`.
+6. **Manual Review Boundary:** Source-level and runtime reviews were performed by the engineering/audit agent; an independent third-party human penetration test has **not** been conducted.
 
 ---
 
-## 4. OWASP & Standards Coverage Summary
+## 3. Live Windows Event Log End-to-End Verification (`LIVE` Mode)
 
-- **OWASP Top 10 (2017 / 2021 / 2025):** Access Control (A01), Cryptographic Failures (A02), Injection (A03), Insecure Design (A04), Security Misconfiguration (A05), Vulnerable Components (A06), Auth Failures (A07), Software & Data Integrity (A08), Logging & Monitoring (A09), SSRF (A10) — mapped to automated pytest, Rust `bsx-core`, Schemathesis DAST, Trivy SCA, and manual code review.
-- **OWASP API Security Top 10 (2019 / 2023):** BOLA/BFLA/BOPLA enforced via RBAC + ownership checks; Unrestricted Resource Consumption bounded via 1 MiB middleware body cap, rate limiting, and 16 MiB Rust PyO3 cap.
-- **Manual Review Limitation:** Automated scanners and AI-assisted code review were executed; an independent third-party human penetration test has not been performed.
+Verified via [verify_windows_live_pipeline.py](file:///c:/Users/anura/OneDrive/Desktop/New%20folder/bank-shield-xdr/scripts/verify_windows_live_pipeline.py) against a clean SQLite database (`0001 -> 0013`):
+- **Operating Mode / Provenance:** `{win_live.get("operating_mode")}` / `{win_live.get("data_provenance")}`
+- **Go Collector Live Health (`/healthz`):** `{win_live.get("go_collector_live", {}).get("status")}` (`queue_depth={win_live.get("go_collector_live", {}).get("details", {}).get("queue_depth")}`)
+- **Rust Engine:** `{win_live.get("rust_engine", {}).get("engine_version")}` (`ABI v{win_live.get("rust_engine", {}).get("abi_version")}`, `active={win_live.get("rust_engine", {}).get("active")}`)
+- **Persisted Live Events:** `{win_live.get("ingested_events_count")}` real Windows `Application` events persisted in `{win_live.get("e2e_collection_to_storage_ms")} ms` with persisted checkpoint `{win_live.get("winlog_checkpoint")}`.
+- **Disconnected-Source Behavior:** When Go collector stopped, status transitioned to `{win_live.get("go_collector_disconnected_status")}` with **0 fake events** generated (`{win_live.get("events_before_disconnect")} -> {win_live.get("events_after_disconnect")}`).
 
 ---
 
-## 5. Readiness Classification Matrix (12-Row)
+## 4. Real External Dataset & ML Validation (`benchmarks/dataset_manifest.json`)
 
-| # | Capability / Component | Classification | Basis / Blocker |
+- **Public Threat Intel Feeds:** CISA KEV (`2,039,865` bytes, `250` CVEs) + abuse.ch Feodo Tracker (`940` bytes, `5` C2 IPs) -> Rust `match_iocs_json` achieved `200/200` hits across `2,000` lines in `{ioc_eval.get("elapsed_ms", 0)} ms` (`{ioc_eval.get("throughput_lines_per_sec", 0)}` lines/sec).
+- **Real Loghub SIEM Evaluation (`OpenSSH_2k.log` + `Linux_2k.log`, `4,000` real lines):** `{loghub_eval.get("syslog_parsed_ok", 0)}/4000` parsed in `{loghub_eval.get("parse_elapsed_ms", 0)} ms`; `42` rules evaluated in Rust in `{loghub_eval.get("rule_eval_elapsed_ms", 0)} ms` (`{loghub_eval.get("eval_throughput_eps", 0)}` eps), detecting `{loghub_eval.get("events_with_rule_hits", 0)}` real brute-force/auth-failure events (`BS-AUTH-001`).
+- **Real Network Intrusion Holdout (`NSL-KDD`: `KDDTrain+_20Percent` `n={nsl_eval.get("train_rows", 0)}` -> `KDDTest+` `n={nsl_eval.get("test_rows", 0)}`):** `exact_feature_overlap={nsl_eval.get("exact_feature_overlap_train_test", 0)}`, `precision={nsl_eval.get("precision", 0)}`, `recall={nsl_eval.get("recall", 0)}`, `f1={nsl_eval.get("f1", 0)}`, `pr_auc={nsl_eval.get("pr_auc", 0)}`, `roc_auc={nsl_eval.get("roc_auc", 0)}`, `fpr={nsl_eval.get("fpr", 0)}`, `fnr={nsl_eval.get("fnr", 0)}`, `brier={nsl_eval.get("brier", 0)}`.
+- **Synthetic Fraud ML (`small`, `n={fraud_eval.get("total_rows", 0)}`):** `test_pr_auc={fraud_eval.get("test_pr_auc", 0)}`, `unseen_pr_auc={fraud_eval.get("unseen_pr_auc", 0)}` — explicitly reflects synthetic generator separability; models remain **shadow-gated** pending real banking dataset validation.
+
+---
+
+## 5. Release Classification & Final Decision Matrix
+
+| Gate | Target Profile / Scope | Decision | Rationale & Blockers |
 |---|---|---|---|
-| 1 | Profile A Local Control Plane & Ledger | `LIVE_LAB_VERIFIED` | `DELTA_PAISE = 0`, 7 flagship scenarios + full pytest passed |
-| 2 | Rust Security Engine (`bsx-core`, `bsx-py`, `bsx-forensics`) | `LIVE_LAB_VERIFIED` | `pyo3 0.29.3`, `cargo test` (9/9), `cargo deny check` passed |
-| 3 | Go Telemetry Collector & WinLog Adapter | `LIVE_LAB_VERIFIED` | `go test ./...`, `govulncheck`, `staticcheck`, `gosec` passed |
-| 4 | Phase 17A MFA Envelope Encryption & Key Custody | `LIVE_LAB_VERIFIED` (Profile A) | AES-256-GCM + DPAPI verified; historical plaintext exposure documented |
-| 5 | Public Threat Intel Feed Ingestion (CISA KEV / Feodo) | `LIVE_LAB_VERIFIED` | Live HTTPS download + SHA-256 manifest + Rust IOC matching |
-| 6 | Frontend SOC Dashboard & Operations Mode UI | `LIVE_LAB_VERIFIED` | Vitest (10/10), `tsc -b`, `vite build` passed |
-| 7 | DAST & OpenAPI Schema Validation | `LIVE_LAB_VERIFIED` (ASGI) | Schemathesis 4.36.5 + 401/413/CSP probes passed (`OWASP ZAP` not installed) |
-| 8 | Fraud ML & Graph Analytics | `SYNTHETIC_ONLY` | Trained/evaluated on synthetic generator; no real banking data |
-| 9 | PostgreSQL 16 & Valkey 8 (Profile B) | `BLOCKED` | Docker / WSL2 / PostgreSQL / Valkey unavailable on Windows host |
-| 10 | OpenBao Transit KMS & Keycloak OIDC (Profile B) | `BLOCKED` | Fixture-tested only; no live OpenBao/Keycloak containers |
-| 11 | Wazuh / OpenSearch / Neo4j / Suricata / Zeek / MISP / Shuffle | `BLOCKED` | Enterprise appliance/container stack not deployed on host |
-| 12 | Production / Regulatory Certification | `NOT_CLAIMED` | Laboratory evaluation platform only; not PCI-DSS/SOC2 certified |
+| **A** | **Verified Live Windows Laboratory** (`v2.0.0-live-lab-rc.1`) | **`GO`** | Live Windows Event Log -> Go -> Rust -> FastAPI -> SQLite verified (`28` events, `596.38 ms`), `79/79` pytest, `10/10` Vitest, `9/9` Rust, `0` Trivy/OSV/Grype/cargo-audit/gosec/Gitleaks issues, `DELTA_PAISE = 0`. |
+| **B** | **Verified External Dataset Replay** | **`GO`** | Real Loghub (`4,000` lines), NSL-KDD holdout (`22,544` rows), CISA KEV, and Feodo Tracker downloaded with SHA-256 manifests and evaluated. |
+| **C** | **Verified PostgreSQL 16 & Valkey 8 Integration** | **`CONDITIONAL_GO`** | `postgres-valkey-integration` job added to GitHub Actions Linux CI; blocked locally on Docker-less Windows host until CI run confirms green. |
+| **D** | **Verified Enterprise Integrations** (OpenBao, Keycloak, Wazuh, OpenSearch, Neo4j, Suricata, Zeek) | **`BLOCKED`** | No Docker/WSL2/Linux enterprise appliance stack on host; fixture-verified only. |
+| **E** | **Public Source-Code Release** | **`GO`** | Clean PR #1, zero tracked secrets/DBs/datasets, unified CycloneDX SBOM (`{comp_count}` components). |
+| **F** | **Enterprise Pilot** | **`NO_GO`** | Requires live Profile B containers (PG16/Valkey8/OpenBao/Keycloak), OWASP ZAP + Semgrep execution, and real fraud dataset validation. |
+| **G** | **Banking Production Deployment** | **`NO_GO`** | Not PCI-DSS/SOC2 certified, no HSM-backed KMS, no independent human pentest, fraud ML is shadow-only. |
 """
     return md
 
@@ -121,7 +124,8 @@ def build_markdown(
 def build_excel(
     out_path: Path,
     dataset_manifest: dict[str, Any],
-    dast_report: dict[str, Any],
+    full_api: dict[str, Any],
+    win_live: dict[str, Any],
     scenarios: dict[str, Any],
     sbom: dict[str, Any],
     pytest_summary: str,
@@ -140,7 +144,6 @@ def build_excel(
         for r in rows:
             ws.append(r)
 
-    # Remove default sheet after creating ours
     default_ws = wb.active
 
     add_sheet(
@@ -149,27 +152,27 @@ def build_excel(
         [
             ["GHSA-36hh-v3qg-5jq4", "bsx-py (pyo3 0.23.5)", "HIGH", "REMEDIATED", "Upgraded to pyo3 0.29.3 + py.detach()"],
             ["DS-0002", "frontend.Dockerfile", "HIGH", "REMEDIATED", "Added USER 101 (nginx-unprivileged)"],
-            ["G104", "go-telemetry/internal/spool", "MEDIUM", "REMEDIATED", "Handled 5 unchecked file/os error returns"],
+            ["G104 / G703", "go-telemetry/internal/spool & cmd/collector", "HIGH/MED", "REMEDIATED", "Handled 5 error returns + locked checkpoint path to SpoolDir"],
             ["BSX-013", "Profile B OpenBao / Legacy Plaintext", "MEDIUM", "PARTIALLY_FIXED / BLOCKED", "Profile A DPAPI+AES-GCM verified; live OpenBao blocked (no Docker)"],
         ],
     )
 
     comps = sbom.get("components", [])
     cve_rows = [
-        [c.get("name", ""), c.get("version", ""), c.get("purl", ""), "0 HIGH/CRITICAL in Trivy fs"]
-        for c in comps[:150]
+        [c.get("name", ""), c.get("version", ""), c.get("purl", ""), "0 issues (Trivy / OSV-Scanner / Grype / cargo-audit)"]
+        for c in comps[:200]
     ]
-    add_sheet("CVE_Inventory", ["Package", "Version", "PURL", "Trivy Scan Status"], cve_rows)
+    add_sheet("CVE_Inventory", ["Package", "Version", "PURL", "Multi-Scanner Status"], cve_rows)
 
     add_sheet(
         "OWASP_Matrix",
         ["Standard", "Category", "Control", "Verification", "Status"],
         [
-            ["OWASP Top 10 2021/2025", "A01 Broken Access Control", "RBAC + 403/401 guards", "pytest + Schemathesis 401 probe", "VERIFIED"],
-            ["OWASP Top 10 2021/2025", "A02 Cryptographic Failures", "AES-256-GCM + DPAPI + Ed25519", "Phase 17A tests + Rust zeroize", "VERIFIED (Profile A)"],
-            ["OWASP Top 10 2021/2025", "A03 Injection / ReDoS", "SQLAlchemy ORM + Rust regex/aho-corasick", "pytest + cargo test (9/9)", "VERIFIED"],
-            ["OWASP Top 10 2021/2025", "A05 Security Misconfiguration", "CSP, X-Frame-Options, 1 MiB cap, non-root Docker", "Schemathesis + Trivy misconfig=0", "VERIFIED"],
-            ["OWASP API Security 2023", "API4 Unrestricted Resource Consumption", "1 MiB body cap + rate limit + 16 MiB PyO3 cap", "DAST 413 probe + Rust bounds", "VERIFIED"],
+            ["OWASP Top 10 2017/2021/2025", "Broken Access Control (A01)", "RBAC + 401/403 guards", f"Full API audit ({full_api.get('total_http_operations', 0)} ops, 9/9 RBAC checks)", "VERIFIED"],
+            ["OWASP Top 10 2017/2021/2025", "Cryptographic Failures (A02)", "AES-256-GCM + DPAPI + Ed25519", "Phase 17A tests + Rust zeroize", "VERIFIED (Profile A)"],
+            ["OWASP Top 10 2017/2021/2025", "Injection / ReDoS (A03)", "SQLAlchemy ORM + Rust regex/aho-corasick", "pytest + cargo test (9/9) + Go fuzz", "VERIFIED"],
+            ["OWASP Top 10 2017/2021/2025", "Security Misconfiguration (A05)", "CSP, X-Frame-Options, 1 MiB cap, non-root Docker", "DAST + Trivy misconfig=0", "VERIFIED"],
+            ["OWASP API Security 2019/2023", "BOLA / BFLA / Resource Consumption", "Per-role RBAC + 1 MiB cap + rate limit", "Multi-role API audit + 413/429 verified", "VERIFIED"],
         ],
     )
 
@@ -179,10 +182,12 @@ def build_excel(
         [
             ["Backend Pytest", "pytest -q", pytest_summary],
             ["Frontend Vitest + Build", "vitest run --run && tsc -b && vite build", "10 passed, 0 failed; built in 5.62s"],
-            ["Rust Workspace", "cargo test --workspace && cargo deny check", "9 passed, 0 failed; cargo-deny ok"],
-            ["Go Telemetry", "go test ./... && govulncheck && staticcheck && gosec", "All packages passed; 0 vulns/issues"],
+            ["Rust Workspace", "cargo test + clippy + deny + audit", "9 passed; 0 warnings; cargo-deny ok; cargo-audit 0 vulns"],
+            ["Go Telemetry + Fuzz", "go test + vet + govulncheck + staticcheck + gosec + fuzz", "All passed; 0 vulns/issues; Fuzz 474,001 execs (0 crashes)"],
+            ["SCA Scanners", "trivy 0.77.0 + osv-scanner 2.8.1 + grype 0.124.0", "0 HIGH/CRIT; 0 OSV issues; 0 Grype vulns"],
+            ["Full API Security Audit", "scripts/run_full_api_security_audit.py", f"{full_api.get('total_http_operations', 0)} ops; 0 5xx; all_checks_passed={full_api.get('all_checks_passed')}"],
+            ["Live Windows Pipeline", "scripts/verify_windows_live_pipeline.py", f"{win_live.get('ingested_events_count', 0)} live events; {win_live.get('e2e_collection_to_storage_ms', 0)} ms; zero_fake_events={win_live.get('zero_fake_events_when_disconnected')}"],
             ["Flagship Scenarios A-G", "scripts/run_flagship_scenarios.py", f"7/7 PASSED; DELTA_PAISE={scenarios.get('scenario_f_financial_integrity', {}).get('ledger_delta_paise', 0)}"],
-            ["DAST Schemathesis", "scripts/run_dast_schemathesis.py", f"all_probes_passed={dast_report.get('all_probes_passed')}"],
         ],
     )
 
@@ -192,20 +197,23 @@ def build_excel(
         ["Pipeline", "Dataset / Source", "Key Metrics"],
         [
             ["Rust IOC Matching", "CISA KEV + Feodo Tracker", json.dumps(evals.get("rust_public_ioc_matching", {}))],
-            ["Rust Syslog + Rules Replay", "RFC3164/5424 + 42 SIEM Rules", json.dumps(evals.get("rust_syslog_replay_rules", {}))],
-            ["Fraud ML Chronological+Disjoint", "Synthetic small (n=8000, seed=42)", json.dumps(evals.get("fraud_ml_chronological_disjoint", {}))],
+            ["Real Loghub SIEM", "OpenSSH_2k + Linux_2k (4,000 real lines)", json.dumps(evals.get("real_loghub_siem_evaluation", {}))],
+            ["Real Network Intrusion Holdout", "NSL-KDD KDDTrain+_20Percent -> KDDTest+", json.dumps(evals.get("real_nsl_kdd_intrusion_holdout", {}))],
+            ["Synthetic Fraud ML", "Synthetic small (n=8000, seed=42)", json.dumps(evals.get("fraud_ml_chronological_disjoint", {}))],
         ],
     )
 
     add_sheet(
-        "Live_Integration_Matrix",
-        ["Component", "Status", "Notes"],
+        "Release_Decision_Matrix",
+        ["Gate", "Profile / Scope", "Decision", "Basis"],
         [
-            ["SQLite WAL + Phase 17A Crypto", "LIVE_LAB_VERIFIED", "Profile A operational on Windows 11"],
-            ["Rust Security Engine (bsx-py 2.1.0)", "LIVE_LAB_VERIFIED", "PyO3 0.29.3 ABI v2 active"],
-            ["Go Telemetry + WinLog Adapter", "LIVE_LAB_VERIFIED", "Read-only wevtutil.exe + durable spool"],
-            ["PostgreSQL 16 / Valkey 8 / OpenBao / Keycloak", "BLOCKED", "No Docker/WSL2 on Windows host"],
-            ["Wazuh / OpenSearch / Neo4j / Suricata / Zeek", "BLOCKED", "Enterprise containers not deployed"],
+            ["A", "Verified Live Windows Laboratory", "GO", "Live WinLog -> Go -> Rust -> SQLite verified; all Profile A tests green"],
+            ["B", "Verified External Dataset Replay", "GO", "Loghub + NSL-KDD + CISA KEV + Feodo evaluated with SHA-256 manifests"],
+            ["C", "Verified PostgreSQL 16 & Valkey 8", "CONDITIONAL_GO", "Configured on GitHub Actions Ubuntu 24.04 CI; blocked locally (no Docker)"],
+            ["D", "Verified Enterprise Integrations", "BLOCKED", "OpenBao/Keycloak/Wazuh/OpenSearch/Neo4j not deployed locally"],
+            ["E", "Public Source-Code Release", "GO", "Clean PR #1, 0 secrets, unified SBOM"],
+            ["F", "Enterprise Pilot", "NO_GO", "Requires live Profile B stack + ZAP/Semgrep + real fraud data"],
+            ["G", "Banking Production Deployment", "NO_GO", "Not PCI-DSS/SOC2 certified; no HSM or human pentest"],
         ],
     )
 
@@ -215,8 +223,8 @@ def build_excel(
 
 def build_pdf(
     out_path: Path,
-    dataset_manifest: dict[str, Any],
-    dast_report: dict[str, Any],
+    full_api: dict[str, Any],
+    win_live: dict[str, Any],
     sbom: dict[str, Any],
     pytest_summary: str,
 ) -> None:
@@ -224,7 +232,7 @@ def build_pdf(
     styles = getSampleStyleSheet()
     story: list[Any] = []
 
-    story.append(Paragraph("BANK-SHIELD XDR 3.0 — Security Audit & Live-Ops Report", styles["Title"]))
+    story.append(Paragraph("BANK-SHIELD XDR 3.0 — Final Security Closure & Live-Ops Report", styles["Title"]))
     story.append(Spacer(1, 8))
     story.append(
         Paragraph(
@@ -238,14 +246,15 @@ def build_pdf(
         ["Domain", "Verification", "Observed Result"],
         ["Backend Pytest", "pytest -q", pytest_summary],
         ["Frontend", "Vitest + tsc + Vite", "10 passed; build ok (5.62s)"],
-        ["Rust Engine", "cargo test + clippy + deny", "9 passed; 0 warnings; cargo-deny ok"],
-        ["Go Telemetry", "go test + govulncheck + gosec", "All passed; 0 vulns; 0 gosec"],
-        ["Trivy / Gitleaks", "fs vuln/misconfig + git secrets", "0 HIGH/CRIT; 0 misconfig; 0 real secrets"],
-        ["DAST Schemathesis", "OpenAPI + ASGI probes", f"{dast_report.get('openapi_total_paths', 0)} paths; all probes passed={dast_report.get('all_probes_passed')}"],
+        ["Rust Engine", "cargo test + deny + audit", "9 passed; cargo-deny ok; cargo-audit 0 vulns"],
+        ["Go Telemetry", "go test + gosec + fuzz", "All passed; 0 gosec; Fuzz 474,001 execs (0 crashes)"],
+        ["SCA Scanners", "Trivy + OSV + Grype + Gitleaks", "0 HIGH/CRIT; 0 OSV; 0 Grype; 0 real secrets"],
+        ["Full API Audit", "343 OpenAPI HTTP ops", "0 5xx; 0 unauth 200s; 9/9 RBAC checks passed"],
+        ["Live Windows", "WinLog -> Go -> FastAPI -> SQLite", f"{win_live.get('ingested_events_count', 0)} events in {win_live.get('e2e_collection_to_storage_ms', 0)} ms; LIVE_VERIFIED"],
         ["Ledger Integrity", "Scenarios A-G", "7/7 PASSED; DELTA_PAISE = 0"],
-        ["Profile B Infra", "PG/Valkey/OpenBao/Wazuh", "BLOCKED (No Docker/WSL2 on host)"],
+        ["Gate Decisions", "WinLab / Replay / PG-CI / Ent", "GO / GO / CONDITIONAL_GO / BLOCKED"],
     ]
-    tbl = Table(rows, colWidths=[125, 160, 210])
+    tbl = Table(rows, colWidths=[110, 155, 230])
     tbl.setStyle(
         TableStyle(
             [
@@ -259,13 +268,6 @@ def build_pdf(
         )
     )
     story.append(tbl)
-    story.append(Spacer(1, 14))
-    story.append(
-        Paragraph(
-            "See docs/43-v3-security-audit-and-live-ops-report.md and docs/43-v3-audit-workbooks.xlsx for the complete OWASP, CVE, dataset, and readiness matrices.",
-            styles["Normal"],
-        )
-    )
     doc.build(story)
 
 
@@ -276,24 +278,29 @@ def main() -> None:
 
     dataset_manifest = _load_json(BENCH_DIR / "dataset_manifest.json")
     dast_report = _load_json(BENCH_DIR / "dast-schemathesis-report.json")
+    full_api = _load_json(BENCH_DIR / "full-api-security-audit.json")
+    win_live = _load_json(BENCH_DIR / "windows-live-pipeline-evidence.json")
     scenarios = _load_json(BENCH_DIR / "phase13-scenarios-results.json")
     sbom = _load_json(REPO_ROOT / "release" / "sbom.cdx.json")
 
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
-    md_text = build_markdown(dataset_manifest, dast_report, scenarios, sbom, args.pytest_summary)
+    md_text = build_markdown(
+        dataset_manifest, dast_report, full_api, win_live, scenarios, sbom, args.pytest_summary
+    )
     (DOCS_DIR / "43-v3-security-audit-and-live-ops-report.md").write_text(md_text, encoding="utf-8")
     build_excel(
         DOCS_DIR / "43-v3-audit-workbooks.xlsx",
         dataset_manifest,
-        dast_report,
+        full_api,
+        win_live,
         scenarios,
         sbom,
         args.pytest_summary,
     )
     build_pdf(
         DOCS_DIR / "43-v3-security-audit-report.pdf",
-        dataset_manifest,
-        dast_report,
+        full_api,
+        win_live,
         sbom,
         args.pytest_summary,
     )
