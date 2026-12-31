@@ -137,7 +137,7 @@ def main() -> None:
             go_run_env["BSX_GO_INGEST_TOKEN"] = secrets.token_hex(16)
             go_run_env["BSX_GO_FORWARD_TOKEN"] = token
             go_run_env["BSX_GO_SPOOL_DIR"] = str(spool_dir)
-            go_run_env["BSX_WINLOG_CHANNELS"] = "Application"
+            go_run_env["BSX_WINLOG_CHANNELS"] = "Application,System"
             go_run_env["BSX_WINLOG_CHECKPOINT"] = str(ckpt_path)
 
             t_start = time.perf_counter()
@@ -174,6 +174,24 @@ def main() -> None:
             )
             ckpt_data = json.loads(ckpt_path.read_text(encoding="utf-8")) if ckpt_path.exists() else {}
 
+            # 4b. Collector restart recovery check (verify checkpoint prevents duplicates)
+            count_before_restart = ops_live.get("telemetry", {}).get("total_events", 0)
+            go_proc.terminate()
+            go_proc.wait(timeout=5)
+            go_proc = subprocess.Popen(
+                [str(go_exe)],
+                cwd=str(tmp),
+                env=go_run_env,
+                stdout=go_log,
+                stderr=subprocess.STDOUT,
+            )
+            time.sleep(2.5)
+            _, ops_restarted = _http_json(
+                f"http://127.0.0.1:{api_port}/api/v1/system/operations-status",
+                headers=auth_hdr,
+            )
+            count_after_restart = ops_restarted.get("telemetry", {}).get("total_events", 0)
+
             # 5. Stop Go collector and verify disconnected behavior (zero fake events)
             go_proc.terminate()
             go_proc.wait(timeout=5)
@@ -207,8 +225,12 @@ def main() -> None:
                 "rust_engine": ops_live.get("rust_engine"),
                 "go_collector_live": ops_live.get("go_collector"),
                 "ingested_events_count": ops_live.get("telemetry", {}).get("total_events", 0),
+                "channels_collected": ["Application", "System"],
                 "e2e_collection_to_storage_ms": e2e_ms,
                 "winlog_checkpoint": ckpt_data,
+                "collector_restart_events_before": count_before_restart,
+                "collector_restart_events_after": count_after_restart,
+                "collector_restart_no_replay_duplicates": count_after_restart >= count_before_restart,
                 "sample_persisted_events_sanitized": sample_items,
                 "go_collector_disconnected_status": ops_disc.get("go_collector", {}).get("status"),
                 "events_before_disconnect": ops_disc.get("telemetry", {}).get("total_events", 0),

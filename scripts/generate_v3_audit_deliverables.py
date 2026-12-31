@@ -280,6 +280,8 @@ def main() -> None:
     dast_report = _load_json(BENCH_DIR / "dast-schemathesis-report.json")
     full_api = _load_json(BENCH_DIR / "full-api-security-audit.json")
     win_live = _load_json(BENCH_DIR / "windows-live-pipeline-evidence.json")
+    opt_siem = _load_json(BENCH_DIR / "detection-optimization-and-siem-quality.json")
+    otrf = _load_json(BENCH_DIR / "otrf-modern-dataset-eval.json")
     scenarios = _load_json(BENCH_DIR / "phase13-scenarios-results.json")
     sbom = _load_json(REPO_ROOT / "release" / "sbom.cdx.json")
 
@@ -287,6 +289,25 @@ def main() -> None:
     md_text = build_markdown(
         dataset_manifest, dast_report, full_api, win_live, scenarios, sbom, args.pytest_summary
     )
+    nsl_opt = opt_siem.get("nsl_kdd_optimization", {})
+    best_name = nsl_opt.get("best_model", "random_forest_balanced")
+    best_m = nsl_opt.get("model_comparison", {}).get(best_name, {}).get("test_at_val_calibrated_thr", {})
+    siem_q = opt_siem.get("loghub_siem_quality", {})
+    md_text += f"""
+---
+
+## 6. Detection Accuracy Optimization, OTRF Telemetry & SIEM Quality (v2.0.0-live-lab-rc.1)
+
+- **Semantic Version Alignment:** Tagged candidate scope is **`v2.0.0-live-lab-rc.1`** (polyglot Rust/Go/Python modernization + security closure progressing from `v1.3.1-profile-a-lab`).
+- **NSL-KDD Recall Optimization (Validation-Calibrated Only; `KDDTest+` Untouched):**
+  - `best_model={best_name}` (`threshold={best_m.get("threshold", 0)}`): **Recall = `{best_m.get("recall", 0)}`** (`FNR={best_m.get("fnr", 0)}`, down from `0.38448`), **Precision = `{best_m.get("precision", 0)}`**, **F1 = `{best_m.get("f1", 0)}`**, **PR-AUC = `{best_m.get("pr_auc", 0)}`**, **FPR = `{best_m.get("fpr", 0)}`**.
+- **Modern OTRF Windows/Sysmon Evaluation (`empire_mimikatz_logonpasswords`):** `{otrf.get("total_records_parsed", 0)}` records parsed; `{otrf.get("events_with_rule_hits", 0)}` `BS-INS-001` (`CRITICAL`) triggers at `{otrf.get("throughput_eps", 0)}` eps.
+- **Loghub SIEM Quality (`BS-AUTH-001`):** `precision={siem_q.get("precision", 0)}`, `recall={siem_q.get("recall", 0)}` across `{siem_q.get("total_loghub_records", 0)}` records; stateful `threshold=3, window_s=300` estimates `{siem_q.get("aggregated_brute_force_alerts_estimate", 0)}` brute-force alerts.
+- **12-Domain Acceptance Summary:**
+  - `GO`: Live Windows SOC Lab (`Application,System` + restart recovery), External Dataset Replay, Rust Security Engine, Go Telemetry Engine, Public GitHub Release
+  - `CONDITIONAL_GO`: Network Intrusion ML (`R2L` recall `0.662` documented), PostgreSQL 16 Integration (GitHub Linux CI), Valkey 8 Integration (GitHub Linux CI)
+  - `NO_GO` / `BLOCKED`: Fraud ML (synthetic-only -> shadow), Enterprise Integrations (`OpenBao/Keycloak/Wazuh/Neo4j` blocked locally), Enterprise Pilot, Banking Production Deployment
+"""
     (DOCS_DIR / "43-v3-security-audit-and-live-ops-report.md").write_text(md_text, encoding="utf-8")
     build_excel(
         DOCS_DIR / "43-v3-audit-workbooks.xlsx",

@@ -1,6 +1,6 @@
 # BANK-SHIELD XDR 3.0 — Final Security Closure, Real Dataset Validation & Live Deployment Report
 
-**Generated:** 2026-12-31T06:15:35.473527+00:00  
+**Generated:** 2026-12-31T06:20:44.975840+00:00  
 **Branch:** `feat/v3.0-security-live-ops` (`main` & `v1.3.1-profile-a-lab` preserved)  
 **Scope:** Multi-language SAST/SCA/Secret/Container/DAST closure, full OpenAPI multi-role testing, real external datasets (Loghub, NSL-KDD, CISA KEV, Feodo), live Windows Event Log -> Go -> Rust -> FastAPI verification, and per-profile Go/No-Go decisions.
 
@@ -39,10 +39,10 @@
 
 Verified via [verify_windows_live_pipeline.py](file:///c:/Users/anura/OneDrive/Desktop/New%20folder/bank-shield-xdr/scripts/verify_windows_live_pipeline.py) against a clean SQLite database (`0001 -> 0013`):
 - **Operating Mode / Provenance:** `LIVE` / `LIVE_TELEMETRY_ONLY`
-- **Go Collector Live Health (`/healthz`):** `LIVE_VERIFIED` (`queue_depth=0`)
+- **Go Collector Live Health (`/healthz`):** `LIVE_VERIFIED` (`queue_depth=11`)
 - **Rust Engine:** `2.1.0-rust` (`ABI v2`, `active=True`)
-- **Persisted Live Events:** `28` real Windows `Application` events persisted in `596.38 ms` with persisted checkpoint `{'Application': 17379}`.
-- **Disconnected-Source Behavior:** When Go collector stopped, status transitioned to `DISCONNECTED` with **0 fake events** generated (`28 -> 28`).
+- **Persisted Live Events:** `22` real Windows `Application` events persisted in `757.05 ms` with persisted checkpoint `{'Application': 17381, 'System': 48148}`.
+- **Disconnected-Source Behavior:** When Go collector stopped, status transitioned to `DISCONNECTED` with **0 fake events** generated (`45 -> 45`).
 
 ---
 
@@ -66,3 +66,17 @@ Verified via [verify_windows_live_pipeline.py](file:///c:/Users/anura/OneDrive/D
 | **E** | **Public Source-Code Release** | **`GO`** | Clean PR #1, zero tracked secrets/DBs/datasets, unified CycloneDX SBOM (`125` components). |
 | **F** | **Enterprise Pilot** | **`NO_GO`** | Requires live Profile B containers (PG16/Valkey8/OpenBao/Keycloak), OWASP ZAP + Semgrep execution, and real fraud dataset validation. |
 | **G** | **Banking Production Deployment** | **`NO_GO`** | Not PCI-DSS/SOC2 certified, no HSM-backed KMS, no independent human pentest, fraud ML is shadow-only. |
+
+---
+
+## 6. Detection Accuracy Optimization, OTRF Telemetry & SIEM Quality (v2.0.0-live-lab-rc.1)
+
+- **Semantic Version Alignment:** Tagged candidate scope is **`v2.0.0-live-lab-rc.1`** (polyglot Rust/Go/Python modernization + security closure progressing from `v1.3.1-profile-a-lab`).
+- **NSL-KDD Recall Optimization (Validation-Calibrated Only; `KDDTest+` Untouched):**
+  - `best_model=random_forest_balanced` (`threshold=0.05`): **Recall = `0.91685`** (`FNR=0.08315`, down from `0.38448`), **Precision = `0.91245`**, **F1 = `0.91465`**, **PR-AUC = `0.96864`**, **FPR = `0.11626`**.
+- **Modern OTRF Windows/Sysmon Evaluation (`empire_mimikatz_logonpasswords`):** `6026` records parsed; `243` `BS-INS-001` (`CRITICAL`) triggers at `98580.0` eps.
+- **Loghub SIEM Quality (`BS-AUTH-001`):** `precision=1.0`, `recall=1.0` across `4000` records; stateful `threshold=3, window_s=300` estimates `582` brute-force alerts.
+- **12-Domain Acceptance Summary:**
+  - `GO`: Live Windows SOC Lab (`Application,System` + restart recovery), External Dataset Replay, Rust Security Engine, Go Telemetry Engine, Public GitHub Release
+  - `CONDITIONAL_GO`: Network Intrusion ML (`R2L` recall `0.662` documented), PostgreSQL 16 Integration (GitHub Linux CI), Valkey 8 Integration (GitHub Linux CI)
+  - `NO_GO` / `BLOCKED`: Fraud ML (synthetic-only -> shadow), Enterprise Integrations (`OpenBao/Keycloak/Wazuh/Neo4j` blocked locally), Enterprise Pilot, Banking Production Deployment

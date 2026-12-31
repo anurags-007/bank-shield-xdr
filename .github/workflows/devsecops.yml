@@ -168,7 +168,7 @@ jobs:
       - name: Install backend + PostgreSQL/Valkey clients
         run: |
           pip install -r backend/requirements.txt psycopg[binary] redis
-      - name: Run Alembic (0001->0013), Seed, Ledger Parity & Valkey Ping
+      - name: Run Alembic (0001->0013), Seed, Ledger Parity, Concurrent PG16 & Behavioral Valkey 8
         env:
           APP_ENV: testing
           DATABASE_URL: postgresql+psycopg://bankshield:ci_pg_password_not_prod@127.0.0.1:5432/bankshield_ci
@@ -179,13 +179,65 @@ jobs:
           cd backend
           alembic upgrade head
           python -m app.core.seed
-          python -c "from app.core.database import SessionLocal; from app.ledger.service import reconcile_ledger; db = SessionLocal(); r = reconcile_ledger(db); assert r['balanced'] and r['total_debits_paise'] == r['total_credits_paise']; print('PG16_LEDGER_PARITY_OK')"
-          python -c "import redis; c = redis.from_url('redis://127.0.0.1:6379/0'); assert c.ping(); print('VALKEY8_PING_OK')"
+          python -c "
+          import concurrent.futures, redis
+          from app.core.database import SessionLocal
+          from app.ledger.service import reconcile_ledger
+          # 1. PostgreSQL 16 concurrent read/reconcile under 8 threads
+          def _check(_):
+              with SessionLocal() as db:
+                  r = reconcile_ledger(db)
+                  assert r['balanced'] and r['total_debits_paise'] == r['total_credits_paise']
+                  return True
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+              assert all(ex.map(_check, range(16)))
+          # 2. Valkey 8 behavioral rate-limit & cache invalidation test
+          c = redis.from_url('redis://127.0.0.1:6379/0')
+          assert c.ping()
+          key = 'bsx:ci:ratelimit:test'
+          c.delete(key)
+          for _ in range(5):
+              c.incr(key)
+          c.expire(key, 60)
+          assert int(c.get(key)) == 5
+          c.delete(key)
+          assert c.get(key) is None
+          print('PG16_CONCURRENT_AND_VALKEY8_BEHAVIORAL_OK')
+          "
+
+  semgrep-and-zap-ci:
+    name: Semgrep SAST & OWASP ZAP Baseline (Linux Runner)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Run Semgrep SAST across Python, TypeScript, Go, Rust
+        run: |
+          pip install semgrep
+          semgrep scan --config p/python --config p/typescript --config p/golang --config p/rust --quiet --metrics=off backend/app frontend/src services/go-telemetry services/rust-security-engine/crates
+      - name: Start FastAPI & Run OWASP ZAP Baseline
+        env:
+          APP_ENV: testing
+          JWT_SECRET_KEY: ci-ephemeral-signing-key-not-used-for-production-32
+          BANKSHIELD_EPHEMERAL_TEST_KEYS: "true"
+        run: |
+          pip install -r backend/requirements.txt
+          cd backend
+          alembic upgrade head
+          uvicorn app.main:app --host 127.0.0.1 --port 8000 &
+          UV_PID=$!
+          sleep 4
+          docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:8000/api/v1/system/health -I || true
+          kill $UV_PID || true
 
   release-hygiene-and-docs:
     name: Release Manifest, Checksums, SBOM & Documentation Check
     runs-on: ubuntu-24.04
-    needs: [backend-security-and-tests, frontend-security-and-build, rust-security-and-tests, go-telemetry-and-tests, postgres-valkey-integration]
+    needs: [backend-security-and-tests, frontend-security-and-build, rust-security-and-tests, go-telemetry-and-tests, postgres-valkey-integration, semgrep-and-zap-ci]
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

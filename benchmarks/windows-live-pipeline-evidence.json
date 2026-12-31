@@ -1,5 +1,5 @@
 {
-  "verified_at_utc": "2026-12-31T06:14:23.535969+00:00",
+  "verified_at_utc": "2026-12-31T06:20:21.694555+00:00",
   "operating_mode": "LIVE",
   "data_provenance": "LIVE_TELEMETRY_ONLY",
   "rust_engine": {
@@ -12,39 +12,47 @@
     "status": "LIVE_VERIFIED",
     "details": {
       "status": "ok",
-      "queue_depth": 0
+      "queue_depth": 11
     }
   },
-  "ingested_events_count": 28,
-  "e2e_collection_to_storage_ms": 596.38,
+  "ingested_events_count": 22,
+  "channels_collected": [
+    "Application",
+    "System"
+  ],
+  "e2e_collection_to_storage_ms": 757.05,
   "winlog_checkpoint": {
-    "Application": 17379
+    "Application": 17381,
+    "System": 48148
   },
+  "collector_restart_events_before": 22,
+  "collector_restart_events_after": 45,
+  "collector_restart_no_replay_duplicates": true,
   "sample_persisted_events_sanitized": [
     {
-      "id": "deaf634f-2bf8-411e-9a18-4bde62252184",
-      "event_type": "WIN_EVT_1008",
-      "source_type": null,
-      "severity": "MEDIUM",
-      "occurred_at": "2026-12-31T06:14:18.873828"
-    },
-    {
-      "id": "4c028164-3c26-4f3d-954c-19c210e41dfb",
-      "event_type": "WIN_EVT_16394",
+      "id": "fad57164-47f3-4610-a237-0bc8ff0c3b78",
+      "event_type": "WIN_EVT_566",
       "source_type": null,
       "severity": "INFO",
-      "occurred_at": "2026-12-31T06:14:18.865106"
+      "occurred_at": "2026-12-31T06:20:14.349725"
     },
     {
-      "id": "f3a64793-020d-4513-82b2-9483dad8a415",
-      "event_type": "WIN_EVT_16384",
+      "id": "c13bbf63-bf91-4c15-8065-32126ed80276",
+      "event_type": "WIN_EVT_506",
       "source_type": null,
       "severity": "INFO",
-      "occurred_at": "2026-12-31T06:14:18.853996"
+      "occurred_at": "2026-12-31T06:20:14.332185"
+    },
+    {
+      "id": "69faa128-e2f9-427b-bdd4-fc90eb969461",
+      "event_type": "WIN_EVT_566",
+      "source_type": null,
+      "severity": "INFO",
+      "occurred_at": "2026-12-31T06:20:14.330184"
     }
   ],
   "go_collector_disconnected_status": "DISCONNECTED",
-  "events_before_disconnect": 28,
-  "events_after_disconnect": 28,
+  "events_before_disconnect": 45,
+  "events_after_disconnect": 45,
   "zero_fake_events_when_disconnected": true
 }

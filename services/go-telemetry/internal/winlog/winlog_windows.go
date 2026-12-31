@@ -18,6 +18,8 @@ var allowedChannels = map[string]bool{
 	"Application": true,
 	"System":      true,
 	"Security":    true,
+	"Microsoft-Windows-Windows Defender/Operational": true,
+	"Microsoft-Windows-PowerShell/Operational":       true,
 }
 
 type xmlEvents struct {
