@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     display_timezone: str = "Asia/Kolkata"
     debug: bool = False
     simulation_mode: bool = True
+    operating_mode: str = "SIMULATION"  # LIVE | REPLAY | SIMULATION | TEST
+    go_collector_health_url: str = ""
 
     # Database: SQLite bare-metal default for Profile A local dev; PostgreSQL in Docker/Prod
     database_url: str = "sqlite:///./data/bankshield_xdr.db"
@@ -96,6 +98,14 @@ class Settings(BaseSettings):
                 )
             return _default_ephemeral_secret()
         return v
+
+    @field_validator("operating_mode")
+    @classmethod
+    def validate_operating_mode(cls, v: str) -> str:
+        mode = v.strip().upper()
+        if mode not in {"LIVE", "REPLAY", "SIMULATION", "TEST"}:
+            raise ValueError("OPERATING_MODE must be LIVE, REPLAY, SIMULATION, or TEST.")
+        return mode
 
     @field_validator("jwt_algorithm")
     @classmethod

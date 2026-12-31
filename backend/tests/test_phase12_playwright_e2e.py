@@ -322,7 +322,15 @@ def test_phase12_redesigned_ui_all_routes_themes_responsive_and_24_screenshots(
             )
             assert forbidden_status == 403
 
-            context.tracing.stop(path=str(SCREENSHOT_DIR / "playwright-trace-v1.2.zip"))
+            tmp_trace = tmp_path / "playwright-trace-v1.2.zip"
+            context.tracing.stop(path=str(tmp_trace))
+            import shutil as _shutil
+            for _attempt in range(3):
+                try:
+                    _shutil.copy2(tmp_trace, SCREENSHOT_DIR / "playwright-trace-v1.2.zip")
+                    break
+                except PermissionError:
+                    time.sleep(0.5)
             browser.close()
     finally:
         srv.should_exit = True

@@ -73,6 +73,29 @@ export interface DeepHealthResponse {
   checked_at_utc: string;
 }
 
+export interface OperationsStatusResponse {
+  operating_mode: "LIVE" | "REPLAY" | "SIMULATION" | "TEST" | string;
+  data_provenance: string;
+  rust_engine: {
+    available: boolean;
+    active: boolean;
+    engine_version: string | null;
+    abi_version: number | null;
+  };
+  go_collector: {
+    status: string;
+    details: Record<string, unknown>;
+  };
+  database_status: string;
+  telemetry: {
+    total_events: number;
+    last_event_at: string | null;
+    total_alerts: number;
+    open_incidents: number;
+  };
+  checked_at: string;
+}
+
 export interface AuditLogEntry {
   id: string;
   sequence_no: number;

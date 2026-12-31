@@ -120,16 +120,19 @@ func (s *DurableSpool) SaveCheckpoint(lastEventID string, count uint64) error {
 	}
 	tmpName := tmp.Name()
 	if _, err := tmp.Write(payload); err != nil {
-		tmp.Close()
-		os.Remove(tmpName)
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
 		return err
 	}
 	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		os.Remove(tmpName)
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
 		return err
 	}
-	tmp.Close()
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
 	_ = os.Chmod(tmpName, 0o600)
 	return os.Rename(tmpName, s.chkPath)
 }

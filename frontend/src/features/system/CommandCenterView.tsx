@@ -35,6 +35,11 @@ export function CommandCenterView({ onNavigate }: { onNavigate?: (mod: string) =
     queryFn: api.listIntegrationRegistry,
     refetchInterval: 60000,
   });
+  const opsQuery = useQuery({
+    queryKey: ["system-operations-status"],
+    queryFn: api.getOperationsStatus,
+    refetchInterval: 15000,
+  });
 
   if (healthQuery.isLoading) {
     return <LoadingSkeleton rows={6} />;
@@ -54,6 +59,7 @@ export function CommandCenterView({ onNavigate }: { onNavigate?: (mod: string) =
   const obs = data.metrics_observed;
   const ent = entQuery.data as Record<string, unknown> | undefined;
   const regItems = (regQuery.data?.integrations || []) as Array<Record<string, unknown>>;
+  const ops = opsQuery.data;
 
   const statusBuckets = regItems.reduce<Record<string, number>>((acc, item) => {
     const st = String(item.verification_status || "NOT_CONFIGURED");
@@ -115,7 +121,13 @@ export function CommandCenterView({ onNavigate }: { onNavigate?: (mod: string) =
       <PageHeader
         title="SOC Command Center & System Health"
         subtitle={`Profile: ${data.deployment_profile} · Dialect: ${data.database_dialect} (${data.database_latency_ms} ms) · Last Probe (${timezone}): ${formatTimestamp(data.checked_at_utc, timezone)}`}
-        badge={<SimulationIndicator />}
+        badge={
+          <SimulationIndicator
+            label={
+              ops ? `${ops.operating_mode} · ${ops.data_provenance.replace(/_/g, " ")}` : undefined
+            }
+          />
+        }
         actions={
           <button
             type="button"
@@ -123,6 +135,7 @@ export function CommandCenterView({ onNavigate }: { onNavigate?: (mod: string) =
               healthQuery.refetch();
               entQuery.refetch();
               regQuery.refetch();
+              opsQuery.refetch();
             }}
             className="inline-flex items-center gap-1.5 rounded border border-bs-border bg-bs-elevated px-3 py-1.5 text-xs font-medium text-bs-primary hover:bg-bs-hover"
           >
@@ -131,6 +144,44 @@ export function CommandCenterView({ onNavigate }: { onNavigate?: (mod: string) =
           </button>
         }
       />
+
+      {ops && (
+        <DashboardPanel
+          title="Polyglot Engine & Live Operations Status"
+          subtitle="Runtime operating mode, telemetry provenance, Rust SIEM engine, and Go collector health"
+          headerActions={<StatusBadge status={ops.database_status} />}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <MetricCard
+              label="Operating Mode"
+              value={ops.operating_mode}
+              subvalue={ops.data_provenance}
+              tone={ops.operating_mode === "LIVE" ? "success" : "accent"}
+            />
+            <MetricCard
+              label="Rust Security Engine"
+              value={ops.rust_engine.active ? ops.rust_engine.engine_version || "ACTIVE" : "FALLBACK"}
+              subvalue={
+                ops.rust_engine.abi_version
+                  ? `ABI v${ops.rust_engine.abi_version} · PyO3`
+                  : "Python reference mode"
+              }
+              tone={ops.rust_engine.active ? "success" : "medium"}
+            />
+            <MetricCard
+              label="Go Telemetry Collector"
+              value={ops.go_collector.status}
+              subvalue="Non-invasive log & HTTP/Syslog collector"
+              tone={ops.go_collector.status === "LIVE_VERIFIED" ? "success" : "accent"}
+            />
+            <MetricCard
+              label="Ingested Telemetry"
+              value={ops.telemetry.total_events.toLocaleString()}
+              subvalue={`${ops.telemetry.total_alerts} alerts · ${ops.telemetry.open_incidents} open incidents`}
+            />
+          </div>
+        </DashboardPanel>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <MetricCard

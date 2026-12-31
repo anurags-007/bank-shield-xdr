@@ -47,7 +47,7 @@ impl CompiledRuleSet {
             return Err(PyValueError::new_err("Event JSON exceeds 16 MiB bound."));
         }
         map_panic(|| {
-            py.allow_threads(|| {
+            py.detach(|| {
                 let ev: Value = serde_json::from_str(event_json)
                     .map_err(|e| PyValueError::new_err(format!("Invalid event JSON: {e}")))?;
                 Ok(evaluate_rules_for_event(&self.rules, &ev))
@@ -60,7 +60,7 @@ impl CompiledRuleSet {
             return Err(PyValueError::new_err("Batch JSON exceeds 16 MiB bound."));
         }
         map_panic(|| {
-            py.allow_threads(|| {
+            py.detach(|| {
                 let events: Vec<Value> = serde_json::from_str(events_json)
                     .map_err(|e| PyValueError::new_err(format!("Invalid events JSON: {e}")))?;
                 Ok(evaluate_rules_for_batch(&self.rules, &events))
@@ -103,7 +103,7 @@ fn regex_validate_safe(pattern: &str) -> PyResult<bool> {
 #[pyfunction]
 fn regex_is_match_safe(py: Python<'_>, pattern: &str, text: &str) -> PyResult<bool> {
     map_panic(|| {
-        py.allow_threads(|| {
+        py.detach(|| {
             regex_is_match_bounded(pattern, text).map_err(|e| PyValueError::new_err(e.to_string()))
         })
     })
@@ -115,7 +115,7 @@ fn redact_and_sanitize_json(py: Python<'_>, payload_json: &str) -> PyResult<Stri
         return Err(PyValueError::new_err("Payload JSON exceeds 16 MiB bound."));
     }
     map_panic(|| {
-        py.allow_threads(|| {
+        py.detach(|| {
             let val: Value = serde_json::from_str(payload_json)
                 .map_err(|e| PyValueError::new_err(format!("Invalid JSON: {e}")))?;
             let red = redact_sensitive_value(&val, 0);
@@ -128,7 +128,7 @@ fn redact_and_sanitize_json(py: Python<'_>, payload_json: &str) -> PyResult<Stri
 #[pyfunction]
 fn parse_syslog_line_json(py: Python<'_>, line: &str) -> PyResult<String> {
     map_panic(|| {
-        py.allow_threads(|| {
+        py.detach(|| {
             let val = parse_syslog_line(line).map_err(|e| PyValueError::new_err(e.to_string()))?;
             serde_json::to_string(&val)
                 .map_err(|e| PyValueError::new_err(format!("Serialization failed: {e}")))
@@ -143,7 +143,7 @@ fn match_iocs_json(
     texts: Vec<String>,
 ) -> PyResult<Vec<Vec<usize>>> {
     map_panic(|| {
-        py.allow_threads(|| {
+        py.detach(|| {
             match_iocs_batch(&patterns, &texts).map_err(|e| PyValueError::new_err(e.to_string()))
         })
     })
@@ -156,7 +156,7 @@ fn analyze_forensic_bytes_json(
     filename: &str,
 ) -> PyResult<String> {
     map_panic(|| {
-        py.allow_threads(|| {
+        py.detach(|| {
             let rep = analyze_bytes(raw_bytes, filename, DEFAULT_MAX_EVIDENCE_BYTES)
                 .map_err(|e| PyValueError::new_err(e.to_string()))?;
             serde_json::to_string(&rep)
@@ -172,7 +172,7 @@ fn analyze_forensic_file_json(
     max_bytes: usize,
 ) -> PyResult<String> {
     map_panic(|| {
-        py.allow_threads(|| {
+        py.detach(|| {
             let cap = max_bytes.min(MAX_PAYLOAD_BYTES);
             let rep = analyze_file_streaming(Path::new(file_path), cap)
                 .map_err(|e| PyValueError::new_err(e.to_string()))?;
@@ -195,7 +195,7 @@ fn verify_ed25519_sig(
     sig_b64: &str,
 ) -> PyResult<bool> {
     map_panic(|| {
-        py.allow_threads(|| {
+        py.detach(|| {
             verify_ed25519_pem_b64(pub_pem, message, sig_b64)
                 .map_err(|e| PyValueError::new_err(e.to_string()))
         })
@@ -210,7 +210,7 @@ fn verify_audit_chain_links_json(py: Python<'_>, entries_json: &str) -> PyResult
         ));
     }
     map_panic(|| {
-        py.allow_threads(|| {
+        py.detach(|| {
             let entries: Vec<AuditChainEntry> = serde_json::from_str(entries_json)
                 .map_err(|e| PyValueError::new_err(format!("Invalid audit JSON: {e}")))?;
             let res = verify_audit_chain_links(&entries);
@@ -232,7 +232,7 @@ fn decrypt_aes256_gcm<'py>(
         return Err(PyValueError::new_err("Ciphertext exceeds 16 MiB bound."));
     }
     let pt = map_panic(|| {
-        py.allow_threads(|| {
+        py.detach(|| {
             decrypt_aes256_gcm_zeroized(key, nonce, ciphertext, aad)
                 .map_err(|e| PyValueError::new_err(e.to_string()))
         })

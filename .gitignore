@@ -28,6 +28,7 @@ npm-debug.log*
 *.db-journal
 *.sqlite
 data/
+backend/data/datasets/
 mlruns/
 logs/
 *.log
@@ -41,6 +42,7 @@ Thumbs.db
 # Polyglot Rust & Go build/runtime artifacts
 services/rust-security-engine/target/
 services/go-telemetry/data/
+backend/data/datasets/
 *.exe
 *.pyd
 *.so

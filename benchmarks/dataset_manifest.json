@@ -1,0 +1,61 @@
+{
+  "generated_at_utc": "2026-12-31T05:42:51.654510+00:00",
+  "datasets": {
+    "cisa_kev": {
+      "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+      "local_path": "backend\\data\\datasets\\cisa_kev.json",
+      "size_bytes": 2039865,
+      "sha256": "5366a7d791b71dcb12d9b89432ff4c618ac70158e6c0521bcdf8cdcc527aa6fe",
+      "downloaded_at_utc": "2026-12-31T05:42:50.953175+00:00",
+      "license": "Public Domain (US Government / CISA)",
+      "extracted_cves": 250
+    },
+    "feodo_ipblocklist": {
+      "url": "https://feodotracker.abuse.ch/downloads/ipblocklist.csv",
+      "local_path": "backend\\data\\datasets\\feodo_ipblocklist.csv",
+      "size_bytes": 940,
+      "sha256": "ed47be907faee9488c1045282a225b39c1d9ec815532e646610bc61c077c9ca1",
+      "downloaded_at_utc": "2026-12-31T05:42:51.088650+00:00",
+      "license": "CC0 1.0 Universal (abuse.ch)",
+      "extracted_ips": 5
+    }
+  },
+  "evaluations": {
+    "rust_public_ioc_matching": {
+      "ioc_pattern_count": 255,
+      "telemetry_lines": 2000,
+      "matched_lines": 200,
+      "expected_injected_hits": 200,
+      "elapsed_ms": 3.384,
+      "throughput_lines_per_sec": 591051.5
+    },
+    "rust_syslog_replay_rules": {
+      "using_rust": true,
+      "rules_compiled": 42,
+      "syslog_lines_parsed": 1000,
+      "parse_elapsed_ms": 10.092,
+      "rule_eval_elapsed_ms": 6.951,
+      "events_with_rule_hits": 250,
+      "total_rule_triggers": 250,
+      "eval_throughput_eps": 143860.1
+    },
+    "fraud_ml_chronological_disjoint": {
+      "dataset_profile": "small",
+      "seed": 42,
+      "total_rows": 8000,
+      "train_rows": 5600,
+      "val_rows": 1200,
+      "test_rows": 1200,
+      "unseen_account_test_rows": 759,
+      "train_ms": 258.63,
+      "test_pr_auc": 1.0,
+      "test_roc_auc": 1.0,
+      "test_f1": 1.0,
+      "test_brier": 0.00114,
+      "unseen_pr_auc": 1.0,
+      "unseen_roc_auc": 1.0,
+      "unseen_f1": 1.0,
+      "unseen_brier": 0.00103
+    }
+  }
+}
