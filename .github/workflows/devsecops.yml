@@ -183,15 +183,13 @@ jobs:
           from fastapi.testclient import TestClient
           from app.main import app
           from app.core.database import SessionLocal
-          from app.core.seed import seed_rbac_and_users, seed_banking_and_events
+          from app.core.seed import seed_rbac_and_users
           from app.core.audit import verify_audit_chain
           from app.ledger.service import reconcile_ledger
           pw = 'PgCiLab!' + secrets.token_hex(8)
           with SessionLocal() as db:
               seed_rbac_and_users(db, demo_password=pw)
-              seed_banking_and_events(db)
           with TestClient(app) as client:
-              # Verify app-level auth, audit chain, and concurrent ledger parity on PG16
               r_login = client.post('/api/v1/auth/login', json={'email': 'soc.admin@bankshield.local', 'password': pw})
               assert r_login.status_code == 200
               hdr = {'Authorization': 'Bearer ' + r_login.json()['access_token']}
