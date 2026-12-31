@@ -602,6 +602,11 @@ def rotate_encryption_key(
 
 
 def _merkle_root(leaves: list[str]) -> str:
+    from app.siem.rust_bridge import compute_merkle_root_rust
+
+    rust_root = compute_merkle_root_rust(leaves)
+    if rust_root is not None:
+        return rust_root
     if not leaves:
         return hashlib.sha256(b"EMPTY_MERKLE_TREE").hexdigest()
     cur = list(leaves)

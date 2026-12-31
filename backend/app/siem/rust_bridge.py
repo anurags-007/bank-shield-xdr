@@ -1,7 +1,8 @@
 """Monitored Python-Rust integration bridge (`bankshield_rust_engine` / `bsx-py`).
 
 Provides versioned, panic-safe, bounded-memory delegation to the native Rust
-security engine with an explicit, monitored Python reference fallback.
+security engine (ABI v2 / 2.1.0-rust) with an explicit, monitored Python
+reference fallback.
 """
 
 from __future__ import annotations
@@ -68,6 +69,13 @@ class RustRuleEvaluator:
             return None
 
 
+def regex_is_match_safe_rust(pattern: str, text: str) -> bool | None:
+    """Evaluate a regex match using Rust's finite-automaton engine; None if unavailable."""
+    if not is_rust_engine_active() or _rust_ext is None:
+        return None
+    return bool(_rust_ext.regex_is_match_safe(pattern, text))
+
+
 def redact_dict_fast(data: dict[str, Any]) -> dict[str, Any] | None:
     """Redact and sanitize an event dict using Rust if active; returns None for fallback."""
     if not is_rust_engine_active() or _rust_ext is None:
@@ -78,4 +86,39 @@ def redact_dict_fast(data: dict[str, Any]) -> dict[str, Any] | None:
         return parsed if isinstance(parsed, dict) else None
     except Exception as exc:
         logger.warning("rust_redact_fallback_to_python", error=str(exc))
+        return None
+
+
+def analyze_forensic_bytes_rust(raw_bytes: bytes, filename: str) -> dict[str, Any] | None:
+    """Run memory-safe Rust static forensic analysis; returns None if unavailable."""
+    if not is_rust_engine_active() or _rust_ext is None:
+        return None
+    try:
+        out_json = _rust_ext.analyze_forensic_bytes_json(raw_bytes, filename)
+        parsed = json.loads(out_json)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception as exc:
+        logger.warning("rust_forensics_fallback_to_python", error=str(exc))
+        return None
+
+
+def compute_merkle_root_rust(leaves: list[str]) -> str | None:
+    """Compute SHA-256 Merkle root in Rust; returns None if unavailable."""
+    if not is_rust_engine_active() or _rust_ext is None:
+        return None
+    try:
+        return str(_rust_ext.compute_merkle_root_hex(leaves))
+    except Exception as exc:
+        logger.warning("rust_merkle_fallback_to_python", error=str(exc))
+        return None
+
+
+def verify_ed25519_sig_rust(pub_pem: str, message: bytes, sig_b64: str) -> bool | None:
+    """Verify Ed25519 signature in Rust; returns None if unavailable."""
+    if not is_rust_engine_active() or _rust_ext is None:
+        return None
+    try:
+        return bool(_rust_ext.verify_ed25519_sig(pub_pem, message, sig_b64))
+    except Exception as exc:
+        logger.warning("rust_ed25519_fallback_to_python", error=str(exc))
         return None

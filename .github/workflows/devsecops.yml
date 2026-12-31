@@ -99,7 +99,9 @@ jobs:
           cd services/rust-security-engine
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
-          cargo test --locked -p bsx-core
+          cargo test --locked -p bsx-core -p bsx-forensics
+          if command -v cargo-audit >/dev/null 2>&1; then cargo audit; fi
+          if command -v cargo-deny >/dev/null 2>&1; then cargo deny check; fi
 
   go-telemetry-and-tests:
     name: Go Telemetry Engine (gofmt, go vet, go test -race)

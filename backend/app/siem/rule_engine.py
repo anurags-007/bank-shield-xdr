@@ -295,7 +295,16 @@ def evaluate_condition(event_dict: dict[str, Any], node: dict[str, Any]) -> bool
     if op == "endswith":
         return str(actual).lower().endswith(str(expected).lower())
     if op == "regex":
-        return bool(safe_compile_regex(str(expected)).search(str(actual)[:MAX_REGEX_INPUT_LEN]))
+        from app.siem.rust_bridge import regex_is_match_safe_rust
+
+        bounded = str(actual)[:MAX_REGEX_INPUT_LEN]
+        try:
+            rust_hit = regex_is_match_safe_rust(str(expected), bounded)
+        except ValueError as exc:
+            raise RuleParseError(str(exc)) from exc
+        if rust_hit is not None:
+            return rust_hit
+        return bool(safe_compile_regex(str(expected)).search(bounded))
     if op in {"gt", "gte", "lt", "lte"}:
         try:
             a_num, e_num = float(actual), float(expected)

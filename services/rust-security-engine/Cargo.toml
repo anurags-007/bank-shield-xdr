@@ -2,10 +2,11 @@
 resolver = "2"
 members = [
     "crates/bsx-core",
+    "crates/bsx-forensics",
     "crates/bsx-py",
 ]
 
 [workspace.package]
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
 license = "Apache-2.0"

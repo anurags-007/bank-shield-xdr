@@ -10,5 +10,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 bsx-core = { path = "../bsx-core" }
+bsx-forensics = { path = "../bsx-forensics" }
 pyo3 = { version = "0.23", features = ["extension-module"] }
 serde_json = "1.0"
+zeroize = "1.8"
