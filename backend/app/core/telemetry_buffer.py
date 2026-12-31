@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.logging import get_logger
+from app.core.logging import get_logger, sanitize_exception_message
 from app.core.security import utc_now
 from app.models.security_analytics import ApiInventory, ApiTelemetry
 from app.security_analytics.api_security import redact_sensitive_dict
@@ -151,7 +151,7 @@ def ensure_telemetry_worker(session_factory) -> None:
                 with session_factory() as db:
                     flush_telemetry_batch(db, max_items=512)
             except Exception as exc:
-                logger.debug("telemetry_flush_skipped", error=str(exc))
+                logger.debug("telemetry_flush_skipped", error=sanitize_exception_message(exc))
 
     th = threading.Thread(target=_loop, name="bankshield-telemetry-flusher", daemon=True)
     th.start()

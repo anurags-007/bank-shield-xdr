@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:2338b717-b84a-4dc4-8d61-a6a6227cd965",
+  "serialNumber": "urn:uuid:1714edfa-377f-4e4e-8a0b-90aa8fd6537d",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-31T10:41:20+00:00",
+    "timestamp": "2026-12-31T14:12:58+00:00",
     "tools": {
       "components": [
         {
@@ -20,7 +20,7 @@
       ]
     },
     "component": {
-      "bom-ref": "36b23771-0303-4230-9723-7823658f549c",
+      "bom-ref": "0e4f1f95-0990-475a-a97c-ce9657aff0a8",
       "type": "application",
       "name": ".",
       "properties": [
@@ -33,52 +33,7 @@
   },
   "components": [
     {
-      "bom-ref": "0e0b9494-810d-44d9-a14b-13842259c1bd",
-      "type": "application",
-      "name": "backend/requirements.txt",
-      "properties": [
-        {
-          "name": "aquasecurity:trivy:Class",
-          "value": "lang-pkgs"
-        },
-        {
-          "name": "aquasecurity:trivy:Type",
-          "value": "pip"
-        }
-      ]
-    },
-    {
-      "bom-ref": "338d1be7-3ba9-48da-bc07-ef07214b1817",
-      "type": "application",
-      "name": "services/rust-security-engine/Cargo.lock",
-      "properties": [
-        {
-          "name": "aquasecurity:trivy:Class",
-          "value": "lang-pkgs"
-        },
-        {
-          "name": "aquasecurity:trivy:Type",
-          "value": "cargo"
-        }
-      ]
-    },
-    {
-      "bom-ref": "78e4a8d5-0f14-4de6-9754-376be1ca8311",
-      "type": "application",
-      "name": "frontend/package-lock.json",
-      "properties": [
-        {
-          "name": "aquasecurity:trivy:Class",
-          "value": "lang-pkgs"
-        },
-        {
-          "name": "aquasecurity:trivy:Type",
-          "value": "npm"
-        }
-      ]
-    },
-    {
-      "bom-ref": "87c468c0-b79b-4fb9-b487-64b17499a751",
+      "bom-ref": "320d632e-ba7c-48f9-b68d-5deb7c859554",
       "type": "application",
       "name": "services/go-telemetry/go.mod",
       "properties": [
@@ -93,7 +48,52 @@
       ]
     },
     {
-      "bom-ref": "bbc01ac1-bf17-4809-91f3-021dd1b59104",
+      "bom-ref": "9ac316b1-2165-44ac-8244-efa5c64d49d9",
+      "type": "application",
+      "name": "services/rust-security-engine/Cargo.lock",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:Class",
+          "value": "lang-pkgs"
+        },
+        {
+          "name": "aquasecurity:trivy:Type",
+          "value": "cargo"
+        }
+      ]
+    },
+    {
+      "bom-ref": "d45bdb39-82a0-431d-9087-1cb0445aa1d3",
+      "type": "application",
+      "name": "frontend/package-lock.json",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:Class",
+          "value": "lang-pkgs"
+        },
+        {
+          "name": "aquasecurity:trivy:Type",
+          "value": "npm"
+        }
+      ]
+    },
+    {
+      "bom-ref": "dbe17389-d6f7-41cd-b571-51598c863c28",
+      "type": "application",
+      "name": "backend/requirements.txt",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:Class",
+          "value": "lang-pkgs"
+        },
+        {
+          "name": "aquasecurity:trivy:Type",
+          "value": "pip"
+        }
+      ]
+    },
+    {
+      "bom-ref": "fd55031f-30b7-45f8-83b1-d4dee361d063",
       "type": "library",
       "name": "",
       "properties": [
@@ -8236,7 +8236,51 @@
   ],
   "dependencies": [
     {
-      "ref": "0e0b9494-810d-44d9-a14b-13842259c1bd",
+      "ref": "0e4f1f95-0990-475a-a97c-ce9657aff0a8",
+      "dependsOn": [
+        "320d632e-ba7c-48f9-b68d-5deb7c859554",
+        "9ac316b1-2165-44ac-8244-efa5c64d49d9",
+        "d45bdb39-82a0-431d-9087-1cb0445aa1d3",
+        "dbe17389-d6f7-41cd-b571-51598c863c28"
+      ]
+    },
+    {
+      "ref": "320d632e-ba7c-48f9-b68d-5deb7c859554",
+      "dependsOn": [
+        "pkg:golang/github.com/anurags-007/bank-shield-xdr/services/go-telemetry"
+      ]
+    },
+    {
+      "ref": "9ac316b1-2165-44ac-8244-efa5c64d49d9",
+      "dependsOn": [
+        "fd55031f-30b7-45f8-83b1-d4dee361d063"
+      ]
+    },
+    {
+      "ref": "d45bdb39-82a0-431d-9087-1cb0445aa1d3",
+      "dependsOn": [
+        "pkg:npm/%40tanstack/react-query@5.108.9",
+        "pkg:npm/%40testing-library/jest-dom@6.9.1",
+        "pkg:npm/%40testing-library/react@16.3.3",
+        "pkg:npm/%40types/cytoscape@3.21.9",
+        "pkg:npm/%40types/react-dom@18.3.7",
+        "pkg:npm/%40types/react@18.3.33",
+        "pkg:npm/%40vitejs/plugin-react@4.7.0",
+        "pkg:npm/autoprefixer@10.7.1",
+        "pkg:npm/cytoscape@3.30.4",
+        "pkg:npm/jsdom@31.3.0",
+        "pkg:npm/lucide-react@0.468.0",
+        "pkg:npm/postcss@8.5.35",
+        "pkg:npm/react-dom@18.3.1",
+        "pkg:npm/react@18.3.1",
+        "pkg:npm/tailwindcss@3.4.19",
+        "pkg:npm/typescript@5.9.3",
+        "pkg:npm/vite@6.4.6",
+        "pkg:npm/vitest@4.1.12"
+      ]
+    },
+    {
+      "ref": "dbe17389-d6f7-41cd-b571-51598c863c28",
       "dependsOn": [
         "pkg:pypi/alembic@1.14.0",
         "pkg:pypi/argon2-cffi@23.1.0",
@@ -8272,51 +8316,7 @@
       ]
     },
     {
-      "ref": "338d1be7-3ba9-48da-bc07-ef07214b1817",
-      "dependsOn": [
-        "bbc01ac1-bf17-4809-91f3-021dd1b59104"
-      ]
-    },
-    {
-      "ref": "36b23771-0303-4230-9723-7823658f549c",
-      "dependsOn": [
-        "0e0b9494-810d-44d9-a14b-13842259c1bd",
-        "338d1be7-3ba9-48da-bc07-ef07214b1817",
-        "78e4a8d5-0f14-4de6-9754-376be1ca8311",
-        "87c468c0-b79b-4fb9-b487-64b17499a751"
-      ]
-    },
-    {
-      "ref": "78e4a8d5-0f14-4de6-9754-376be1ca8311",
-      "dependsOn": [
-        "pkg:npm/%40tanstack/react-query@5.108.9",
-        "pkg:npm/%40testing-library/jest-dom@6.9.1",
-        "pkg:npm/%40testing-library/react@16.3.3",
-        "pkg:npm/%40types/cytoscape@3.21.9",
-        "pkg:npm/%40types/react-dom@18.3.7",
-        "pkg:npm/%40types/react@18.3.33",
-        "pkg:npm/%40vitejs/plugin-react@4.7.0",
-        "pkg:npm/autoprefixer@10.7.1",
-        "pkg:npm/cytoscape@3.30.4",
-        "pkg:npm/jsdom@31.3.0",
-        "pkg:npm/lucide-react@0.468.0",
-        "pkg:npm/postcss@8.5.35",
-        "pkg:npm/react-dom@18.3.1",
-        "pkg:npm/react@18.3.1",
-        "pkg:npm/tailwindcss@3.4.19",
-        "pkg:npm/typescript@5.9.3",
-        "pkg:npm/vite@6.4.6",
-        "pkg:npm/vitest@4.1.12"
-      ]
-    },
-    {
-      "ref": "87c468c0-b79b-4fb9-b487-64b17499a751",
-      "dependsOn": [
-        "pkg:golang/github.com/anurags-007/bank-shield-xdr/services/go-telemetry"
-      ]
-    },
-    {
-      "ref": "bbc01ac1-bf17-4809-91f3-021dd1b59104",
+      "ref": "fd55031f-30b7-45f8-83b1-d4dee361d063",
       "dependsOn": [
         "pkg:cargo/bsx-core@2.1.0",
         "pkg:cargo/bsx-forensics@2.1.0",

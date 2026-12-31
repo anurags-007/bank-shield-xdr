@@ -1,7 +1,7 @@
-# BANK-SHIELD XDR — Installation, Operations & Profile B Readiness Guide (`v1.3.1-profile-a-lab`)
+# BANK-SHIELD XDR — Installation, Operations & Profile B Readiness Guide (`v2.0.0-live-lab-rc.2`)
 
 **Document ID:** `DOC-28`  
-**Covers:** Windows PowerShell Setup, Linux/macOS Bash Setup, One-Command Scripts, Demo Reset & Profile B Readiness
+**Covers:** Windows PowerShell Setup, Linux/macOS Bash Setup, Polyglot Rust/Go Build, Isolated Reporting Deps, & Profile B Readiness
 
 ---
 
@@ -22,13 +22,16 @@
 
 ```powershell
 # 1. Inspect runtime prerequisites, create .venv, install pinned requirements,
-#    generate random safe .env (if absent), apply Alembic 0001 -> 0012,
+#    generate random BOM-free ACL-restricted .env (if absent), apply Alembic 0001 -> 0013,
 #    build frontend bundle, and seed empty DB with synthetic data + ML model:
 .\scripts\setup.ps1
 
 # Optional: automatically start backend (:8000) & frontend (:4173) and check health:
 .\scripts\setup.ps1 -Start
 ```
+
+> [!NOTE]
+> Offline PDF/Excel audit deliverable scripts require optional dependencies separated from the runtime `.venv`. Install `scripts/requirements-reporting.txt` only in a separate reporting environment (`python -m venv .venv-reports && .venv-reports\Scripts\pip install -r scripts\requirements-reporting.txt`) to keep runtime `pip-audit` free of transitive `pillow` `CVE-2026-137940`.
 
 ### Operational Lifecycle Commands (Windows)
 ```powershell
@@ -37,7 +40,7 @@
 .\scripts\stop.ps1          # Stop local processes cleanly via logs/bankshield_pids.json
 .\scripts\backup.ps1        # Create AES-256-GCM encrypted backup
 .\scripts\reset-demo.ps1    # Interactive confirmation (RESET-DEMO) + pre-backup + fresh seed
-.\scripts\verify-release.ps1 # Full gate: Ruff, Bandit, Pytest, Vitest, Vite Build, Ledger, SHA-256
+.\scripts\verify-release.ps1 # Full gate: Ruff, Bandit, Pytest, Vitest, Vite Build, Ledger, SHA-256, Ed25519 signature
 ```
 
 ---
@@ -46,7 +49,7 @@
 
 ```bash
 chmod +x scripts/*.sh
-./scripts/setup.sh          # Prerequisite checks, .venv, pip, Alembic 0001->0012, npm build, safe .env
+./scripts/setup.sh          # Prerequisite checks, .venv, pip, Alembic 0001->0013, npm build, safe .env
 ./scripts/setup.sh --start  # Setup + launch + healthcheck
 ./scripts/healthcheck.sh
 ./scripts/reset-demo.sh     # Requires interactive RESET-DEMO confirmation (or --yes)
@@ -56,9 +59,9 @@ chmod +x scripts/*.sh
 ---
 
 ## 4. Clean-Room Verification Record (`scripts/verify_clean_install.py`)
-Executed in an isolated temporary directory excluding `.venv`, `node_modules`, `.db`, `data/`, and `mlruns/`:
-- Full Alembic `20261225_0001` -> `20261225_0012` upgrade from empty SQLite file succeeded.
-- `seed_rbac_and_users`, `generate_synthetic_dataset("micro")`, `train_and_evaluate_suite`, `create_encrypted_backup`, `run_full_application_recovery_drill`, `reconcile_ledger`, and Ed25519 signature check all succeeded (`dr_passed: true`, `dr_rto_s: 0.265`, `ledger_delta_paise: 0`).
+Executed in an isolated temporary directory excluding `.venv`, `.venv-reports`, `node_modules`, `.db`, `data/`, and `mlruns/`:
+- Full Alembic `20261225_0001` -> `20261230_0013` upgrade from empty SQLite file succeeded (encrypting MFA secrets with AES-256-GCM under DPAPI / local KEK).
+- `seed_rbac_and_users`, `generate_synthetic_dataset("micro")`, `train_and_evaluate_suite`, `create_encrypted_backup`, `run_full_application_recovery_drill`, `reconcile_ledger`, and Ed25519 signature check all succeeded (`dr_passed: true`, `dr_rto_s: 0.419`, `ledger_delta_paise: 0`).
 - **Authenticated Operational Telemetry (`v1.3.1-profile-a-lab`):** Prometheus `GET /metrics` requires `system:read` authentication, and live SIEM streaming uses short-lived single-use `POST /api/v1/siem/stream-ticket` tickets rather than query-string JWTs.
 
 ---

@@ -100,7 +100,7 @@ nav:
       - Mule Graph & AML Guide: 10-graph-mule-aml-and-neo4j.md
       - Banking Use-Case Catalog: 32-banking-use-cases.md
   - Security & Audits:
-      - v2.0.0-live-lab-rc.1 Audit Report: 43-v3-security-audit-and-live-ops-report.md
+      - v2.0.0-live-lab-rc.2 Audit Report: 43-v3-security-audit-and-live-ops-report.md
       - Rust Security Hardening Report: 42-rust-security-hardening-report.md
       - Polyglot Rust & Go Architecture: 41-polyglot-rust-go-architecture-and-benchmark-report.md
       - Phase 17A Crypto & KMS Report: 40-phase17a-crypto-and-kms-report.md

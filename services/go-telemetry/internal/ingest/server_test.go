@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -126,5 +128,111 @@ func TestGoIngestAuthBackpressureSSRFAndDLQ(t *testing.T) {
 	hRate.ServeHTTP(w2, r2)
 	if w2.Code != http.StatusTooManyRequests {
 		t.Fatalf("expected 429 on second request from same IP with different source port, got %d", w2.Code)
+	}
+}
+
+type flakyForwarder struct {
+	fail      atomic.Bool
+	delivered sync.Map
+	count     atomic.Int64
+}
+
+func (f *flakyForwarder) Forward(_ context.Context, ev telemetry.Event) error {
+	if f.fail.Load() {
+		return errors.New("backend temporarily down: Bearer secret_token_xyz")
+	}
+	f.delivered.Store(ev.EventID, true)
+	f.count.Add(1)
+	return nil
+}
+
+func TestGoConfigRetryValidationCGNATAndRecoveryRace(t *testing.T) {
+	badCfg := config.DefaultConfig()
+	badCfg.IngestToken = "test-ingest-token-at-least-16-chars"
+	badCfg.MaxRetries = -1
+	if err := badCfg.Validate(); err == nil {
+		t.Fatal("expected invalid negative MaxRetries rejection")
+	}
+	if err := config.ValidateForwardURL("https://100.64.0.5/ingest", true); err == nil {
+		t.Fatal("expected CGNAT SSRF rejection")
+	}
+	if err := config.ValidateForwardURL("https://ok.example\\@127.0.0.1/x", false); err == nil {
+		t.Fatal("expected backslash URL rejection")
+	}
+
+	// Simulate outage -> durable WAL write -> collector restart -> backend recovery
+	dir := t.TempDir()
+	sp1, err := spool.NewDurableSpool(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fwd := &flakyForwarder{}
+	fwd.fail.Store(true)
+
+	cfg := config.DefaultConfig()
+	cfg.IngestToken = "test-ingest-token-at-least-16-chars"
+	cfg.SpoolDir = dir
+	cfg.QueueCapacity = 8
+	cfg.WorkerCount = 2
+	cfg.MaxRetries = 1
+
+	srv1, err := NewServer(cfg, sp1, fwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx1, cancel1 := context.WithCancel(context.Background())
+	srv1.StartWorkers(ctx1)
+
+	var wg sync.WaitGroup
+	h1 := srv1.Handler()
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			payload := `{"event_id":"restart-evt-` + string(rune('a'+idx)) + `","summary":"Bearer tok123 failed"}`
+			req := httptest.NewRequest(http.MethodPost, "/ingest", strings.NewReader(payload))
+			req.Header.Set("Authorization", "Bearer "+cfg.IngestToken)
+			rec := httptest.NewRecorder()
+			h1.ServeHTTP(rec, req)
+		}(i)
+	}
+	// Exercise concurrent shutdown under active load for race safety
+	time.Sleep(15 * time.Millisecond)
+	cancel1()
+	srv1.Shutdown()
+	wg.Wait()
+
+	// Ensure WAL retained buffered events safely across outage/shutdown
+	pending, err := sp1.ReplayWAL()
+	if err != nil || len(pending) == 0 {
+		t.Fatalf("expected persisted WAL events on outage, err=%v len=%d", err, len(pending))
+	}
+
+	// Restart collector with backend recovered
+	fwd.fail.Store(false)
+	sp2, err := spool.NewDurableSpool(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv2, err := NewServer(cfg, sp2, fwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	replayed, rErr := srv2.ReplayPendingFromSpool(ctx2)
+	if rErr != nil || replayed == 0 {
+		t.Fatalf("expected WAL replay > 0, got replayed=%d err=%v", replayed, rErr)
+	}
+	srv2.StartWorkers(ctx2)
+	time.Sleep(120 * time.Millisecond)
+	cancel2()
+	srv2.Shutdown()
+
+	if int(fwd.count.Load()) != replayed {
+		t.Fatalf("expected %d recovered events forwarded, got %d", replayed, fwd.count.Load())
+	}
+	lastID, cnt, chkErr := sp2.ReadCheckpoint()
+	if chkErr != nil || lastID == "" || cnt == 0 {
+		t.Fatalf("expected persisted checkpoint after recovery, got id=%q cnt=%d err=%v", lastID, cnt, chkErr)
 	}
 }

@@ -13,7 +13,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
 from app.core.database import SessionLocal
-from app.core.logging import configure_logging, get_logger
+from app.core.logging import configure_logging, get_logger, sanitize_exception_message
 from app.core.middleware import CorrelationAndSecurityMiddleware
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
 from app.core.telemetry_buffer import ensure_telemetry_worker, flush_telemetry_batch
@@ -40,7 +40,7 @@ async def lifespan(_: FastAPI):
             with SessionLocal() as s:
                 flush_telemetry_batch(s, max_items=4096)
         except Exception as exc:
-            logger.debug("telemetry_shutdown_flush_skipped", error=str(exc))
+            logger.debug("telemetry_shutdown_flush_skipped", error=sanitize_exception_message(exc))
     logger.info("bankshield_shutdown")
 
 
@@ -89,6 +89,26 @@ def create_app() -> FastAPI:
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         corr_id = getattr(request.state, "correlation_id", "unknown")
+        safe_errors = []
+        for err in jsonable_encoder(exc.errors()):
+            if isinstance(err, dict):
+                loc_str = ".".join(str(p).lower() for p in (err.get("loc") or ()))
+                if any(
+                    tok in loc_str
+                    for tok in (
+                        "password",
+                        "secret",
+                        "token",
+                        "totp",
+                        "code",
+                        "pin",
+                        "key",
+                        "credential",
+                        "authorization",
+                    )
+                ):
+                    err = {k: v for k, v in err.items() if k != "input"}
+            safe_errors.append(err)
         return JSONResponse(
             status_code=422,
             content={
@@ -96,7 +116,7 @@ def create_app() -> FastAPI:
                     "code": "VALIDATION_ERROR",
                     "message": "Request payload failed schema validation.",
                     "correlation_id": corr_id,
-                    "details": jsonable_encoder(exc.errors()),
+                    "details": safe_errors,
                 }
             },
         )

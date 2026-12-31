@@ -103,6 +103,34 @@ func (s *DurableSpool) ReplayWAL() ([]telemetry.Event, error) {
 	return events, sc.Err()
 }
 
+// ReadCheckpoint loads persisted last processed event ID and counter if present.
+func (s *DurableSpool) ReadCheckpoint() (string, uint64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	raw, err := os.ReadFile(s.chkPath)
+	if err != nil {
+		return "", 0, err
+	}
+	var payload struct {
+		LastEventID string `json:"last_event_id"`
+		Processed   uint64 `json:"processed"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return "", 0, err
+	}
+	return payload.LastEventID, payload.Processed, nil
+}
+
+// ClearWAL truncates/removes the WAL file after clean startup recovery compaction.
+func (s *DurableSpool) ClearWAL() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := os.Remove(s.walPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
 // SaveCheckpoint atomically persists the last processed event ID.
 func (s *DurableSpool) SaveCheckpoint(lastEventID string, count uint64) error {
 	payload, err := json.Marshal(map[string]any{
@@ -112,6 +140,31 @@ func (s *DurableSpool) SaveCheckpoint(lastEventID string, count uint64) error {
 	if err != nil {
 		return err
 	}
+	return s.writeAtomic(s.chkPath, payload)
+}
+
+// SaveWinlogCheckpoints atomically persists Windows Event Log channel record checkpoints.
+func (s *DurableSpool) SaveWinlogCheckpoints(checkpoints map[string]int64) error {
+	payload, err := json.Marshal(checkpoints)
+	if err != nil {
+		return err
+	}
+	return s.writeAtomic(filepath.Join(s.dir, "winlog_checkpoint.json"), payload)
+}
+
+// LoadWinlogCheckpoints reads Windows Event Log channel record checkpoints if present.
+func (s *DurableSpool) LoadWinlogCheckpoints() map[string]int64 {
+	out := map[string]int64{}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	raw, err := os.ReadFile(filepath.Join(s.dir, "winlog_checkpoint.json")) // #nosec G304 -- fixed filename inside spool dir
+	if err == nil {
+		_ = json.Unmarshal(raw, &out)
+	}
+	return out
+}
+
+func (s *DurableSpool) writeAtomic(targetPath string, payload []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tmp, err := os.CreateTemp(s.dir, "chk-*.tmp")
@@ -134,5 +187,5 @@ func (s *DurableSpool) SaveCheckpoint(lastEventID string, count uint64) error {
 		return err
 	}
 	_ = os.Chmod(tmpName, 0o600)
-	return os.Rename(tmpName, s.chkPath)
+	return os.Rename(tmpName, targetPath)
 }

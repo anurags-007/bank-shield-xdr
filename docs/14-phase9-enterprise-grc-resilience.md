@@ -13,7 +13,7 @@
 | `RBI_CYBER_SEC` | RBI Cyber Security Framework in Banks | Reserve Bank of India | `https://rbi.org.in` |
 | `RBI_FRAUD_2024` | RBI Master Directions on Fraud Risk Management in Commercial Banks & AIFIs (July 2024) | Reserve Bank of India | `https://rbi.org.in/Scripts/BS_ViewMasterDirections.aspx` |
 | `CERT_IN_2022` | CERT-In Cyber Security Directions No. 20(3)/2022-CERT-In (April 28, 2022 — 6h reporting, 180-day log retention) | CERT-In (MeitY) | `https://www.cert-in.org.in` |
-| `DPDP_2023` | Digital Personal Data Protection Act, 2023 | MeitY, Government of India | `https://www.meity.gov.in/writereaddata/files/Digital%20Personal%20Data%20Protection%20Act%2C%202023.pdf` |
+| `DPDP_2023` | Digital Personal Data Protection Act, 2023 | MeitY, Government of India | `https://www.meity.gov.in/content/digital-personal-data-protection-act-2023` |
 | `ISO_27001_2022` | ISO/IEC 27001:2022 & ISO/IEC 27002:2022 | ISO/IEC | Laboratory technical mapping |
 | `NIST_CSF_2_0` | NIST Cybersecurity Framework 2.0 | NIST | `https://www.nist.gov/cyberframework` |
 | `NIST_800_53_R5` | NIST SP 800-53 Rev. 5 | NIST | `https://csrc.nist.gov` |

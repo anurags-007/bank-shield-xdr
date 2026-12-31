@@ -215,3 +215,148 @@ def test_mfa_malformed_key_id_audit_isolation_and_seed_stdout_safety(
     res = seed_rbac_and_users(db_session)
     assert "generated_password" not in res
     assert "ephemeral_credential_initialized" in res
+
+
+def test_ssrf_cgnat_transition_ipv6_proxy_and_openbao_hardening(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.config import get_settings
+    from app.core.kms import KmsConfigurationError, OpenBaoTransitProvider
+
+    # 1. CGNAT (RFC 6598) & IPv6 transition/mapped/control-char bypasses blocked
+    for bad_url in (
+        "https://100.64.0.1/feed",
+        "https://[2002:0a00:0001::1]/feed",
+        "https://[64:ff9b::127.0.0.1]/feed",
+        "https://[::ffff:169.254.169.254]/latest/meta-data",
+        "https://feodotracker.abuse.ch\\@evil.example/x",
+        "https://user:pass@feodotracker.abuse.ch/x",
+        "https://feodotracker.abuse.ch/\nx",
+    ):
+        ok, _, rebuilt = build_validated_external_url(bad_url, resolve_dns=False)
+        assert ok is False and rebuilt is None, f"Expected block for {bad_url}"
+
+    # 2. Non-loopback external SIEM endpoint must use HTTPS
+    http_cfg = IntegrationConfiguration(
+        integration_type="WAZUH",
+        name="wazuh-cleartext-test",
+        endpoint_url="http://wazuh.sim.invalid:443",
+        auth_mode="ENV_BEARER",
+        verify_tls=True,
+        is_enabled=True,
+    )
+    assert WazuhAdapter.check_health(http_cfg)["status"] == "BLOCKED_SSRF_GUARD"
+
+    # 3. OpenBao blocks metadata target & isolates proxy environment vars
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("OPENBAO_ADDR", "https://metadata.google.internal:8200")
+    monkeypatch.setenv("OPENBAO_TOKEN", "scoped-non-root-token")
+    with pytest.raises(KmsConfigurationError):
+        OpenBaoTransitProvider()
+
+    monkeypatch.setenv("OPENBAO_ADDR", "https://vault.bankshield.internal:8200")
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9999")
+    prov = OpenBaoTransitProvider()
+    with prov._client() as cli:
+        # trust_env=False guarantees no env proxy mounts are installed
+        assert not cli._mounts
+
+    # 4. /operations-status rejects arbitrary path in go_collector_health_url
+    settings = get_settings()
+    monkeypatch.setattr(settings, "go_collector_health_url", "http://127.0.0.1:8090/admin")
+    tok = client.post(
+        "/api/v1/auth/login",
+        json={"email": "soc.admin@bankshield.local", "password": "TestSynthetic!Password#2026"},
+    ).json()["access_token"]
+    ops = client.get(
+        "/api/v1/system/operations-status", headers={"Authorization": f"Bearer {tok}"}
+    )
+    assert ops.status_code == 200
+    assert ops.json()["go_collector"]["status"] == "INVALID_URL"
+
+
+def test_re2_rust_parity_missing_native_fallback_and_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import bankshield_rust_engine as bsx
+
+    # Differential parity: 2 unbounded quantifiers rejected identically in Rust & Python RE2
+    with pytest.raises(RuleParseError):
+        safe_compile_regex(".*.*x")
+    with pytest.raises(ValueError):
+        bsx.regex_validate_safe(".*.*x")
+
+    # Even with native Rust engine explicitly disabled, RE2 runs safely with no Python backtracking
+    monkeypatch.setenv("USE_RUST_DETECTION_ENGINE", "false")
+    with pytest.raises(RuleParseError):
+        evaluate_condition(
+            {"summary": "aaaa"},
+            {"field": "summary", "op": "regex", "value": "(a+)+"},
+        )
+    assert (
+        evaluate_condition(
+            {"summary": "Detected BRUTE spray"},
+            {"field": "summary", "op": "regex", "value": r"(?:brute|spray).*"},
+        )
+        is True
+    )
+
+
+def test_secret_logging_redaction_and_live_mode_isolation(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.audit import verify_audit_chain
+    from app.core.config import Settings, get_settings
+    from app.core.logging import sanitize_exception_message, sanitize_log_text
+    from app.core.mfa_crypto import encrypt_mfa_secret
+
+    raw = "postgresql+psycopg://bankshield:SuperSecretPw99@db:5432/app Bearer eyJsecret.jwt.sig"
+    scrubbed = sanitize_log_text(raw)
+    assert "SuperSecretPw99" not in scrubbed
+    assert "eyJsecret" not in scrubbed
+    exc_summary = sanitize_exception_message(RuntimeError("token=secret123 path=/var/x"))
+    assert "secret123" not in exc_summary and exc_summary == "RuntimeError"
+
+    # HTTP 422 must omit raw user password input from error details
+    bad_login = client.post("/api/v1/auth/login", json={"email": "not-an-email", "password": "P"})
+    assert bad_login.status_code == 422
+    assert '"input": "P"' not in bad_login.text
+
+    # LIVE operating mode automatically forces simulation_mode=False & blocks /simulation/generate
+    live_cfg = Settings(operating_mode="LIVE", simulation_mode=True)
+    assert live_cfg.simulation_mode is False
+
+    settings = get_settings()
+    orig_op = settings.operating_mode
+    orig_sim = settings.simulation_mode
+    monkeypatch.setattr(settings, "operating_mode", "LIVE")
+    monkeypatch.setattr(settings, "simulation_mode", False)
+    try:
+        tok = client.post(
+            "/api/v1/auth/login",
+            json={"email": "soc.admin@bankshield.local", "password": "TestSynthetic!Password#2026"},
+        ).json()["access_token"]
+        r_sim = client.post(
+            "/api/v1/simulation/generate",
+            json={"profile": "micro", "seed": 1},
+            headers={"Authorization": f"Bearer {tok}"},
+        )
+        assert r_sim.status_code == 403
+    finally:
+        monkeypatch.setattr(settings, "operating_mode", orig_op)
+        monkeypatch.setattr(settings, "simulation_mode", orig_sim)
+
+    # CodeQL Alert #5 factual verification: password is Argon2id, MFA encrypted AES-GCM, audit valid
+    adm = db_session.execute(
+        select(User).where(User.email == "soc.admin@bankshield.local")
+    ).scalar_one()
+    assert adm.password_hash.startswith("$argon2id$")
+    adm.mfa_secret = encrypt_mfa_secret(
+        db_session,
+        user_id=adm.id,
+        plaintext_secret="JBSWY3DPEHPK3PXP",
+        actor_user_id=adm.id,
+        actor_email=adm.email,
+    )
+    assert adm.mfa_secret.startswith("mfa:v1:")
+    assert verify_audit_chain(db_session)["valid"] is True

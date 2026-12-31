@@ -79,39 +79,53 @@ def operations_status(
         parsed_go = urlparse(settings.go_collector_health_url.strip())
         go_host = (parsed_go.hostname or "").lower()
         go_port = parsed_go.port
+        go_path = parsed_go.path or "/healthz"
         is_safe_loopback = (
             parsed_go.scheme in {"http", "https"}
             and go_host in {"127.0.0.1", "::1", "localhost"}
             and (go_port is not None and go_port >= 1024)
+            and go_path in {"/healthz", "/health", "/readyz"}
+            and not parsed_go.query
+            and not parsed_go.fragment
             and not parsed_go.username
             and not parsed_go.password
+            and "\\" not in settings.go_collector_health_url
         )
         if not is_safe_loopback:
             go_status = "INVALID_URL"
         else:
-            health_path = parsed_go.path or "/healthz"
-            safe_health_url = f"{parsed_go.scheme}://127.0.0.1:{go_port}{health_path}"
+            pinned_host = "[::1]" if go_host == "::1" else "127.0.0.1"
+            safe_health_url = f"{parsed_go.scheme}://{pinned_host}:{go_port}{go_path}"
             try:
                 with httpx.Client(
                     timeout=1.5, follow_redirects=False, trust_env=False, verify=True
                 ) as client:
-                    r = client.get(safe_health_url)
-                    if r.status_code == 200:
-                        go_status = "LIVE_VERIFIED"
-                        raw_details = r.json()
-                        if isinstance(raw_details, dict):
-                            allowed_go_keys = (
-                                "status",
-                                "queue_depth",
-                                "spool_pending",
-                                "forwarded",
-                                "dlq_count",
-                            )
-                            go_details = {
-                                k: raw_details[k] for k in allowed_go_keys if k in raw_details
-                            }
-                    else:
-                        go_status = "DEGRADED"
+                    with client.stream("GET", safe_health_url) as r:
+                        if r.status_code == 200:
+                            chunks: list[bytes] = []
+                            total = 0
+                            for ch in r.iter_bytes():
+                                total += len(ch)
+                                if total > 65536:
+                                    raise ValueError(
+                                        "Collector health response exceeded 64 KiB cap."
+                                    )
+                                chunks.append(ch)
+                            go_status = "LIVE_VERIFIED"
+                            raw_details = json.loads(b"".join(chunks).decode("utf-8"))
+                            if isinstance(raw_details, dict):
+                                allowed_go_keys = (
+                                    "status",
+                                    "queue_depth",
+                                    "spool_pending",
+                                    "forwarded",
+                                    "dlq_count",
+                                )
+                                go_details = {
+                                    k: raw_details[k] for k in allowed_go_keys if k in raw_details
+                                }
+                        else:
+                            go_status = "DEGRADED"
             except Exception:
                 go_status = "DISCONNECTED"
 

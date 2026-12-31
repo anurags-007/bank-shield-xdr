@@ -121,7 +121,10 @@ class Settings(BaseSettings):
         return alg
 
     @model_validator(mode="after")
-    def validate_jwt_key_material(self) -> "Settings":
+    def validate_operating_mode_and_jwt_keys(self) -> "Settings":
+        # Strictly isolate LIVE operating mode from synthetic/simulation execution
+        if self.operating_mode == "LIVE":
+            object.__setattr__(self, "simulation_mode", False)
         if self.jwt_algorithm == "RS256":
             priv = self.jwt_private_key_pem.strip()
             pub = self.jwt_public_key_pem.strip()

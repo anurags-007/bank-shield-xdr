@@ -2,11 +2,12 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.banking.schemas import GenerateDatasetRequest
 from app.banking.synthetic_generator import PROFILES, generate_synthetic_dataset
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
 
@@ -38,6 +39,12 @@ def run_synthetic_generation(
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("simulation:run"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
+    settings = get_settings()
+    if settings.operating_mode == "LIVE" or not settings.simulation_mode:
+        raise HTTPException(
+            status_code=403,
+            detail="Synthetic dataset generation is disabled in LIVE operating mode.",
+        )
     corr_id = getattr(request.state, "correlation_id", "unknown")
     return generate_synthetic_dataset(
         db,

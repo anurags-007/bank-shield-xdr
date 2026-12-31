@@ -64,7 +64,8 @@ if (-not (Test-Path $EnvPath)) {
     $EnvContent = $EnvContent -replace "DATABASE_URL=postgresql\+psycopg://.*", "# Local SQLite Profile A default`nDATABASE_URL=sqlite:///./data/bankshield_xdr.db"
     $EnvContent = $EnvContent -replace "CHANGE_ME_GENERATE_AT_LEAST_64_RANDOM_CHARACTERS_HERE", $RandJwt
     $EnvContent = $EnvContent -replace "CHANGE_ME_SYNTHETIC_DEV_PASSWORD", $RandAdminPass
-    Set-Content -Path $EnvPath -Value $EnvContent -Encoding UTF8
+    [System.IO.File]::WriteAllText($EnvPath, $EnvContent, [System.Text.UTF8Encoding]::new($false))
+    & icacls $EnvPath /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
     Write-Host "[setup] Generated initial local admin synthetic password in .env (SEED_DEFAULT_PASSWORD)."
 } else {
     Write-Host "[setup] Preserving existing .env configuration."

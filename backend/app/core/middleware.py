@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl
 import structlog
 
 from app.core.config import get_settings
-from app.core.logging import get_logger
+from app.core.logging import get_logger, sanitize_exception_message
 from app.core.telemetry_buffer import enqueue_api_telemetry
 
 logger = get_logger("bankshield.middleware")
@@ -210,4 +210,4 @@ class CorrelationAndSecurityMiddleware:
                     query_params=q_params,
                 )
             except Exception as exc:
-                logger.debug("api_telemetry_skipped", error=str(exc))
+                logger.debug("api_telemetry_skipped", error=sanitize_exception_message(exc))

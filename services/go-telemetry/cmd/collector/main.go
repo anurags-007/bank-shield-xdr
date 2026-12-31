@@ -2,8 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -15,10 +14,12 @@ import (
 	"github.com/anurags-007/bank-shield-xdr/services/go-telemetry/internal/config"
 	"github.com/anurags-007/bank-shield-xdr/services/go-telemetry/internal/ingest"
 	"github.com/anurags-007/bank-shield-xdr/services/go-telemetry/internal/spool"
+	"github.com/anurags-007/bank-shield-xdr/services/go-telemetry/internal/telemetry"
 	"github.com/anurags-007/bank-shield-xdr/services/go-telemetry/internal/winlog"
 )
 
 func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	cfg := config.DefaultConfig()
 	if v := os.Getenv("BSX_GO_LISTEN"); v != "" {
 		cfg.ListenAddr = v
@@ -34,20 +35,27 @@ func main() {
 
 	sp, err := spool.NewDurableSpool(cfg.SpoolDir)
 	if err != nil {
-		log.Fatalf("spool init failed: %v", err)
+		logger.Error("spool init failed", "error", telemetry.SanitizeText(err.Error(), 200))
+		os.Exit(1)
 	}
 	fwd := ingest.NewHTTPForwarder(cfg.ForwardURL, cfg.ForwardToken, cfg.ForwardTimeout)
 	srv, err := ingest.NewServer(cfg, sp, fwd)
 	if err != nil {
-		log.Fatalf("config validation failed: %v", err)
+		logger.Error("config validation failed", "error", telemetry.SanitizeText(err.Error(), 200))
+		os.Exit(1)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if replayed, rErr := srv.ReplayPendingFromSpool(ctx); rErr != nil {
+		logger.Warn("wal replay warning", "error", telemetry.SanitizeText(rErr.Error(), 200))
+	} else if replayed > 0 {
+		logger.Info("replayed buffered WAL events", "count", replayed)
+	}
 	srv.StartWorkers(ctx)
 
 	if chEnv := strings.TrimSpace(os.Getenv("BSX_WINLOG_CHANNELS")); chEnv != "" {
-		go runWinlogLoop(ctx, srv, strings.Split(chEnv, ","), cfg.SpoolDir)
+		go runWinlogLoop(ctx, logger, srv, sp, strings.Split(chEnv, ","))
 	}
 
 	httpSrv := &http.Server{
@@ -60,9 +68,10 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("bsx-go-telemetry listening on %s", cfg.ListenAddr)
+		logger.Info("bsx-go-telemetry listening", "addr", telemetry.SanitizeText(cfg.ListenAddr, 64))
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("http server error: %v", err)
+			logger.Error("http server error", "error", telemetry.SanitizeText(err.Error(), 200))
+			os.Exit(1)
 		}
 	}()
 
@@ -73,12 +82,8 @@ func main() {
 	srv.Shutdown()
 }
 
-func runWinlogLoop(ctx context.Context, srv *ingest.Server, channels []string, spoolDir string) {
-	ckptPath := filepath.Join(filepath.Clean(spoolDir), "winlog_checkpoint.json")
-	checkpoints := map[string]int64{}
-	if raw, err := os.ReadFile(ckptPath); err == nil { // #nosec G304 G703 -- fixed filename inside validated spoolDir
-		_ = json.Unmarshal(raw, &checkpoints)
-	}
+func runWinlogLoop(ctx context.Context, logger *slog.Logger, srv *ingest.Server, sp *spool.DurableSpool, channels []string) {
+	checkpoints := sp.LoadWinlogCheckpoints()
 	poll := func() {
 		updated := false
 		for _, ch := range channels {
@@ -88,13 +93,13 @@ func runWinlogLoop(ctx context.Context, srv *ingest.Server, channels []string, s
 			}
 			events, maxID, err := winlog.ReadChannelEvents(ctx, ch, checkpoints[ch], 25)
 			if err != nil {
-				log.Printf("winlog poll error: %v", err)
+				logger.Warn("winlog poll error", "channel", telemetry.SanitizeText(ch, 80), "error", telemetry.SanitizeText(err.Error(), 200))
 				continue
 			}
 			enqueuedAll := true
 			for _, ev := range events {
 				if _, err := srv.Enqueue(ev); err != nil {
-					log.Printf("winlog enqueue error: %v", err)
+					logger.Warn("winlog enqueue error", "error", telemetry.SanitizeText(err.Error(), 200))
 					enqueuedAll = false
 					break
 				}
@@ -105,8 +110,8 @@ func runWinlogLoop(ctx context.Context, srv *ingest.Server, channels []string, s
 			}
 		}
 		if updated {
-			if data, err := json.Marshal(checkpoints); err == nil {
-				_ = os.WriteFile(ckptPath, data, 0o600) // #nosec G304 G703 -- fixed filename inside validated spoolDir
+			if err := sp.SaveWinlogCheckpoints(checkpoints); err != nil {
+				logger.Warn("winlog checkpoint save failed", "error", telemetry.SanitizeText(err.Error(), 200))
 			}
 		}
 	}

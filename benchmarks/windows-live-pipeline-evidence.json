@@ -1,5 +1,5 @@
 {
-  "verified_at_utc": "2026-12-31T10:40:33.517572+00:00",
+  "verified_at_utc": "2026-12-31T14:00:24.699380+00:00",
   "operating_mode": "LIVE",
   "data_provenance": "LIVE_TELEMETRY_ONLY",
   "rust_engine": {
@@ -12,47 +12,47 @@
     "status": "LIVE_VERIFIED",
     "details": {
       "status": "ok",
-      "queue_depth": 28
+      "queue_depth": 17
     }
   },
-  "ingested_events_count": 6,
+  "ingested_events_count": 17,
   "channels_collected": [
     "Application",
     "System"
   ],
-  "e2e_collection_to_storage_ms": 778.07,
+  "e2e_collection_to_storage_ms": 846.83,
   "winlog_checkpoint": {
-    "Application": 17437,
-    "System": 48318
+    "Application": 17448,
+    "System": 48389
   },
-  "collector_restart_events_before": 6,
-  "collector_restart_events_after": 29,
+  "collector_restart_events_before": 17,
+  "collector_restart_events_after": 88,
   "collector_restart_no_replay_duplicates": true,
   "sample_persisted_events_sanitized": [
     {
-      "id": "1c40aba3-5316-488a-b1ed-b40822f3cc95",
-      "event_type": "WIN_EVT_16394",
+      "id": "8a0ca3b9-750b-4ebd-b059-8a72e0527b98",
+      "event_type": "WIN_EVT_566",
       "source_type": null,
       "severity": "INFO",
-      "occurred_at": "2026-12-31T10:40:26.194333"
+      "occurred_at": "2026-12-31T14:00:17.087772"
     },
     {
-      "id": "bc39114d-2677-49d0-a09a-6561d543b38e",
-      "event_type": "WIN_EVT_16384",
+      "id": "8a80ed85-bca7-4088-ab05-8f7fefb5b3c7",
+      "event_type": "WIN_EVT_5",
       "source_type": null,
       "severity": "INFO",
-      "occurred_at": "2026-12-31T10:40:26.181604"
+      "occurred_at": "2026-12-31T14:00:17.048987"
     },
     {
-      "id": "250fdc3e-a7fb-4e46-bbc0-ccb40f4f2598",
-      "event_type": "WIN_EVT_16394",
+      "id": "74182083-98b5-4f8a-87ee-68d9dfa3b242",
+      "event_type": "WIN_EVT_1",
       "source_type": null,
       "severity": "INFO",
-      "occurred_at": "2026-12-31T10:40:26.156940"
+      "occurred_at": "2026-12-31T14:00:17.031305"
     }
   ],
   "go_collector_disconnected_status": "DISCONNECTED",
-  "events_before_disconnect": 29,
-  "events_after_disconnect": 29,
+  "events_before_disconnect": 88,
+  "events_after_disconnect": 88,
   "zero_fake_events_when_disconnected": true
 }
