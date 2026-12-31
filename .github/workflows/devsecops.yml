@@ -33,7 +33,7 @@ jobs:
           if [ -f backend/requirements-dev.txt ]; then pip install -r backend/requirements-dev.txt; fi
           pip install pip-audit==2.10.1 maturin==1.8.3
       - name: Setup Rust stable for bsx-py
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Build & install bankshield_rust_engine wheel
         run: |
           cd services/rust-security-engine
@@ -100,7 +100,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Setup Rust stable
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
       - name: Verify Rust formatting, Clippy, and unit tests

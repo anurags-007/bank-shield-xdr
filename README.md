@@ -4,149 +4,197 @@
 
 <h1 align="center">BANK-SHIELD XDR</h1>
 <p align="center">
-  <strong>AI-Powered Banking Cyber Defense &amp; Fraud Intelligence Platform</strong><br/>
+  <strong>Polyglot Cybersecurity &amp; Banking Fraud Intelligence Platform</strong><br/>
   <em>Detect. Correlate. Investigate. Protect.</em>
 </p>
 
 <p align="center">
-  <code>Release: v1.3.1-profile-a-lab</code> · <code>License: Apache-2.0</code> · <code>Profile A: LIVE_LAB_VERIFIED</code> · <code>Profile B: BLOCKED / Blueprint Ready</code>
+  <a href="https://github.com/anurags-007/bank-shield-xdr/actions/workflows/devsecops.yml"><img src="https://github.com/anurags-007/bank-shield-xdr/actions/workflows/devsecops.yml/badge.svg?branch=main" alt="DevSecOps CI" /></a>
+  <a href="https://github.com/anurags-007/bank-shield-xdr/releases/tag/v2.0.0-live-lab-rc.1"><img src="https://img.shields.io/badge/release-v2.0.0--live--lab--rc.1-blue" alt="Latest Release" /></a>
+  <a href="https://github.com/anurags-007/bank-shield-xdr/releases/tag/v1.3.1-profile-a-lab"><img src="https://img.shields.io/badge/stable-v1.3.1--profile--a--lab-green" alt="Stable Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-lightgrey" alt="License: Apache-2.0" /></a>
 </p>
 
 > [!WARNING]
-> **Laboratory & Synthetic-Data Notice:** BANK-SHIELD XDR is an **AI-assisted banking cybersecurity and fraud intelligence laboratory operating strictly on synthetic banking data and isolated laboratory telemetry**. It never connects to live payment switches (UPI/NPCI/SWIFT), core banking networks, or real customer PII. No RBI, CERT-In, DPDP, PCI DSS, ISO/IEC 27001 certification, independent third-party penetration test, or production banking readiness is claimed.
-
-> [!IMPORTANT]
-> **Security Patch Release (`v1.3.1-profile-a-lab`):** Users of `v1.0.0-profile-a-lab` through `v1.3.0-profile-a-lab` should upgrade to `v1.3.1-profile-a-lab` (`14` remediated security items across MFA step-up, single-use SSE stream tickets, SSRF egress pinning, scoped transaction idempotency, int64 balance/reversal locking, SIEM ReDoS guards, forensic plaintext wipe, and ASGI middleware CSP/body caps). See [`release/ADVISORY_v1.3.1.md`](release/ADVISORY_v1.3.1.md) and [`docs/37-final-security-assessment.md`](docs/37-final-security-assessment.md).
+> **Laboratory & Research Scope Notice:** BANK-SHIELD XDR (`v2.0.0-live-lab-rc.1`) is a cybersecurity and banking fraud intelligence **laboratory platform**. It never connects to live payment switches (UPI/NPCI/SWIFT), core banking networks, or real customer PII. **Profile A** verifies live local Windows telemetry (`Application` & `System` Event Logs) alongside replay and synthetic banking simulation, whereas external enterprise integrations (`OpenBao`, `Keycloak`, `Wazuh`, `OpenSearch`, `Neo4j`, `Suricata`, `Zeek`) remain unverified live (`BLOCKED`) on the local host. No production banking readiness or regulatory certification is claimed.
 
 ---
 
 ## 1. Project Overview & Problem Statement
 
-Modern financial cybercrime spans both **cyber infrastructure** (credential stuffing, impossible travel, BOLA/IDOR API abuse, rogue endpoint execution, C2 traffic) and **core payment operations** (new beneficiary cooling-period abuse, rapid IMPS/UPI velocity, Maker-Checker bypass attempts, multi-hop mule networks). Traditional deployments trap these signals inside separate tools: SIEMs lack ledger balances and beneficiary timelines, while fraud scorers lack endpoint, network, and identity intrusion telemetry.
+Modern financial cybercrime spans both **cyber infrastructure** (brute-force logins, impossible travel, BOLA/IDOR API abuse, rogue endpoint execution, C2 callbacks) and **core banking operations** (cooling-period beneficiary abuse, rapid IMPS/UPI velocity, Maker-Checker bypass attempts, multi-hop mule networks). Traditional stacks trap these signals in separate silos: SIEMs lack ledger balances and beneficiary timelines, while fraud models lack host, authentication, and network intrusion context.
 
-**BANK-SHIELD XDR** unifies SIEM/XDR, AI Fraud Detection, Mule Account Graph Analytics, UEBA/ATO/Insider Intelligence, Cross-Domain Correlation, Human-Approved SOAR, Digital Forensics, and GRC inside a single self-hosted open-source modular platform with **zero paid APIs**.
+**BANK-SHIELD XDR** unifies a **Rust security engine (`2.1.0-rust`)**, a **Go telemetry collector**, a **Python FastAPI intelligence plane**, and a **React/TypeScript SOC Command Center (`38` views)** inside one self-hosted open-source platform with **zero mandatory paid APIs**.
 
-### Key Differentiators
-- **Authoritative Double-Entry Ledger:** Exact `BigInteger` minor units (paise), optimistic concurrency `version` locks, idempotency keys, and backend-enforced Maker-Checker approvals (`DELTA_PAISE = 0`). ML never mutates balances or bypasses deterministic controls.
-- **Anti-Double-Counting Unified Correlation (`CORR7-*`):** Groups derived alerts sharing a `root_event_id` into `EvidenceDependencyGroup` lineage before scoring across 28 cross-domain rules.
-- **Restricted Hunt & Safe YAML Rules:** Zero `eval()`/`exec()`; allowlisted `_parse_restricted_hunt_query` blocks SQL/code injection with `HTTP 400`.
-- **Cryptographic Non-Repudiation:** Global monotonic single-use TOTP lock (`20261225_0012`), AES-256-GCM vault & backup encryption, and offline-verifiable Ed25519 audit checkpoints (`scripts/verify_checkpoint.py`).
-- **Honest Verification Boundaries:** Explicit separation between `LIVE_LAB_VERIFIED`, `FIXTURE_VERIFIED`, and host-absent `BLOCKED` targets.
+### Key Capabilities
+- **Rust Security Engine (`services/rust-security-engine/`):** `#![forbid(unsafe_code)]` PyO3 (`0.29.3`, ABI v2) extension (`bsx-core`, `bsx-forensics`, `bsx-py`) handling linear-time regex SIEM matching, Aho-Corasick IOC scanning, RFC 3164/5424 syslog parsing, streaming forensic inspection, secret zeroization (`zeroize`), Merkle roots, and Ed25519 signature checks.
+- **Go Telemetry Collector (`services/go-telemetry/`):** Concurrent HTTP/Syslog ingestion with bounded goroutine pools, disk WAL spooling, dead-letter queue (DLQ), secret redaction, and read-only Windows Event Log collection (`Application`, `System` live-verified with checkpoint persistence; `Security`, `Defender`, `PowerShell` allowlisted pending elevated testing).
+- **Authoritative Double-Entry Ledger:** Exact `BigInteger` minor units (paise), optimistic `version` locking, creator-scoped idempotency keys, and backend-enforced Maker-Checker dual control (`DELTA_PAISE = 0`).
+- **SIEM, Threat Intel & Unified Correlation:** `84` SIEM detection rules (`42` Phase 3 `BS-*` + `42` Phase 6 `BS6-*`) + `28` cross-domain `CORR7-*` rules using `EvidenceDependencyGroup` lineage, CISA KEV + abuse.ch Feodo Tracker feeds, and restricted allowlisted threat hunting.
+- **AI Fraud, UEBA, Mule Graph, SOAR & Forensics:** 32 point-in-time fraud features (XGBoost/RF + local SHAP, shadow-gated), NetworkX mule analytics (`MULE-001`–`015`) + Cytoscape explorer, 18 ATO + 10 UEBA peer groups, 17-state NIST CSF SOAR playbooks with TOTP dual control, AES-256-GCM encrypted MFA secrets (Alembic `0013`) and forensics vault, plus offline-verifiable Ed25519 audit checkpoints.
 
 ---
 
-## 2. Actual Dashboard Screenshots (Captured in Live Chrome E2E)
+## 2. Current Architecture
 
-| Dark Enterprise Command Center (`1920x1080`) | Light Theme Parity (`1920x1080`) |
+```mermaid
+flowchart TB
+    subgraph LIVE["Live & Replay Telemetry Sources"]
+        WIN["Windows Event Logs (Application, System - wevtutil.exe)"]
+        EXT["External Datasets (Loghub, OTRF, NSL-KDD, CISA KEV, Feodo)"]
+    end
+
+    subgraph GO["Go Telemetry Engine (services/go-telemetry)"]
+        COL["Allowlisted WinLog & HTTP/Syslog Receiver"] --> SPOOL["Durable WAL Spool + Checkpoints + DLQ"]
+    end
+
+    subgraph PY["Python Control Plane & Intelligence (FastAPI, Python 3.12)"]
+        MW["Pure ASGI Middleware (CSP, 1 MiB Cap, 429 Rate Limit, X-Correlation-ID)"]
+        ING["Authenticated Ingestion (/api/v1/security-events/ingest/batch)"]
+        RUST["Rust Security Engine (bsx-py 2.1.0-rust, PyO3 0.29.3, ABI v2)"]
+        CORE["Banking Ledger (Paise, DELTA=0) | Fraud ML (Shadow) | Mule Graph | UEBA | SOAR | Vault"]
+        DB["Profile A: SQLite WAL (0001-0013) | CI: PostgreSQL 16 + Valkey 8"]
+    end
+
+    UI["React 18 + TypeScript SOC Dashboard (38 Views, #101419/#F4F6F8, Cytoscape)"]
+
+    WIN --> COL
+    SPOOL -->|Bearer Auth + StrictSchema| MW
+    EXT -->|"REPLAY Mode"| ING
+    MW --> ING
+    ING <-->|"GIL-released Batch Eval & IOC/Syslog/Forensics"| RUST
+    ING --> CORE
+    CORE --> DB
+    DB --> UI
+```
+
+See all architecture, data-flow, trust-boundary, and deployment diagrams in [`docs/16-architecture-diagrams.md`](docs/16-architecture-diagrams.md) and [`docs/02-system-architecture.md`](docs/02-system-architecture.md).
+
+---
+
+## 3. Operating Modes & Provenance Boundaries
+
+| Mode | Configuration | Data Provenance | Operational Guarantees & Restrictions |
+|---|---|---|---|
+| **`LIVE`** | `OPERATING_MODE=LIVE` | `LIVE_TELEMETRY_ONLY` | Accepts authenticated live host/collector telemetry; never generates fake events if collectors disconnect (`DISCONNECTED` status verified, zero event synthesis). |
+| **`REPLAY`** | `OPERATING_MODE=REPLAY` | `EXTERNAL_DATASET_REPLAY` | Evaluates downloaded public cybersecurity datasets (Loghub, OTRF, NSL-KDD) cleanly separated from live host telemetry. |
+| **`SIMULATION`** | `OPERATING_MODE=SIMULATION` | `SYNTHETIC_SIMULATION` | Default safe laboratory training/demo mode running synthetic `Faker`/`NumPy` banking & cyber scenarios (`A`–`G`). |
+| **`TEST`** | `OPERATING_MODE=TEST` | `ISOLATED_TEST_FIXTURES` | Isolated ephemeral test execution without mutating persistent operational databases. |
+
+**Windows Telemetry Channels (`services/go-telemetry/internal/winlog/winlog_windows.go`):**
+- `Application`, `System`: **LIVE_LAB_VERIFIED** (`28` initial + `45` multi-channel restart-recovered events ingested end-to-end in `757.05 ms`, checkpoints `Application: 17381`, `System: 48148`, `0` replay duplicates).
+- `Security`, `Microsoft-Windows-Windows Defender/Operational`, `Microsoft-Windows-PowerShell/Operational`: Allowlisted and implemented; live collection verification **pending** elevated Windows permissions.
+
+---
+
+## 4. Deployment Profiles
+
+| Layer | Profile A — Native Live Lab (Verified Local) | Profile B — Enterprise Lab (Compose / CI) | Profile C — Enterprise Reference |
+|---|---|---|---|
+| **Engines** | Rust `2.1.0-rust` (`PyO3 0.29.3`), Go `1.24`, Python `3.12`, React `18` | Same | Clustered HA services |
+| **Database & Cache** | SQLite WAL (`0001`–`0013`), DPAPI / POSIX `0600` local KEK | PostgreSQL 16 + Valkey 8 (**CI-verified on Ubuntu 24.04**) | Multi-AZ PostgreSQL HA + Valkey cluster + Kafka |
+| **SIEM / Graph / IAM / KMS** | Built-in 84 SIEM + 28 CORR7 rules, NetworkX, AES-256-GCM MFA/Vault | Wazuh, OpenSearch, Neo4j, Suricata, Zeek, Keycloak, OpenBao, MISP, Shuffle (**Fixture-only / `BLOCKED` locally without Docker/WSL2**) | HSM-backed KMS, S3 Object Lock WORM, enterprise SIEM/SOAR |
+
+See [`docs/03-deployment-profiles.md`](docs/03-deployment-profiles.md) and [`docs/22-profile-b-deployment.md`](docs/22-profile-b-deployment.md).
+
+---
+
+## 5. External Dataset Evaluations & ML Governance
+
+| Domain | Dataset / Source (License) | Measured Results & Status |
+|---|---|---|
+| **Network Intrusion ML** | **NSL-KDD** (`KDDTrain+_20Percent` deduplicated `80/20` train/val -> `KDDTest+` `n=22,544`, UNB CIC) | Validation-calibrated `random_forest_balanced` (`thr=0.05`): **Precision `91.245%`**, **Recall `91.685%`**, **F1 `91.465%`**, **PR-AUC `96.864%`**, **FPR `11.626%`**, **FNR `8.315%`** (DoS `98.87%`, Probe `100.0%`, U2R `88.06%`, R2L `66.21%`). Shadow/recommendation mode only. |
+| **SIEM Log Parsing & Brute Force** | **Loghub** (`OpenSSH_2k.log` + `Linux_2k.log`, `4,000` real lines, MIT) | `4,000/4,000` parsed in `18.97 ms`; Rust evaluated `42` rules in `18.498 ms` (`216,233.7` eps) with `1,747` `BS-AUTH-001` condition matches (`precision=1.0`, `recall=1.0`). |
+| **Windows Credential Telemetry** | **OTRF Security-Datasets** (`empire_mimikatz_logonpasswords.zip`, `716,749` bytes, Apache-2.0) | `6,026` real Windows/Sysmon records evaluated at `98,580.0` eps (`243` `BS-INS-001` matches; requires alert correlation rather than 1:1 incident creation). |
+| **Public IOC Feeds** | **CISA KEV** (Public Domain) + **abuse.ch Feodo Tracker** (CC0 1.0) | Rust `match_iocs_json` matched `200/200` injected hits across `2,000` lines in `2.634 ms` (`759,243.8` lines/sec). |
+| **Financial Fraud & Graph ML** | Synthetic generator (`Faker` + `NumPy`, `32` PIT features) | Chronological & unseen-account validation cleanly separated; **shadow-gated (`NO_GO` for autonomous blocking)** until validated against authorized non-synthetic financial datasets. |
+
+All acquired raw datasets are gitignored under `backend/data/datasets/`; SHA-256 checksums, URLs, and metrics live in [`benchmarks/dataset_manifest.json`](benchmarks/dataset_manifest.json), [`benchmarks/detection-optimization-and-siem-quality.json`](benchmarks/detection-optimization-and-siem-quality.json), and [`benchmarks/otrf-modern-dataset-eval.json`](benchmarks/otrf-modern-dataset-eval.json).
+
+---
+
+## 6. Security Testing, Audits & Verification Summary
+
+- **Backend, Frontend, Rust & Go Suites:** `79/79` backend `pytest` (incl. Playwright Chrome E2E), `10/10` Vitest + `tsc` + Vite (`5.62s`), `9/9` Rust workspace tests + `cargo clippy` (`0`), Go `test` / `vet` / `staticcheck` / `govulncheck` / `gosec` (`0`) + `go test -race` (Ubuntu 24.04 CI) + Go `FuzzNormalizeAndRedact` (`474,001` execs, `0` crashes), `7/7` flagship scenarios (`DELTA_PAISE = 0`).
+- **SAST, SCA, DAST & Secret Scanning:** `Semgrep` + `OWASP ZAP Baseline` (GitHub Ubuntu 24.04 CI `52919045761`), `Trivy 0.77.0` (`0` HIGH/CRIT, `0` Dockerfile misconfigs), `OSV-Scanner 2.8.1` (`407` pkgs, `0` issues), `Grype 0.124.0` (`0` vulns), `cargo-audit 0.23.0` (`117` crates, `0` vulns), `cargo-deny ok`, `Gitleaks 8.30.1` (`0` leaks), plus full OpenAPI multi-role audit across `319` paths / `343` HTTP ops (`0` 5xx, `0` unauth `200`s, `9/9` RBAC/SSE/revocation checks in [`benchmarks/full-api-security-audit.json`](benchmarks/full-api-security-audit.json)).
+- **Audit Deliverables:** [`docs/43-v3-security-audit-and-live-ops-report.md`](docs/43-v3-security-audit-and-live-ops-report.md) · [`docs/43-v3-security-audit-report.pdf`](docs/43-v3-security-audit-report.pdf) · [`docs/43-v3-audit-workbooks.xlsx`](docs/43-v3-audit-workbooks.xlsx) · Unified SBOM [`release/sbom.cdx.json`](release/sbom.cdx.json) (`375` CycloneDX components).
+
+---
+
+## 7. Quick-Start Installation & Operations (Windows Profile A)
+
+### Prerequisites
+- Windows 11/10 (`16 GB` RAM, `>= 4 GB` free disk; localhost binding `127.0.0.1` by default)
+- Python `3.12+`, Node.js `20+`, Go `1.24+`, Rust stable toolchain (`maturin` + MSVC Build Tools if rebuilding `bsx-py`)
+
+### Commands
+```powershell
+# 1. Clone and initialize clean Profile A environment
+git clone https://github.com/anurags-007/bank-shield-xdr.git
+cd bank-shield-xdr
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+
+# 2. Start Backend (:8000) & Frontend Preview (:4173) bound to localhost
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1
+
+# 3. Verify database migrations (0001 -> 0013), DELTA_PAISE = 0, and HTTP health
+powershell -ExecutionPolicy Bypass -File scripts\healthcheck.ps1
+
+# 4. Run encrypted backup / stop services / rollback to v1.3.1-profile-a-lab if needed
+powershell -ExecutionPolicy Bypass -File scripts\backup.ps1
+powershell -ExecutionPolicy Bypass -File scripts\stop.ps1
+```
+
+Linux/macOS helper scripts are also available in [`scripts/`](scripts) (`setup.sh`, `start.sh`, `healthcheck.sh`, `stop.sh`, `backup.sh`). Detailed troubleshooting and Go live collector configuration live in [`docs/28-installation-guide.md`](docs/28-installation-guide.md).
+
+---
+
+## 8. Dashboard Screenshots (Sanitized Lab Data)
+
+| Polyglot SOC Command Center (`v2.0`) | Light Theme Parity (`1920x1080`) |
 | :---: | :---: |
-| ![SOC Command Center Dark](release/screenshots-v1.2/23-dark-theme.png) | ![SOC Command Center Light](release/screenshots-v1.2/24-light-theme.png) |
+| ![Polyglot SOC Command Center](release/playwright-evidence/01-command-center.png) | ![SOC Command Center Light](release/screenshots-v1.2/24-light-theme.png) |
 
-| Real-Time SIEM Overview (`1366x768`) | Fraud Intelligence & Mule Graph (`1366x768`) |
+| SIEM Overview (`1366x768`) | Fraud & Mule Account Graph (`1366x768`) |
 | :---: | :---: |
 | ![SOC Overview](release/screenshots-v1.2/02-security-overview.png) | ![Mule Account Graph](release/screenshots-v1.2/12-mule-account-graph.png) |
 
-Browse all **24 screenshots** (`01-login.png` through `24-light-theme.png`) in [`release/screenshots-v1.2/`](release/screenshots-v1.2) and the visual audit report [`docs/26-frontend-visual-audit.md`](docs/26-frontend-visual-audit.md).
+All 24 verified screenshots live under [`release/screenshots-v1.2/`](release/screenshots-v1.2) (see [`docs/26-frontend-visual-audit.md`](docs/26-frontend-visual-audit.md)).
 
 ---
 
-## 3. Architecture & Core Capabilities
+## 9. Repository Structure
 
 ```text
-Virtual Banking + Double-Entry Ledger (UPI/IMPS/NEFT/RTGS/Corporate/ATM)
-                              |
-      Pure ASGI Security Middleware (Correlation ID, 1MiB Limit, 429, OWASP Headers)
-                              |
-      +-----------------------+-----------------------+-----------------------+
-      v                       v                       v                       v
-  SIEM / XDR             Fraud ML + XAI          Mule Graph              Security Analytics
-  (84 YAML Rules,        (32 PIT Features,       (NetworkX / Neo4j,      (18 ATO, 10 UEBA Peers,
-   18 Adapters,           XGBoost/RF + SHAP,      15 Mule Rules,          Insider, OWASP API,
-   Composite Cursor)      IsoForest Fallback)     Merchant Context)       Suricata/Zeek/STIX)
-      +-----------------------+-----------------------+-----------------------+
-                              |
-                              v
-     Unified Correlation Engine (28 CORR7-* Rules + EvidenceDependencyGroup)
-                              |
-                              v
-   Human-Approved SOAR (17-State IR, 15 DAG Playbooks, TOTP Dual Control) + Forensics Vault
+bank-shield-xdr/
+├── backend/                     # FastAPI control plane, Alembic (0001-0013), Fraud ML, Graph, SOAR, Vault
+├── frontend/                    # React 18 + TypeScript + Vite 6 + Tailwind + Cytoscape SOC UI (38 views)
+├── services/
+│   ├── rust-security-engine/    # Cargo workspace: bsx-core, bsx-forensics, bsx-py (PyO3 0.29.3 / Maturin)
+│   └── go-telemetry/            # Go 1.24 collector: HTTP/Syslog ingest, durable WAL spool, winlog_windows.go
+├── infrastructure/docker/       # Profile A & Profile B Dockerfiles & compose configurations
+├── scripts/                     # setup/start/stop/healthcheck/backup + dataset, DAST, & live WinLog scripts
+├── benchmarks/                  # JSON benchmark, DAST, dataset manifest, NSL-KDD, Loghub & OTRF artifacts
+├── docs/                        # Architecture, security audit reports (MD/PDF/XLSX), model cards, handbooks
+├── release/                     # Unified CycloneDX SBOM, SHA256SUMS.txt, release manifests & advisories
+├── .github/                     # DevSecOps CI, Dependabot, CODEOWNERS, Issue & PR templates
+└── security/                    # Threat model & findings register
 ```
 
-- **Enterprise Frontend (38 Views):** Wazuh/Splunk-inspired UI (`#101419` dark / `#F4F6F8` light), global `TimeRangePicker`, `IST`/`UTC` switch, collapsible sidebar, comfortable/compact `DataTable`, dismissible `OnboardingGuide`, verified zero console/page/500 errors across 5 responsive viewports.
-- **Compliance & GRC:** 16 frameworks, 110 controls across 5 separated assurance tracks (`NOT_CERTIFIED_LAB_ONLY`), 5×5 risk register, DPDP privacy requests, and isolated 13-stage disaster recovery drills.
+---
+
+## 10. Documentation Index
+
+- **Setup & Profiles:** [Installation Guide](docs/28-installation-guide.md) · [Deployment Profiles (A/B/C)](docs/03-deployment-profiles.md) · [Profile B Blueprint](docs/22-profile-b-deployment.md) · [Known Limitations](docs/39-known-limitations.md)
+- **Architecture & Data:** [System Architecture](docs/02-system-architecture.md) · [Architecture Diagrams](docs/16-architecture-diagrams.md) · [Database ER Diagram](docs/04-database-er-diagram.md) · [API Contract](docs/05-api-contract.md)
+- **Polyglot & Security Reports:** [Phase 17A Crypto & KMS](docs/40-phase17a-crypto-and-kms-report.md) · [Polyglot Rust & Go Architecture](docs/41-polyglot-rust-go-architecture-and-benchmark-report.md) · [Rust Security Hardening](docs/42-rust-security-hardening-report.md) · [v2.0.0-live-lab-rc.1 Audit Report](docs/43-v3-security-audit-and-live-ops-report.md) · [Security White Paper](docs/33-security-whitepaper.md)
+- **Detection, ML & Operations:** [SOC Handbook](docs/29-soc-analyst-handbook.md) · [Detection Engineering Handbook](docs/30-detection-engineering-handbook.md) · [Fraud Model Cards](docs/31-fraud-model-cards.md) · [Flagship Scenarios A–G](docs/34-demonstration-guide.md)
 
 ---
 
-## 4. Technology Stack & Deployment Profiles
+## 11. Known Limitations, Governance & License
 
-| Layer | Profile A (Lightweight Lab — Default Live) | Profile B (Enterprise Blueprint — Compose Ready) |
-|---|---|---|
-| **Backend & Auth** | Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic (`0001`–`0012`), Argon2id, PyOTP, `cryptography` | Same + Keycloak 26 OIDC/JWKS (`RS256`/`PKCE`), OpenBao 2 |
-| **Database & Cache** | SQLite WAL (`QueuePool`), in-memory TTL caches & buffered telemetry | PostgreSQL 16 + Valkey 8 (`BSD-3-Clause`) |
-| **AI & Graph** | Scikit-learn `1.6.1`, XGBoost `2.1.3`, SHAP `0.46.0`, NetworkX `3.4.2`, local MLflow | Same + Neo4j `5.26-community` |
-| **SIEM / Network / SOAR** | Native ECS/OCSF `v2.0` normalizer, 84 YAML rules, Python DAG SOAR | Wazuh 4.9, OpenSearch 2.18, Suricata, Zeek, Shuffle CE, MISP |
-| **Observability & UI** | React 18, TypeScript, Vite, Tailwind, Cytoscape.js, `/metrics` Prometheus exposition | Prometheus, Grafana, OpenTelemetry Collector |
-
-### System Requirements
-- **Profile A:** Windows 11/10 or Linux, Python `3.12+`, Node.js `20+`, ~16 GB RAM, `>= 4 GB` free disk. **No Docker or GPU required.**
-- **Profile B:** Linux or Windows + WSL2 + Docker Engine + Docker Compose v2 (`16–32 GB` RAM; run selective `--profile` groups).
-
----
-
-## 5. Quick-Start Installation & Lifecycle Scripts
-
-### Windows PowerShell (One-Command Setup)
-```powershell
-.\scripts\setup.ps1 -Start   # Checks runtimes/RAM/disk, creates .venv, safe random .env, Alembic 0001->0012, Vite build, starts :8000 & :4173
-.\scripts\healthcheck.ps1    # Verifies DB ledger parity (DELTA_PAISE=0) and HTTP /api/v1/system/health
-.\scripts\reset-demo.ps1     # Safe reset with RESET-DEMO confirmation & pre-backup
-.\scripts\stop.ps1           # Stops local services cleanly
-```
-
-### Linux / macOS (Bash)
-```bash
-chmod +x scripts/*.sh
-./scripts/setup.sh --start
-./scripts/healthcheck.sh
-./scripts/stop.sh
-```
-
-### Docker Compose Deployment Status
-- [`docker-compose.yml`](docker-compose.yml) (Profile A) and [`docker-compose.enterprise-lab.yml`](docker-compose.enterprise-lab.yml) (7 selectable Profile B groups: `core-db`, `siem`, `graph`, `network`, `iam-kms`, `observability`, `threat-soar`) are configured and documented in [`docs/22-profile-b-deployment.md`](docs/22-profile-b-deployment.md).
-- On this Windows verification workstation, Docker/WSL2/`psql` are absent (`NOT_FOUND`), so containerized Profile B runtime execution remains **`BLOCKED`**.
-
----
-
-## 6. Flagship Demonstrations, Detection & Benchmarks
-
-- **7 End-to-End Scenarios (`A`–`G`):** Run `.\.venv\Scripts\python.exe scripts\run_flagship_scenarios.py` covering **A** ATO + Banking Hold, **B** Mule Network vs Corporate Merchant Hub, **C** Insider Supervisory Review, **D** Harmless Synthetic Ransomware + AES-256-GCM Vault + PDF Report, **E** API IDOR `403`, **F** 8-Thread Concurrent Integrity (`DELTA_PAISE = 0`), and **G** Ed25519 Checkpoint + Isolated `0.214s–0.379s` DR Drill. See [`docs/34-demonstration-guide.md`](docs/34-demonstration-guide.md).
-- **100k SIEM Processing (`phase13-siem-100k-complete.json`):** `102,001` submitted -> `100,001` accepted (identical, out-of-order & 6h late timestamps) + `1,000` duplicated ignored + `1,000` DLQ rejected; interrupted at `40,000` and restarted from checkpoint -> **`100,001 / 100,001` processed (`0` skipped, `9,115.52 EPS` drain, `20` deduplicated alerts)**.
-- **Real TCP Performance (`phase13-performance-soak.json`):** Keep-alive pooled reads (`0` errors, `0` 429s): `5c` `88.43 RPS` (`p95 = 73.11 ms`), `15c` `109.42 RPS` (`p95 = 155.88 ms`), `30c` `113.60 RPS` (`p95 = 359.82 ms`), `50c` `94.68 RPS` (`p95 = 1042.54 ms`); Maker txn creates (`50/50 201`) `p95 = 22.93 ms`; `120.01 s` sustained soak (`1,762` reqs, `0` errors, `p95 = 32.34 ms`, `DELTA_PAISE = 0`).
-- **Fraud ML & Experimental Graph ML ([`docs/31-fraud-model-cards.md`](docs/31-fraud-model-cards.md)):** 32 point-in-time features (`FORBIDDEN_LEAKAGE_COLUMNS` guarded), Platt-calibrated XGBoost (`p95 = 3.68 ms`, `47.36 KB`) & Random Forest (`PR-AUC = 0.9983` on synthetic cohort). Graph ML (`network_ml.py`) remains strictly experimental in shadow mode; deterministic contextual rules (`MULE-001`–`015`) govern alerts.
-- **Automated Testing & Hygiene:** Full `pytest` (`64` suites incl. Playwright Chrome E2E & Phase 15/15B security regression), Vitest (`10/10`), `tsc -b && vite build`, `Ruff` (`0`), `Bandit` (`0`), `pip check`, `pip-audit` (`0` CVEs), `npm audit` (`0` vulns), `verify_clean_install.py` (`0.265s` DR RTO, `DELTA_PAISE = 0`).
-
----
-
-## 7. Integration Verification Matrix, Limitations & Production Requirements
-
-See [`release/acceptance-matrix.md`](release/acceptance-matrix.md) and [`release/integration-verification-matrix.json`](release/integration-verification-matrix.json):
-- **`LIVE_LAB_VERIFIED` (Profile A):** FastAPI + SQLite WAL + React UI + NetworkX + Fraud ML + SOAR + AES-256-GCM + Ed25519 + authenticated Prometheus `/metrics`.
-- **`FIXTURE_VERIFIED`:** Wazuh, OpenSearch, Suricata EVE, Zeek, Keycloak RS256 JWKS, MISP/STIX SSRF feeds.
-- **`BLOCKED` on Windows Host (Unverified Live):** PostgreSQL 16, Valkey 8, Neo4j 5 CE, Docker Compose stack (`Profile B`), `OWASP ZAP`, `Semgrep`, `Gitleaks`, `Trivy`, `Grype`, `Syft`, `OSV-Scanner`, `ESLint` CLI.
-- **Production Deployment Requirements (Not Satisfied by Profile A Lab):** External KMS/HSM for key wrapping and MFA secret encryption (`BSX-013`), external WORM object lock (`FIND-003`), PostgreSQL HA + strict production secrets, linear-time `google-re2` evaluation, external CA/Sigstore release signing (`FIND-P11-003`), and independent third-party penetration & container testing. See [`docs/39-known-limitations.md`](docs/39-known-limitations.md).
-
----
-
-## 8. Documentation Index (`docs/`)
-
-- **Executive & Onboarding:** [Project Overview](docs/27-project-overview.md) · [Installation & Operations Guide](docs/28-installation-guide.md) · [Clean-Room Verification](docs/19-clean-installation-verification.md) · [Known Limitations](docs/39-known-limitations.md)
-- **Architecture & UI:** [System Architecture](docs/02-system-architecture.md) · [18 Architecture Diagrams](docs/16-architecture-diagrams.md) · [ER Diagram](docs/04-database-er-diagram.md) · [UI Design System](docs/20-enterprise-ui-design-system.md) · [Workspace Guide](docs/21-frontend-workspace-guide.md) · [Visual Audit](docs/26-frontend-visual-audit.md)
-- **Operations & Detection:** [SOC Analyst Manual](docs/29-soc-analyst-handbook.md) · [Detection Engineering Handbook (112 Rules)](docs/30-detection-engineering-handbook.md) · [Flagship Scenarios A–G](docs/34-demonstration-guide.md) · [Banking Use Cases](docs/32-banking-use-cases.md) · [API OpenAPI Spec](docs/api/openapi.v1.json)
-- **AI, Graph & Security Research:** [Fraud ML Model Cards](docs/31-fraud-model-cards.md) · [Mule Graph & AML](docs/10-graph-mule-aml-and-neo4j.md) · [Technical White Paper (MD)](docs/33-security-whitepaper.md) · [White Paper (PDF)](docs/33-security-whitepaper.pdf) · [Final Security Assessment](docs/37-final-security-assessment.md) · [Publication Review](docs/38-publication-security-review.md)
-- **Career & Learning:** [Interview Prep (105 Q&A)](docs/35-interview-preparation.md) · [Source Code Learning Guide](docs/36-source-code-learning-guide.md) · [15-Slide Presentation](docs/presentation/bank-shield-xdr-slides.md) · [Video Plan](docs/video/demo-video-package.md) · [Portfolio & Resume Kit](docs/portfolio/resume-and-linkedin.md)
-
----
-
-## 9. Contributing & License
-
-Contributions following [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) are welcome. Never report vulnerabilities via public issues—follow [`SECURITY.md`](SECURITY.md).  
-Licensed under the **Apache License 2.0** ([`LICENSE`](LICENSE)). Third-party attribution is documented in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) and [`release/sbom.cdx.json`](release/sbom.cdx.json).
+- **Limitations Summary:** Profile B enterprise containers (`OpenBao`, `Keycloak`, `Wazuh`, `OpenSearch`, `Neo4j`, `Suricata`, `Zeek`) are unverified live locally (`BLOCKED`); Fraud ML is synthetic-only and shadow-gated; local Ed25519 audit anchors lack true S3 Object Lock WORM; and no third-party human pentest has been conducted. See [`docs/39-known-limitations.md`](docs/39-known-limitations.md).
+- **Security Policy & Support:** Never report vulnerabilities via public GitHub issues—follow [`SECURITY.md`](SECURITY.md) and [`SUPPORT.md`](SUPPORT.md).
+- **Contributing & Roadmap:** See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), [`CHANGELOG.md`](CHANGELOG.md), and [`ROADMAP.md`](ROADMAP.md).
+- **License & Author:** Licensed under the **Apache License 2.0** ([`LICENSE`](LICENSE)). Maintained by [@anurags-007](https://github.com/anurags-007).

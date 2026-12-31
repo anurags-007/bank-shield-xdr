@@ -34,7 +34,7 @@ nav:
       - Mule Graph & AML Guide: 10-graph-mule-aml-and-neo4j.md
   - Detection Engineering & Threat Hunting:
       - Detection Engineering Handbook (84 + 28 Rules): 30-detection-engineering-handbook.md
-      - SIEM & Detection Reference: 08-siem-and-detection-engineering.md
+      - SIEM & Detection Reference: 08-siem-detection-rules-and-sigma.md
       - UEBA, ATO, Insider & TI Analytics: 11-security-analytics-ueba-ato-insider-ti.md
       - Unified Cyber-Fraud Correlation: 12-phase7-unified-correlation-risk.md
   - Incident Response & Forensics:
@@ -61,5 +61,9 @@ nav:
       - Source Code Learning Guide: 36-source-code-learning-guide.md
   - Known Limitations & Release:
       - Known Limitations & Boundaries: 39-known-limitations.md
+      - Phase 17A Crypto & KMS Report: 40-phase17a-crypto-and-kms-report.md
+      - Polyglot Rust & Go Architecture Report: 41-polyglot-rust-go-architecture-and-benchmark-report.md
+      - Rust Security Hardening Report: 42-rust-security-hardening-report.md
+      - v3.0 / v2.0.0-live-lab-rc.1 Security Audit Report: 43-v3-security-audit-and-live-ops-report.md
       - Final Project Report: 40-final-project-report.md
       - Implementation Checklist: 07-implementation-roadmap-checklist.md

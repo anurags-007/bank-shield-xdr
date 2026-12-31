@@ -1,6 +1,6 @@
 # BANK-SHIELD XDR 3.0 — Final Security Closure, Real Dataset Validation & Live Deployment Report
 
-**Generated:** 2026-12-31T06:20:44.975840+00:00  
+**Generated:** 2026-12-31T07:28:31.275425+00:00  
 **Branch:** `feat/v3.0-security-live-ops` (`main` & `v1.3.1-profile-a-lab` preserved)  
 **Scope:** Multi-language SAST/SCA/Secret/Container/DAST closure, full OpenAPI multi-role testing, real external datasets (Loghub, NSL-KDD, CISA KEV, Feodo), live Windows Event Log -> Go -> Rust -> FastAPI verification, and per-profile Go/No-Go decisions.
 
@@ -10,7 +10,7 @@
 
 | Domain | Tool / Version | Observed Result |
 |---|---|---|
-| **Backend Regression** | `pytest -q` | 79 passed, 0 failed (20 warnings) in 422.27s |
+| **Backend Regression** | `pytest -q` | 79 passed, 0 failed (20 third-party dependency warnings; 0 app deprecation warnings) in 480.00s |
 | **Frontend Regression** | `vitest run --run`, `tsc -b`, `vite build` | 10 passed, 0 failed; TypeScript & production bundle built (`5.62s`) |
 | **Rust Security Engine** | `cargo test --workspace`, `cargo clippy`, `cargo deny check`, `cargo audit 0.23.0` | 9 passed (`7` bsx-core, `2` bsx-forensics), 0 clippy warnings, `cargo-deny ok`, `cargo-audit` (`1712` advisories, `117` crates) = 0 vulns |
 | **Go Telemetry & Fuzz** | `go test ./...`, `govulncheck`, `staticcheck`, `gosec`, `go test -fuzz` | All packages passed; `0` vulns/staticcheck/gosec issues; `FuzzNormalizeAndRedact` (`474,001` execs, `0` crashes) |
@@ -19,7 +19,7 @@
 | **Secret Scanning** | `gitleaks 8.30.1` (Git history + staged diff) | 0 real secrets (6 test/doc/benchmark false positives verified in history) |
 | **Full API Security** | `scripts/run_full_api_security_audit.py` + `schemathesis 4.36.5` | 319 paths, 343 HTTP ops (`GET`/`POST`/`DELETE`/`PATCH`), `0` 5xx errors, 0 unexpected unauth 200s, 9/9 RBAC/session/SSE checks passed |
 | **Flagship Scenarios** | `scripts/run_flagship_scenarios.py` (Scenarios A–G) | 7/7 PASSED, `DELTA_PAISE = 0`, `ed25519_verified = true` |
-| **Unified SBOM** | `release/sbom.cdx.json` (Trivy CycloneDX) | 125 components across Python, Node.js, Rust, Go |
+| **Unified SBOM** | `release/sbom.cdx.json` (Trivy CycloneDX) | 375 components across Python, Node.js, Rust, Go |
 | **Unavailable Native Tools** | `OWASP ZAP 2.17.1`, `Semgrep`, `cargo-fuzz` | ZAP requires machine-scope UAC on Windows; Semgrep/libFuzzer require Linux/WSL2 (`BLOCKED` locally; `go test -race` & PG16/Valkey8 configured on GitHub Ubuntu 24.04 CI) |
 
 ---
@@ -37,7 +37,7 @@
 
 ## 3. Live Windows Event Log End-to-End Verification (`LIVE` Mode)
 
-Verified via [verify_windows_live_pipeline.py](file:///c:/Users/anura/OneDrive/Desktop/New%20folder/bank-shield-xdr/scripts/verify_windows_live_pipeline.py) against a clean SQLite database (`0001 -> 0013`):
+Verified via [verify_windows_live_pipeline.py](../scripts/verify_windows_live_pipeline.py) against a clean SQLite database (`0001 -> 0013`):
 - **Operating Mode / Provenance:** `LIVE` / `LIVE_TELEMETRY_ONLY`
 - **Go Collector Live Health (`/healthz`):** `LIVE_VERIFIED` (`queue_depth=11`)
 - **Rust Engine:** `2.1.0-rust` (`ABI v2`, `active=True`)
@@ -63,7 +63,7 @@ Verified via [verify_windows_live_pipeline.py](file:///c:/Users/anura/OneDrive/D
 | **B** | **Verified External Dataset Replay** | **`GO`** | Real Loghub (`4,000` lines), NSL-KDD holdout (`22,544` rows), CISA KEV, and Feodo Tracker downloaded with SHA-256 manifests and evaluated. |
 | **C** | **Verified PostgreSQL 16 & Valkey 8 Integration** | **`CONDITIONAL_GO`** | `postgres-valkey-integration` job added to GitHub Actions Linux CI; blocked locally on Docker-less Windows host until CI run confirms green. |
 | **D** | **Verified Enterprise Integrations** (OpenBao, Keycloak, Wazuh, OpenSearch, Neo4j, Suricata, Zeek) | **`BLOCKED`** | No Docker/WSL2/Linux enterprise appliance stack on host; fixture-verified only. |
-| **E** | **Public Source-Code Release** | **`GO`** | Clean PR #1, zero tracked secrets/DBs/datasets, unified CycloneDX SBOM (`125` components). |
+| **E** | **Public Source-Code Release** | **`GO`** | Clean PR #1, zero tracked secrets/DBs/datasets, unified CycloneDX SBOM (`375` components). |
 | **F** | **Enterprise Pilot** | **`NO_GO`** | Requires live Profile B containers (PG16/Valkey8/OpenBao/Keycloak), OWASP ZAP + Semgrep execution, and real fraud dataset validation. |
 | **G** | **Banking Production Deployment** | **`NO_GO`** | Not PCI-DSS/SOC2 certified, no HSM-backed KMS, no independent human pentest, fraud ML is shadow-only. |
 
