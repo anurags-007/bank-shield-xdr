@@ -418,7 +418,10 @@ def test_dpapi_master_key_persistence_corruption_and_missing_key_refusal(
         wrapped = prov1.wrap_key(os.urandom(32), aad=b"dek:v1|K1|VAULT_AES_GCM|1")
         assert key_file.exists()
         raw_file = key_file.read_bytes()
-        assert raw_file.startswith(b"DPAPI:")
+        if os.name == "nt":
+            assert raw_file.startswith(b"DPAPI:")
+        else:
+            assert raw_file.startswith(b"RAW:")
 
         # Restart persistence: new provider instance unwraps with same DPAPI key
         prov2 = LocalMasterKeyProvider()
