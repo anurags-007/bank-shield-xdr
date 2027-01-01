@@ -11,12 +11,18 @@ from sqlalchemy.orm import Session, sessionmaker
 
 # Ensure deterministic test environment before importing app modules
 os.environ["APP_ENV"] = "testing"
+os.environ["DEPLOYMENT_PROFILE"] = "profile-a-lightweight"
+os.environ["OPERATING_MODE"] = "SIMULATION"
+os.environ["VALKEY_URL"] = ""
 os.environ["JWT_SECRET_KEY"] = "pytest-ephemeral-signing-key-at-least-32-chars-long"
 os.environ["MAX_LOGIN_ATTEMPTS"] = "3"
 
+from app.core.config import get_settings  # noqa: E402
 from app.core.database import Base, get_db  # noqa: E402
 from app.core.seed import seed_rbac_and_users  # noqa: E402
 from app.main import create_app  # noqa: E402
+
+get_settings.cache_clear()
 
 TEST_DEMO_PASSWORD = "TestSynthetic!Password#2026"
 

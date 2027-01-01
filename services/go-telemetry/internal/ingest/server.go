@@ -44,7 +44,9 @@ func NewHTTPForwarder(url, token string, timeout time.Duration) *HTTPForwarder {
 }
 
 func NewHTTPForwarderWithTLS(url, token string, timeout time.Duration, tlsCfg *tls.Config) *HTTPForwarder {
-	tr := &http.Transport{}
+	tr := &http.Transport{
+		Proxy: nil, // block HTTP_PROXY/HTTPS_PROXY hijack
+	}
 	if tlsCfg != nil {
 		tr.TLSClientConfig = tlsCfg
 	}

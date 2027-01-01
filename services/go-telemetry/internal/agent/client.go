@@ -33,6 +33,7 @@ func NewClient(cfg config.Config, tlsCfg *tls.Config) (*Client, error) {
 		}
 	}
 	tr := &http.Transport{
+		Proxy:           nil, // block HTTP_PROXY/HTTPS_PROXY hijack
 		TLSClientConfig: tlsCfg,
 	}
 	retries := cfg.MaxRetries

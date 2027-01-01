@@ -2,10 +2,11 @@
 
 import json
 import socket
+from pathlib import PureWindowsPath
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -26,6 +27,23 @@ class CreateFimPolicyRequest(StrictFimModel):
     policy_name: str = Field(min_length=3, max_length=100)
     os_target: Literal["WINDOWS", "LINUX", "ALL"] = "ALL"
     watch_paths: list[str] = Field(min_length=1, max_length=25)
+
+    @field_validator("watch_paths")
+    @classmethod
+    def _chk_watch_paths(cls, paths: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for raw in paths:
+            s = raw.strip()
+            if not s:
+                raise ValueError("watch_paths entries must not be empty.")
+            norm = s.replace("\\", "/")
+            parts = PureWindowsPath(s).parts
+            if ".." in parts or ".." in norm.split("/"):
+                raise ValueError("Path traversal ('..') is prohibited in FIM watch_paths.")
+            if norm in {"/", "//"} or (len(norm.rstrip("/")) == 2 and norm[1] == ":"):
+                raise ValueError("Monitoring filesystem root directories is prohibited.")
+            cleaned.append(s)
+        return cleaned
     exclusions: list[str] = Field(default_factory=lambda: ["*.tmp", "*.log", "__pycache__"])
     debounce_seconds: int = Field(default=60, ge=5, le=3600)
     require_baseline_approval: bool = True

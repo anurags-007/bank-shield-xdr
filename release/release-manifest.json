@@ -3,21 +3,21 @@
   "baseline_stable_release": "v1.3.1-profile-a-lab",
   "prior_prerelease": "v2.0.0-live-lab-rc.2",
   "source_branch": "feat/v2.1-enterprise-soc-evolution",
-  "base_main_commit": "c4629e5da2cdbb77564bdb92e0fd2278b44adccf",
-  "alembic_head": "20261231_0016",
+  "base_main_commit": "bbfeac817fb17e886ea67e577eaf6be752dfa67e",
+  "alembic_head": "20261231_0017",
   "scope_notice": "Laboratory & research platform only; Profile B enterprise containers verified via CI definition / blocked locally on Docker-less Windows host.",
   "sbom": {
     "path": "release/sbom.cdx.json",
     "format": "CycloneDX-1.7-JSON",
     "components_count": 376,
-    "sha256": "442c83ddf1861a90d58b773f14a2d6fe31c9aa71efd26e40e04659b734113d37"
+    "sha256": "1bccc096ee5f41854c28173a823ff0851edc019c44bda427b113a027a218977c"
   },
   "verification_instructions": {
     "checksums_linux": "sha256sum -c release/SHA256SUMS.txt",
     "checksums_windows": ".\\scripts\\verify-release.ps1",
     "signature_check": "Verify release/release-manifest.json bytes against release/release-manifest.sig.json (Ed25519 public_key_pem + signature_b64)."
   },
-  "file_count": 141,
+  "file_count": 145,
   "files": [
     {
       "bytes": 1032,
@@ -25,9 +25,9 @@
       "sha256": "6bd8e9c7b182383d994c46b5171ea94972e7171a0bae91b9db4c8232d108498e"
     },
     {
-      "bytes": 12298,
+      "bytes": 12342,
       "path": ".github/workflows/devsecops.yml",
-      "sha256": "a6583e072ec273418c94b65e863ded36a72c2af6112c865373fc08488fc8dd4f"
+      "sha256": "902b27a245161fbdaf16627ac40b9af5cfb9fa319e4d84bea9696a4fdb166001"
     },
     {
       "bytes": 1727,
@@ -40,9 +40,9 @@
       "sha256": "2a329d3baa1499d4e1f75da7e3764eeaddc163bdc63ab5bf56258e3c2287c4b7"
     },
     {
-      "bytes": 34494,
+      "bytes": 34977,
       "path": "CHANGELOG.md",
-      "sha256": "df68a530ea89c2c5508a7ce0f47a28f1be23afaef577283f1c3cefd0d6dfcadd"
+      "sha256": "e00293dd7afe4aa2a05823b3efbfe0e140fec6f2d28b79b90fef6c2a1643533a"
     },
     {
       "bytes": 1574,
@@ -115,6 +115,11 @@
       "sha256": "644d1cd5e67da4fe195eae1c5e6a6a6527ba187b662e0e83baafcd117464d155"
     },
     {
+      "bytes": 931,
+      "path": "backend/migrations/versions/20261231_0017_phase13_agent_owner_binding.py",
+      "sha256": "661caa8732208845d14029b85a5fdb8adb550a4df177acf1867fd180d9234d83"
+    },
+    {
       "bytes": 162,
       "path": "backend/requirements-dev.txt",
       "sha256": "f59ecde91da2ddb8dc79e52113ec1a3f9cb95cd9de7f71951672973ea7782075"
@@ -125,9 +130,9 @@
       "sha256": "222bdfceabad5ef7b52cb6ad7e8ee7734362cc8aef6d9d76232c887518107167"
     },
     {
-      "bytes": 3988,
+      "bytes": 6763,
       "path": "backend/tests/test_phase10_security_audit_matrix.py",
-      "sha256": "a800a55e16f8f1842093fa20ba932275587a722d268178f96ae54089aa8e8b63"
+      "sha256": "e2912e9a4e51b60d4d2f0922d35500842bae5fe8d64a72492d1f4cab1259fec3"
     },
     {
       "bytes": 20115,
@@ -160,9 +165,9 @@
       "sha256": "8f46eb7e433891debde50d9131f0d644ab92eb4896bbdeebd82ac4065465aab4"
     },
     {
-      "bytes": 5341,
+      "bytes": 7626,
       "path": "backend/tests/test_phase9_profile_b_valkey.py",
-      "sha256": "d1888564c87cd44f2606ed92600b61435c4dd94a4e69c301d84f117d4073ad79"
+      "sha256": "673adf2385996279cdd3d09812207aacbd1b9f6ac25854579f1890cf0012eba7"
     },
     {
       "bytes": 14937,
@@ -238,6 +243,11 @@
       "bytes": 559,
       "path": "benchmarks/phase13-siem-100k-complete.json",
       "sha256": "d9985d57929fdee86be5d9900aa82c179e7c6f88c7e62c1e798e346c4f843383"
+    },
+    {
+      "bytes": 42016,
+      "path": "benchmarks/phase7-ml-calibration-review.json",
+      "sha256": "f059a549df4c9631918deaabee10ce5ed50e8a5a46af589e6c095aceb4ef5a31"
     },
     {
       "bytes": 8135,
@@ -425,9 +435,9 @@
       "sha256": "9417340f464113f2e2752f87b384271d678aca5887dfe74c1a89b0537a724932"
     },
     {
-      "bytes": 5245,
+      "bytes": 5816,
       "path": "docs/39-known-limitations.md",
-      "sha256": "69c5f192d6b20e378775919ffd5fc50a61955a57fa37a0016cb064346fe1a4a7"
+      "sha256": "938a7dd8879dca3c0ef3456f0256defaff3ab990460c9eeb48b753e4012450a5"
     },
     {
       "bytes": 3683,
@@ -582,7 +592,7 @@
     {
       "bytes": 243556,
       "path": "release/sbom.cdx.json",
-      "sha256": "442c83ddf1861a90d58b773f14a2d6fe31c9aa71efd26e40e04659b734113d37"
+      "sha256": "1bccc096ee5f41854c28173a823ff0851edc019c44bda427b113a027a218977c"
     },
     {
       "bytes": 867,
@@ -593,6 +603,11 @@
       "bytes": 639,
       "path": "scripts/backup.sh",
       "sha256": "0e40f524e2a0a5ca1ed9ce2f23080f316f5dacbcd2204b30dc07bd60aa7a2526"
+    },
+    {
+      "bytes": 13433,
+      "path": "scripts/eval_phase7_ml_calibration_review.py",
+      "sha256": "35ff94da01de9e5b8c4486544f8d25725fdd7df6f36cc8aa9bdea265fbaf723d"
     },
     {
       "bytes": 17170,
@@ -643,6 +658,11 @@
       "bytes": 178,
       "path": "scripts/run-demo.sh",
       "sha256": "cbf44838b0ba80896e102aae2bde888cc2352ba4e03e0373a38b73fefd9d3f56"
+    },
+    {
+      "bytes": 26336,
+      "path": "scripts/run_60m_live_reliability_test.py",
+      "sha256": "685525885fb06518aa4c6e3bcfdb0efe46ec72136f140e27fe811105a9e882d2"
     },
     {
       "bytes": 11838,
@@ -720,9 +740,9 @@
       "sha256": "e90d261e4b2533be7fa4941f24c0fb94bb8878bd270e2cf51063c72f2f7913f2"
     },
     {
-      "bytes": 8569,
+      "bytes": 9383,
       "path": "security/v2.1-evolution-evidence-register.md",
-      "sha256": "5223745f801e4de319a4ce38efe88a177cc735a79b7a9a02e11ba76f748bc086"
+      "sha256": "17028b4e51a06575a971c5189a360ae2f00dc7ddac293f20c642d8085e8034a8"
     }
   ]
 }

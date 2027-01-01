@@ -147,3 +147,62 @@ def test_valkey_distributed_rate_limit_across_workers_and_outage_fallback(
     # Outage recovery: failing Valkey seamlessly falls back to in-memory bucket
     mw1._valkey_clients["redis://valkey-sim:6379/0"] = _DownValkey()
     assert asyncio.run(_send_req(mw1, ip="10.0.0.99")) == 200
+
+
+def test_valkey_outage_tightens_auth_mfa_and_banking_fallback_limits(
+    monkeypatch: Any,
+) -> None:
+    """During Valkey outage, sensitive auth & banking endpoints get stricter local fallback caps."""
+
+    async def dummy_app(_scope: Any, _receive: Any, send: Any) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "valkey_url", "redis://valkey-down:6379/0")
+    monkeypatch.setattr(settings, "rate_limit_requests_per_minute", 24)
+
+    mw = CorrelationAndSecurityMiddleware(dummy_app)
+    mw._valkey_clients["redis://valkey-down:6379/0"] = _DownValkey()
+
+    async def _hit(method: str, path: str, ip: str) -> tuple[int, dict[bytes, bytes]]:
+        statuses: list[int] = []
+        hdrs: dict[bytes, bytes] = {}
+
+        async def _recv() -> dict[str, Any]:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def _send(msg: dict[str, Any]) -> None:
+            if msg["type"] == "http.response.start":
+                statuses.append(int(msg["status"]))
+                hdrs.update(dict(msg.get("headers") or []))
+
+        await mw(
+            {
+                "type": "http",
+                "method": method,
+                "path": path,
+                "headers": [],
+                "client": (ip, 51000),
+            },
+            _recv,
+            _send,
+        )
+        return statuses[0], hdrs
+
+    # With base_limit=24, auth outage fallback is tight cap max(5, 24//12) = 5 rpm
+    for _ in range(5):
+        st, _ = asyncio.run(_hit("POST", "/api/v1/auth/login", "10.9.0.1"))
+        assert st == 200
+    st6, h6 = asyncio.run(_hit("POST", "/api/v1/auth/login", "10.9.0.1"))
+    assert st6 == 429
+    assert h6.get(b"x-ratelimit-mode") == b"valkey-fallback-restricted"
+
+    # Privileged banking outage fallback is tight cap max(10, 24//6) = 10 rpm
+    for _ in range(10):
+        st, _ = asyncio.run(_hit("POST", "/api/v1/transactions", "10.9.0.2"))
+        assert st == 200
+    st11, h11 = asyncio.run(_hit("POST", "/api/v1/transactions", "10.9.0.2"))
+    assert st11 == 429
+    assert h11.get(b"x-ratelimit-mode") == b"valkey-fallback-restricted"
+

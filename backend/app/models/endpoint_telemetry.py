@@ -51,6 +51,9 @@ class EndpointAgent(Base):
     endpoint_inventory_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("endpoint_inventory.id", ondelete="SET NULL"), nullable=True
     )
+    registered_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     registered_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )

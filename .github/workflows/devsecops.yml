@@ -46,7 +46,7 @@ jobs:
           bandit -r app -q
           pip check
           pip-audit --vulnerability-service osv
-      - name: Verify clean-room database migrations (0001 -> 0016) & ledger parity
+      - name: Verify clean-room database migrations (0001 -> 0017) & ledger parity
         env:
           APP_ENV: testing
           DATABASE_URL: sqlite:///./ci_verify.db
@@ -169,7 +169,7 @@ jobs:
       - name: Install backend + PostgreSQL/Valkey clients
         run: |
           pip install -r backend/requirements.txt psycopg[binary] redis
-      - name: Run Alembic (0001->0016), Seed, App-Level PG16 Concurrent Txns & Behavioral Valkey 8
+      - name: Run Alembic (0001->0017), Seed, App-Level PG16 Concurrent Txns & Behavioral Valkey 8
         env:
           APP_ENV: testing
           DATABASE_URL: postgresql+psycopg://bankshield:ci_pg_password_not_prod@127.0.0.1:5432/bankshield_ci
@@ -180,7 +180,7 @@ jobs:
         run: |
           cd backend
           alembic upgrade head
-          python -m pytest -q tests/test_phase2_endpoint_agents.py tests/test_phase4_fim.py tests/test_phase5_asset_vuln.py tests/test_phase6_detection_engineering.py tests/test_phase9_profile_b_valkey.py
+          python -m pytest -q tests/test_phase2_endpoint_agents.py tests/test_phase4_fim.py tests/test_phase5_asset_vuln.py tests/test_phase6_detection_engineering.py tests/test_phase9_profile_b_valkey.py tests/test_phase10_security_audit_matrix.py
           python -c "
           import concurrent.futures, secrets, redis
           from fastapi.testclient import TestClient

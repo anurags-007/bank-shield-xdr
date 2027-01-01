@@ -1,12 +1,13 @@
 """Live Endpoint Agent Registration, Heartbeat Monitoring & Asset Inventory APIs."""
 
 import json
+import re
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -27,6 +28,46 @@ from app.siem.normalizer import redact_sensitive_dict, sanitize_text
 
 router = APIRouter(prefix="/agents", tags=["Endpoint Agents & Host Inventory"])
 
+_SAFE_AGENT_ID_RE = re.compile(r"^[A-Za-z0-9._-]{3,80}$")
+
+
+def _validate_agent_id_value(v: str) -> str:
+    s = v.strip()
+    if not _SAFE_AGENT_ID_RE.fullmatch(s):
+        raise ValueError("agent_id must match ^[A-Za-z0-9._-]{3,80}$")
+    return s
+
+
+def _assert_agent_ownership(
+    db: Session,
+    *,
+    row: EndpointAgent,
+    principal: AuthenticatedPrincipal,
+    correlation_id: str,
+) -> None:
+    """Prevent one low-privileged ingestion identity from hijacking another owner's agent_id."""
+    if row.registered_by_user_id is None:
+        row.registered_by_user_id = principal.user.id
+        return
+    if row.registered_by_user_id == principal.user.id or "super_admin" in principal.roles:
+        return
+    record_audit_log(
+        db,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        action="ENDPOINT_AGENT_IMPERSONATION_BLOCKED",
+        resource_type="endpoint_agent",
+        resource_id=row.agent_id,
+        outcome="DENIED",
+        correlation_id=correlation_id,
+        details={"expected_owner_id": row.registered_by_user_id},
+    )
+    db.commit()
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Agent identity belongs to a different registered principal.",
+    )
+
 
 class StrictAgentModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -40,6 +81,11 @@ class ChannelCapabilityIn(StrictAgentModel):
 
 class AgentRegisterRequest(StrictAgentModel):
     agent_id: str = Field(min_length=3, max_length=80)
+
+    @field_validator("agent_id")
+    @classmethod
+    def _chk_agent_id(cls, v: str) -> str:
+        return _validate_agent_id_value(v)
     hostname: str = Field(min_length=1, max_length=128)
     os_family: str = Field(min_length=2, max_length=32)
     os_version: str = Field(default="UNKNOWN", max_length=160)
@@ -53,6 +99,11 @@ class AgentRegisterRequest(StrictAgentModel):
 
 class AgentHeartbeatRequest(StrictAgentModel):
     agent_id: str = Field(min_length=3, max_length=80)
+
+    @field_validator("agent_id")
+    @classmethod
+    def _chk_agent_id(cls, v: str) -> str:
+        return _validate_agent_id_value(v)
     hostname: str = Field(default="", max_length=128)
     os_family: str = Field(default="", max_length=32)
     status: str = Field(default="ONLINE", max_length=24)
@@ -124,6 +175,11 @@ class ResourceMetricsIn(StrictAgentModel):
 
 class AgentInventoryRequest(StrictAgentModel):
     agent_id: str = Field(min_length=3, max_length=80)
+
+    @field_validator("agent_id")
+    @classmethod
+    def _chk_agent_id(cls, v: str) -> str:
+        return _validate_agent_id_value(v)
     hostname: str = Field(min_length=1, max_length=128)
     os_family: str = Field(min_length=2, max_length=32)
     os_version: str = Field(default="UNKNOWN", max_length=160)
@@ -224,11 +280,15 @@ def register_endpoint_agent(
             capabilities_json=json.dumps(caps_data),
             collect_modules_json=modules_json,
             endpoint_inventory_id=ep.id,
+            registered_by_user_id=principal.user.id,
             registered_at=now,
             last_heartbeat_at=now,
         )
         db.add(row)
     else:
+        _assert_agent_ownership(
+            db, row=row, principal=principal, correlation_id=corr_id
+        )
         row.hostname = clean_host
         row.os_family = clean_os
         row.os_version = sanitize_text(payload.os_version, 160)
@@ -279,10 +339,12 @@ def register_endpoint_agent(
 @router.post("/heartbeat", status_code=status.HTTP_200_OK)
 def ingest_agent_heartbeat(
     payload: AgentHeartbeatRequest,
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("endpoint:ingest"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, Any]:
     now = utc_now()
+    corr_id = getattr(request.state, "correlation_id", "agent-heartbeat")
     clean_agent_id = sanitize_text(payload.agent_id, 80)
     row = db.execute(
         select(EndpointAgent).where(EndpointAgent.agent_id == clean_agent_id)
@@ -299,11 +361,14 @@ def ingest_agent_heartbeat(
             os_family=os_fam,
             status=sanitize_text(payload.status.upper(), 24),
             endpoint_inventory_id=ep.id,
+            registered_by_user_id=principal.user.id,
             registered_at=now,
             last_heartbeat_at=now,
         )
         db.add(row)
         db.flush()
+    else:
+        _assert_agent_ownership(db, row=row, principal=principal, correlation_id=corr_id)
 
     chs_data = [
         {
@@ -371,13 +436,21 @@ def ingest_agent_heartbeat(
 @router.post("/inventory", status_code=status.HTTP_200_OK)
 def ingest_agent_inventory(
     payload: AgentInventoryRequest,
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("endpoint:ingest"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, Any]:
     now = utc_now()
+    corr_id = getattr(request.state, "correlation_id", "agent-inventory")
     clean_agent_id = sanitize_text(payload.agent_id, 80)
     clean_host = sanitize_text(payload.hostname, 128)
     clean_os = sanitize_text(payload.os_family.upper(), 32)
+    row = db.execute(
+        select(EndpointAgent).where(EndpointAgent.agent_id == clean_agent_id)
+    ).scalar_one_or_none()
+    if row is not None:
+        _assert_agent_ownership(db, row=row, principal=principal, correlation_id=corr_id)
+
     ep = _upsert_endpoint_inventory(
         db,
         hostname=clean_host,
@@ -386,9 +459,6 @@ def ingest_agent_inventory(
         status_str="ONLINE",
     )
 
-    row = db.execute(
-        select(EndpointAgent).where(EndpointAgent.agent_id == clean_agent_id)
-    ).scalar_one_or_none()
     if row is None:
         row = EndpointAgent(
             agent_id=clean_agent_id,
@@ -397,6 +467,7 @@ def ingest_agent_inventory(
             os_version=sanitize_text(payload.os_version, 160),
             ip_address=sanitize_text(payload.ip_address, 64),
             endpoint_inventory_id=ep.id,
+            registered_by_user_id=principal.user.id,
         )
         db.add(row)
         db.flush()

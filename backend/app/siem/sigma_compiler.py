@@ -6,6 +6,10 @@ import re
 from typing import Any
 
 _COND_TOKEN_RE = re.compile(r"\(|\)|\band\b|\bor\b|\bnot\b|[A-Za-z_][A-Za-z0-9_]*")
+_VALID_COND_CHARS_RE = re.compile(r"^[A-Za-z0-9_()\s]+$")
+MAX_SIGMA_COND_LEN = 1024
+MAX_SIGMA_TOKENS = 128
+MAX_SIGMA_DEPTH = 16
 
 
 class SigmaCompileError(ValueError):
@@ -63,9 +67,21 @@ def compile_sigma_detection(
 ) -> dict[str, Any]:
     """Compile Sigma `detection` mapping (named selections + boolean condition) safely."""
     cond_expr = str(detection.get("condition") or "selection").strip()
+    if len(cond_expr) > MAX_SIGMA_COND_LEN:
+        raise SigmaCompileError("Sigma condition exceeds maximum allowed length (1024).")
+    if not _VALID_COND_CHARS_RE.fullmatch(cond_expr):
+        raise SigmaCompileError("Sigma condition contains unsupported characters or syntax.")
     tokens = _COND_TOKEN_RE.findall(cond_expr)
     if not tokens:
         raise SigmaCompileError("Empty Sigma condition expression.")
+    if len(tokens) > MAX_SIGMA_TOKENS:
+        raise SigmaCompileError("Sigma condition exceeds maximum token budget (128).")
+    # Ensure exact token coverage with zero skipped numeric/unmatched fragments
+    reconstructed = " ".join(tokens)
+    compact_in = re.sub(r"\s+", "", cond_expr)
+    compact_tok = reconstructed.replace(" ", "")
+    if compact_in != compact_tok:
+        raise SigmaCompileError("Sigma condition contains malformed tokens.")
 
     named_blocks: dict[str, dict[str, Any]] = {}
     for key, val in detection.items():
@@ -86,33 +102,41 @@ def compile_sigma_detection(
         pos += 1
         return tok
 
-    def parse_or() -> dict[str, Any]:
-        nodes = [parse_and()]
+    def parse_or(depth: int = 0) -> dict[str, Any]:
+        if depth > MAX_SIGMA_DEPTH:
+            raise SigmaCompileError("Sigma condition exceeds maximum nesting depth (16).")
+        nodes = [parse_and(depth + 1)]
         while (tok := peek()) is not None and tok.lower() == "or":
             consume("or")
-            nodes.append(parse_and())
+            nodes.append(parse_and(depth + 1))
         return nodes[0] if len(nodes) == 1 else {"any_of": nodes}
 
-    def parse_and() -> dict[str, Any]:
-        nodes = [parse_not()]
+    def parse_and(depth: int = 0) -> dict[str, Any]:
+        if depth > MAX_SIGMA_DEPTH:
+            raise SigmaCompileError("Sigma condition exceeds maximum nesting depth (16).")
+        nodes = [parse_not(depth + 1)]
         while (tok := peek()) is not None and tok.lower() == "and":
             consume("and")
-            nodes.append(parse_not())
+            nodes.append(parse_not(depth + 1))
         return nodes[0] if len(nodes) == 1 else {"all_of": nodes}
 
-    def parse_not() -> dict[str, Any]:
+    def parse_not(depth: int = 0) -> dict[str, Any]:
+        if depth > MAX_SIGMA_DEPTH:
+            raise SigmaCompileError("Sigma condition exceeds maximum nesting depth (16).")
         if (tok := peek()) is not None and tok.lower() == "not":
             consume("not")
-            return {"not": parse_not()}
-        return parse_primary()
+            return {"not": parse_not(depth + 1)}
+        return parse_primary(depth + 1)
 
-    def parse_primary() -> dict[str, Any]:
+    def parse_primary(depth: int = 0) -> dict[str, Any]:
+        if depth > MAX_SIGMA_DEPTH:
+            raise SigmaCompileError("Sigma condition exceeds maximum nesting depth (16).")
         tok = peek()
         if tok is None:
             raise SigmaCompileError("Unexpected end of Sigma condition expression.")
         if tok == "(":
             consume("(")
-            inner = parse_or()
+            inner = parse_or(depth + 1)
             consume(")")
             return inner
         if tok.lower() in {"and", "or", "not", ")"}:
@@ -122,7 +146,7 @@ def compile_sigma_detection(
             raise SigmaCompileError(f"Sigma condition references undefined selection '{tok}'.")
         return named_blocks[tok]
 
-    tree = parse_or()
+    tree = parse_or(0)
     if pos != len(tokens):
         raise SigmaCompileError(f"Trailing tokens in Sigma condition '{cond_expr}'.")
     return tree

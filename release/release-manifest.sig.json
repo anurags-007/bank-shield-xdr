@@ -3,8 +3,8 @@
   "key_id": "bankshield-xdr-v131-external-e93da718ad33",
   "private_key_location": "EXTERNAL_OUTSIDE_REPOSITORY (~/.bankshield-signing)",
   "manifest_path": "release/release-manifest.json",
-  "manifest_sha256": "a32d9439187f7f0ca753ab0998417d37330d76a90a2dc4c6660f13a5c918163c",
+  "manifest_sha256": "3a4cf45b11484cf4f5555b5565fa208dba5f1cde61c2fe8c91014887a8b50318",
   "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAc039OUa+W3J0SSi2d2SfyFz9yNvyl6GakKCw2HBuKsg=\n-----END PUBLIC KEY-----\n",
-  "signature_b64": "7tWRnYSVHlxhH0tA4F+2/BI3zx0gYpXCnEhul/pR44YGvjnFSeq/srTxaEilzVnNXdpFC32KOAKhtZgU4hBGBA==",
+  "signature_b64": "2iqy9HEVo5c+xLlo01oQAr22P66XbbiOA1DZ0H4jDZoYhGfWNet6HkQN/gIOyfwYU2IqLWeuQD1YrcH3EdeJAw==",
   "trust_caveat": "Self-managed Ed25519 key outside repository; enterprise distribution requires external CA/HSM/Sigstore trust (FIND-P11-003)."
 }

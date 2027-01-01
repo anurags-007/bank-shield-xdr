@@ -106,14 +106,43 @@ class CorrelationAndSecurityMiddleware:
                 self._valkey_outage_logged = True
             return None
 
-    def _check_valkey_rate_limit(self, valkey_url: str, client_ip: str, limit: int) -> bool | None:
+    def _rate_tier_and_limits(
+        self, path: str, method: str, base_limit: int, valkey_configured: bool, is_fallback: bool
+    ) -> tuple[str, int]:
+        """Compute bounded tier & limit so Valkey outages tighten auth/MFA/banking local caps."""
+        if path.startswith(("/api/v1/auth/login", "/api/v1/auth/mfa", "/api/v1/auth/refresh")):
+            if is_fallback and valkey_configured:
+                return "sensitive_auth", max(5, min(base_limit, base_limit // 12))
+            if valkey_configured:
+                return "sensitive_auth", max(15, min(base_limit, base_limit // 4))
+            return "sensitive_auth", max(15, base_limit)
+        if method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith(
+            (
+                "/api/v1/transactions",
+                "/api/v1/response",
+                "/api/v1/fim/events",
+                "/api/v1/users",
+                "/api/v1/crypto",
+                "/api/v1/agents",
+            )
+        ):
+            if is_fallback and valkey_configured:
+                return "privileged_banking", max(10, min(base_limit, base_limit // 6))
+            if valkey_configured:
+                return "privileged_banking", max(30, min(base_limit, base_limit // 2))
+            return "privileged_banking", max(30, base_limit)
+        return "general", base_limit
+
+    def _check_valkey_rate_limit(
+        self, valkey_url: str, tier: str, client_ip: str, limit: int
+    ) -> bool | None:
         """Return True if allowed by Valkey, False if limited, or None to use local fallback."""
         client = self._get_valkey_client(valkey_url)
         if client is None:
             return None
         try:
             bucket = int(time.time() // 60)
-            key = f"bsx:rl:{client_ip}:{bucket}"
+            key = f"bsx:rl:{tier}:{client_ip}:{bucket}"
             pipe = client.pipeline()
             pipe.incr(key)
             pipe.expire(key, 65)
@@ -164,11 +193,18 @@ class CorrelationAndSecurityMiddleware:
 
         client_tuple = scope.get("client")
         client_ip = client_tuple[0] if client_tuple else "unknown"
-        valkey_allowed = self._check_valkey_rate_limit(
-            settings.valkey_url.strip(),
-            client_ip,
+        req_path = str(scope.get("path", ""))
+        req_method = str(scope.get("method", "GET")).upper()
+        valkey_url = settings.valkey_url.strip()
+        valkey_configured = bool(valkey_url)
+        vk_tier, vk_limit = self._rate_tier_and_limits(
+            req_path,
+            req_method,
             settings.rate_limit_requests_per_minute,
+            valkey_configured,
+            is_fallback=False,
         )
+        valkey_allowed = self._check_valkey_rate_limit(valkey_url, vk_tier, client_ip, vk_limit)
         if valkey_allowed is False:
             await _send_json_error(
                 send,
@@ -180,9 +216,17 @@ class CorrelationAndSecurityMiddleware:
             )
             return
         if valkey_allowed is None:
+            fb_tier, fb_limit = self._rate_tier_and_limits(
+                req_path,
+                req_method,
+                settings.rate_limit_requests_per_minute,
+                valkey_configured,
+                is_fallback=True,
+            )
+            bucket_key = f"{fb_tier}:{client_ip}"
             now = time.monotonic()
             if (
-                client_ip not in self._rate_buckets
+                bucket_key not in self._rate_buckets
                 and len(self._rate_buckets) >= _MAX_RATE_BUCKET_IPS
             ):
                 # Evict stale or oldest IP bucket to bound memory growth
@@ -194,17 +238,20 @@ class CorrelationAndSecurityMiddleware:
                 if len(self._rate_buckets) >= _MAX_RATE_BUCKET_IPS:
                     oldest_ip = next(iter(self._rate_buckets))
                     self._rate_buckets.pop(oldest_ip, None)
-            window = self._rate_buckets[client_ip]
+            window = self._rate_buckets[bucket_key]
             while window and now - window[0] > 60.0:
                 window.popleft()
-            if len(window) >= settings.rate_limit_requests_per_minute:
+            if len(window) >= fb_limit:
+                extra_hdrs = [(b"retry-after", b"60")]
+                if valkey_configured and fb_tier != "general":
+                    extra_hdrs.append((b"x-ratelimit-mode", b"valkey-fallback-restricted"))
                 await _send_json_error(
                     send,
                     status_code=429,
                     code="RATE_LIMITED",
                     message="Too many requests; please retry shortly.",
                     correlation_id=correlation_id,
-                    extra_headers=[(b"retry-after", b"60")],
+                    extra_headers=extra_hdrs,
                 )
                 return
             window.append(now)
