@@ -3,7 +3,7 @@
   "baseline_stable_release": "v1.3.1-profile-a-lab",
   "prior_prerelease": "v2.0.0-live-lab-rc.2",
   "source_branch": "feat/v2.1-enterprise-soc-evolution",
-  "base_main_commit": "bbfeac817fb17e886ea67e577eaf6be752dfa67e",
+  "base_main_commit": "3f2a9ceaff9265c642bda7058358881ed55004f6",
   "alembic_head": "20261231_0017",
   "scope_notice": "Laboratory & research platform only; Profile B enterprise containers verified via CI definition / blocked locally on Docker-less Windows host.",
   "sbom": {
@@ -17,7 +17,7 @@
     "checksums_windows": ".\\scripts\\verify-release.ps1",
     "signature_check": "Verify release/release-manifest.json bytes against release/release-manifest.sig.json (Ed25519 public_key_pem + signature_b64)."
   },
-  "file_count": 145,
+  "file_count": 146,
   "files": [
     {
       "bytes": 1032,
@@ -25,9 +25,9 @@
       "sha256": "6bd8e9c7b182383d994c46b5171ea94972e7171a0bae91b9db4c8232d108498e"
     },
     {
-      "bytes": 12342,
+      "bytes": 12726,
       "path": ".github/workflows/devsecops.yml",
-      "sha256": "902b27a245161fbdaf16627ac40b9af5cfb9fa319e4d84bea9696a4fdb166001"
+      "sha256": "dd95a2b5e7897f402162764c8b749166d736d06dc7b7fb0af86fe99134722ef7"
     },
     {
       "bytes": 1727,
@@ -610,9 +610,9 @@
       "sha256": "35ff94da01de9e5b8c4486544f8d25725fdd7df6f36cc8aa9bdea265fbaf723d"
     },
     {
-      "bytes": 17170,
+      "bytes": 17215,
       "path": "scripts/eval_phase7_real_datasets.py",
-      "sha256": "63e6e48a5eba0b09f0334cba150236fbd3a61b14868b6c8279c944543a815720"
+      "sha256": "a0b437460d27b6ba6423b6a7639331b3823eee0946259ef5ccb0bb06778058ef"
     },
     {
       "bytes": 24643,
@@ -743,6 +743,11 @@
       "bytes": 9383,
       "path": "security/v2.1-evolution-evidence-register.md",
       "sha256": "17028b4e51a06575a971c5189a360ae2f00dc7ddac293f20c642d8085e8034a8"
+    },
+    {
+      "bytes": 4415,
+      "path": "services/go-telemetry/internal/winlog/winlog_parse.go",
+      "sha256": "7317e1dc8ce7e41b81a245c6d30f6214e100cf9940b2b8a87ec58f1e4bf3b513"
     }
   ]
 }

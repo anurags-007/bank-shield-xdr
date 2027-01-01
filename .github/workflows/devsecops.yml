@@ -168,7 +168,14 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - name: Install backend + PostgreSQL/Valkey clients
         run: |
-          pip install -r backend/requirements.txt psycopg[binary] redis
+          pip install -r backend/requirements.txt psycopg[binary] redis maturin==1.8.3
+      - name: Setup Rust stable for bsx-py
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Build & install bankshield_rust_engine wheel
+        run: |
+          cd services/rust-security-engine
+          maturin build --release -m crates/bsx-py/Cargo.toml
+          pip install --force-reinstall target/wheels/*.whl
       - name: Run Alembic (0001->0017), Seed, App-Level PG16 Concurrent Txns & Behavioral Valkey 8
         env:
           APP_ENV: testing

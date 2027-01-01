@@ -428,7 +428,7 @@ def main() -> None:
     }
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_bytes((json.dumps(report, indent=2) + "\n").encode("utf-8"))
-    print(json.dumps(report, indent=2))
+    print(f"Wrote sanitized evaluation report to {OUT_PATH.relative_to(REPO_ROOT)}")
 
 
 if __name__ == "__main__":

@@ -10,6 +10,10 @@ func TestReadWindowsApplicationChannelAndRejectUnauthorized(t *testing.T) {
 	if _, _, err := ReadChannelEvents(context.Background(), "ForbiddenChannel", 0, 5); err == nil {
 		t.Fatal("expected unauthorized channel rejection")
 	}
+	// DTD / ENTITY injection rejection check (runs on all OSes)
+	if _, _, xErr := ParseChannelXML("Application", []byte(`<!DOCTYPE foo [<!ENTITY x SYSTEM "file:///etc/passwd">]><Event/>`), 0); xErr == nil {
+		t.Fatal("expected XML DTD/ENTITY rejection")
+	}
 	if runtime.GOOS != "windows" {
 		st := ProbeChannel(context.Background(), "Application")
 		if st.Status != "UNSUPPORTED_OS" {
@@ -32,9 +36,5 @@ func TestReadWindowsApplicationChannelAndRejectUnauthorized(t *testing.T) {
 	probes := ProbeAllowedChannels(context.Background())
 	if len(probes) != 6 {
 		t.Fatalf("expected 6 probed Windows channels, got %d", len(probes))
-	}
-	// DTD / ENTITY injection rejection check
-	if _, _, xErr := ParseChannelXML("Application", []byte(`<!DOCTYPE foo [<!ENTITY x SYSTEM "file:///etc/passwd">]><Event/>`), 0); xErr == nil {
-		t.Fatal("expected XML DTD/ENTITY rejection")
 	}
 }
