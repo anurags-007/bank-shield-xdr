@@ -21,6 +21,7 @@ type Client struct {
 	heartbeatURL string
 	inventoryURL string
 	token        string
+	tokenFile    string
 	maxRetries   int
 }
 
@@ -52,6 +53,7 @@ func NewClient(cfg config.Config, tlsCfg *tls.Config) (*Client, error) {
 		heartbeatURL: cfg.HeartbeatURL,
 		inventoryURL: cfg.InventoryURL,
 		token:        cfg.ForwardToken,
+		tokenFile:    cfg.ForwardTokenFile,
 		maxRetries:   retries,
 	}, nil
 }
@@ -93,8 +95,8 @@ func (c *Client) postJSON(ctx context.Context, targetURL string, payload any) er
 			return err
 		}
 		req.Header.Set("Content-Type", "application/json")
-		if c.token != "" {
-			req.Header.Set("Authorization", "Bearer "+c.token)
+		if tok := config.ResolveBearerToken(c.token, c.tokenFile); tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
 		}
 		resp, err := c.httpClient.Do(req)
 		if err == nil {

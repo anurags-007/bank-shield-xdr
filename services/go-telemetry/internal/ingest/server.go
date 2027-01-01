@@ -34,16 +34,21 @@ type BatchForwarder interface {
 
 // HTTPForwarder implements Forwarder and BatchForwarder over bounded-timeout HTTP/HTTPS.
 type HTTPForwarder struct {
-	client *http.Client
-	url    string
-	token  string
+	client    *http.Client
+	url       string
+	token     string
+	tokenFile string
 }
 
 func NewHTTPForwarder(url, token string, timeout time.Duration) *HTTPForwarder {
-	return NewHTTPForwarderWithTLS(url, token, timeout, nil)
+	return NewHTTPForwarderWithTokenFile(url, token, "", timeout, nil)
 }
 
 func NewHTTPForwarderWithTLS(url, token string, timeout time.Duration, tlsCfg *tls.Config) *HTTPForwarder {
+	return NewHTTPForwarderWithTokenFile(url, token, "", timeout, tlsCfg)
+}
+
+func NewHTTPForwarderWithTokenFile(url, token, tokenFile string, timeout time.Duration, tlsCfg *tls.Config) *HTTPForwarder {
 	tr := &http.Transport{
 		Proxy: nil, // block HTTP_PROXY/HTTPS_PROXY hijack
 	}
@@ -58,8 +63,9 @@ func NewHTTPForwarderWithTLS(url, token string, timeout time.Duration, tlsCfg *t
 				return http.ErrUseLastResponse // prevent SSRF via redirect
 			},
 		},
-		url:   url,
-		token: token,
+		url:       url,
+		token:     token,
+		tokenFile: tokenFile,
 	}
 }
 
@@ -85,8 +91,8 @@ func (f *HTTPForwarder) ForwardBatch(ctx context.Context, evs []telemetry.Event)
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if f.token != "" {
-		req.Header.Set("Authorization", "Bearer "+f.token)
+	if tok := config.ResolveBearerToken(f.token, f.tokenFile); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 	resp, err := f.client.Do(req)
 	if err != nil {

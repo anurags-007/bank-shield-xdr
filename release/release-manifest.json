@@ -1,9 +1,9 @@
 {
-  "release_version": "2.1.0-live-lab-dev",
+  "release_version": "2.1.0-live-lab-rc.1",
   "baseline_stable_release": "v1.3.1-profile-a-lab",
   "prior_prerelease": "v2.0.0-live-lab-rc.2",
   "source_branch": "feat/v2.1-enterprise-soc-evolution",
-  "base_main_commit": "3f2a9ceaff9265c642bda7058358881ed55004f6",
+  "base_main_commit": "3e6e9814105f3113cac152c87b550df4e5f31805",
   "alembic_head": "20261231_0017",
   "scope_notice": "Laboratory & research platform only; Profile B enterprise containers verified via CI definition / blocked locally on Docker-less Windows host.",
   "sbom": {
@@ -17,7 +17,7 @@
     "checksums_windows": ".\\scripts\\verify-release.ps1",
     "signature_check": "Verify release/release-manifest.json bytes against release/release-manifest.sig.json (Ed25519 public_key_pem + signature_b64)."
   },
-  "file_count": 146,
+  "file_count": 147,
   "files": [
     {
       "bytes": 1032,
@@ -40,9 +40,9 @@
       "sha256": "2a329d3baa1499d4e1f75da7e3764eeaddc163bdc63ab5bf56258e3c2287c4b7"
     },
     {
-      "bytes": 34977,
+      "bytes": 35703,
       "path": "CHANGELOG.md",
-      "sha256": "e00293dd7afe4aa2a05823b3efbfe0e140fec6f2d28b79b90fef6c2a1643533a"
+      "sha256": "80bc9d129c0d49322261c1b9f250b45f2c9d329cb733ba5700bbefee34231c9f"
     },
     {
       "bytes": 1574,
@@ -60,14 +60,14 @@
       "sha256": "f8c17331b8fd2691d60738b6d0b3f8db34625a185aabf1550040aeff991dec1b"
     },
     {
-      "bytes": 18240,
+      "bytes": 19183,
       "path": "README.md",
-      "sha256": "e1cc7646641c5fb145974edf23cd8959f5895d3912802c57baf63b6085a212f6"
+      "sha256": "10226f6459798068fdd2c554cfd91fe504858c954d6894ca322f56e3c88e54a0"
     },
     {
-      "bytes": 4198,
+      "bytes": 4855,
       "path": "SECURITY.md",
-      "sha256": "118058506572d28d4785b064a9a153c590e0fbd184df992e4c6c5df8991ba232"
+      "sha256": "561e3dc47033b7c85090a1837feb9a4eb362ddf6ae3dda950bc486e7e7ba34bf"
     },
     {
       "bytes": 5922,
@@ -237,7 +237,7 @@
     {
       "bytes": 1296,
       "path": "benchmarks/phase13-scenarios-results.json",
-      "sha256": "da11a41c163fd610807d3bb3bff53e97a1bf32c48492748568edad698b70516c"
+      "sha256": "8720fb8e4cb074c1323bfcabd53e5ee9020cbefaa0c31c77cd462b19d4e123ff"
     },
     {
       "bytes": 559,
@@ -283,6 +283,11 @@
       "bytes": 8614,
       "path": "benchmarks/run_soak_and_failure_injection.py",
       "sha256": "04b661ba1491744704d3527f50286cf3cdf1eb98764bf73e4e715f37577e03e5"
+    },
+    {
+      "bytes": 39252,
+      "path": "benchmarks/v2.1-60m-live-reliability.json",
+      "sha256": "ec6efdf853bb8abbb004c41ebaf23b0cd116d53f698a49dff4e35e04fc4439b8"
     },
     {
       "bytes": 5142,
@@ -435,9 +440,9 @@
       "sha256": "9417340f464113f2e2752f87b384271d678aca5887dfe74c1a89b0537a724932"
     },
     {
-      "bytes": 5816,
+      "bytes": 6173,
       "path": "docs/39-known-limitations.md",
-      "sha256": "938a7dd8879dca3c0ef3456f0256defaff3ab990460c9eeb48b753e4012450a5"
+      "sha256": "0a1cb58aef738a3a81167fec5af6d71fd4e583e06c5ed3307323fa83dbbc8b50"
     },
     {
       "bytes": 3683,
@@ -490,9 +495,9 @@
       "sha256": "80fbb23168d605d8a0e8aeed7526290b37457128bc873a34cadd5a2bc5db8ada"
     },
     {
-      "bytes": 5042,
+      "bytes": 5542,
       "path": "docs/index.md",
-      "sha256": "17325fbfba1f68373744c07bfc961b5f93672661f61675323cb6fedd01789cf6"
+      "sha256": "f099338b4443063536e09373daf05969202e7aea730bd0625de20e9a3c8ce430"
     },
     {
       "bytes": 8381,
@@ -505,9 +510,9 @@
       "sha256": "d9d62f57fa3739fb55f6898fcef7d94d1b8f2d0cd9878db4763900385670c349"
     },
     {
-      "bytes": 3695,
+      "bytes": 4042,
       "path": "docs/release-history.md",
-      "sha256": "2ab85a7db201bd0d5d1caa51f1ea4286a772a93fbef90a2f61c589db80ca6a2c"
+      "sha256": "eb5fa4e9f2376f1225c6e61f4ff173dfe10758836906c3995cc838e907ee898b"
     },
     {
       "bytes": 5710,
@@ -660,9 +665,9 @@
       "sha256": "cbf44838b0ba80896e102aae2bde888cc2352ba4e03e0373a38b73fefd9d3f56"
     },
     {
-      "bytes": 26336,
+      "bytes": 30456,
       "path": "scripts/run_60m_live_reliability_test.py",
-      "sha256": "685525885fb06518aa4c6e3bcfdb0efe46ec72136f140e27fe811105a9e882d2"
+      "sha256": "7c6eff1f5a234f5363017f4dcdf32cb1dda61d365255db2d5279475c0470ba1d"
     },
     {
       "bytes": 11838,
@@ -740,9 +745,9 @@
       "sha256": "e90d261e4b2533be7fa4941f24c0fb94bb8878bd270e2cf51063c72f2f7913f2"
     },
     {
-      "bytes": 9383,
+      "bytes": 10257,
       "path": "security/v2.1-evolution-evidence-register.md",
-      "sha256": "17028b4e51a06575a971c5189a360ae2f00dc7ddac293f20c642d8085e8034a8"
+      "sha256": "7f7b97d4bb7674e32d4f14ab515d2387250243a6fea7607a31add6bdfbfb373d"
     },
     {
       "bytes": 4415,

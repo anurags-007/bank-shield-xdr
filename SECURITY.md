@@ -1,7 +1,7 @@
 # Security Policy — BANK-SHIELD XDR
 
 ## Scope & Safe Laboratory Boundaries
-BANK-SHIELD XDR (`v2.1.0-live-lab-dev`, preserving stable `v1.3.1-profile-a-lab` and `v2.0.0-live-lab-rc.2`) is a **cybersecurity laboratory, live host telemetry (Windows `Application`/`System`/`Defender/Operational`/`PowerShell/Operational` Profile A), FIM, strict SemVer CVE/KEV/EPSS, and fraud intelligence research platform**.
+BANK-SHIELD XDR (`v2.1.0-live-lab-rc.1` candidate, preserving stable `v1.3.1-profile-a-lab` and `v2.0.0-live-lab-rc.2`) is a **cybersecurity laboratory, live host telemetry (Windows `Application`/`System`/`Defender/Operational`/`PowerShell/Operational` Profile A), FIM, strict SemVer CVE/KEV/EPSS, and fraud intelligence research platform**.
 - Never connect this software to real banking networks, payment switches (UPI/NPCI/SWIFT), or live customer PII.
 - Never expose the local SOC dashboard or API publicly; bind all Profile A services to `127.0.0.1`.
 - All high-impact response actions and Fraud/Network ML predictions default to **human-in-the-loop approval or shadow mode**.
@@ -21,6 +21,7 @@ Do **not** open public GitHub Issues with exploit details, secrets, or reproduct
 - **Plan/Host Limitations:** Local `docker-compose.enterprise-lab.yml` Profile B runtime containers remain `BLOCKED` on Docker-less Windows hosts; OWASP ZAP Baseline is passive scanning only and does not replace an independent human penetration test.
 
 ## Security Advisories
+- **`v2.1.0-live-lab-rc.1` Pre-Release Hardening (`feat/v2.1-enterprise-soc-evolution` / PR #29):** Bound endpoint agent IDs to creator `registered_by_user_id` (`20261231_0017`, blocking cross-actor impersonation with `403` + audit log), tightened Valkey-outage local fallback limits on auth/MFA & mutating banking tiers (`x-ratelimit-mode: valkey-fallback-restricted`), added Sigma AST depth/token/length bounds, rejected FIM path traversal/bare-root policies, isolated Go `http.Transport` `Proxy: nil` with symlink-safe `BSX_GO_FORWARD_TOKEN_FILE` hot-reload, and closed all GitHub CodeQL alerts across Python, Go, and JS/TS (`0` open alerts).
 - **`v2.0.0-live-lab-rc.1` Security Closure:** Upgraded Rust `bsx-py` dependency `pyo3` (`0.23.5 -> 0.29.3`, resolving `GHSA-36hh-v3qg-5jq4`), enforced non-root `USER 101` in `frontend.Dockerfile` (`DS-0002`), remediated `G104`/`G703` in `services/go-telemetry/`, and added SSRF scheme/redirect checks on `/api/v1/system/operations-status`.
 - **`v1.3.1-profile-a-lab` Hardening Advisory:** Users of `v1.0.0-profile-a-lab` through `v1.3.0-profile-a-lab` should upgrade promptly to `v1.3.1-profile-a-lab` or `v2.0.0-live-lab-rc.1`. See [`release/ADVISORY_v1.3.1.md`](release/ADVISORY_v1.3.1.md) and [`docs/37-final-security-assessment.md`](docs/37-final-security-assessment.md).
 

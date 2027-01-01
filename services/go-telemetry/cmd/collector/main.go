@@ -40,6 +40,7 @@ func main() {
 	}
 	cfg.IngestToken = os.Getenv("BSX_GO_INGEST_TOKEN")
 	cfg.ForwardToken = os.Getenv("BSX_GO_FORWARD_TOKEN")
+	cfg.ForwardTokenFile = os.Getenv("BSX_GO_FORWARD_TOKEN_FILE")
 	cfg.TLSCertFile = os.Getenv("BSX_GO_TLS_CERT_FILE")
 	cfg.TLSKeyFile = os.Getenv("BSX_GO_TLS_KEY_FILE")
 	cfg.TLSClientCAFile = os.Getenv("BSX_GO_TLS_CLIENT_CA_FILE")
@@ -107,7 +108,7 @@ func main() {
 		}
 	}
 
-	fwd := ingest.NewHTTPForwarderWithTLS(cfg.ForwardURL, cfg.ForwardToken, cfg.ForwardTimeout, clientTLS)
+	fwd := ingest.NewHTTPForwarderWithTokenFile(cfg.ForwardURL, cfg.ForwardToken, cfg.ForwardTokenFile, cfg.ForwardTimeout, clientTLS)
 	srv, err := ingest.NewServer(cfg, sp, fwd)
 	if err != nil {
 		logger.Error("config validation failed", "error", telemetry.SanitizeText(err.Error(), 200))

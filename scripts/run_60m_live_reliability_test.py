@@ -269,14 +269,15 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
             time.sleep(0.3)
         return False
 
-    def _start_collector(tok: str) -> subprocess.Popen[bytes]:
+    def _start_collector(tok_file: Path, static_tok: str) -> subprocess.Popen[bytes]:
         c_env = os.environ.copy()
         c_env.update(
             {
                 "BSX_GO_LISTEN": f"127.0.0.1:{collector_port}",
                 "BSX_GO_FORWARD_URL": f"{base_url}/api/v1/security-events/ingest/batch",
                 "BSX_GO_INGEST_TOKEN": ingest_tok,
-                "BSX_GO_FORWARD_TOKEN": tok,
+                "BSX_GO_FORWARD_TOKEN": static_tok,
+                "BSX_GO_FORWARD_TOKEN_FILE": str(tok_file),
                 "BSX_GO_SPOOL_DIR": str(spool_dir),
                 "BSX_GO_ENABLE_AGENT": "true",
                 "BSX_GO_HEARTBEAT_SEC": "15",
@@ -299,6 +300,7 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
             stderr=subprocess.STDOUT,
         )
 
+    col_tok_file = tmp_dir / "col_bearer.tok"
     be_proc: subprocess.Popen[bytes] | None = None
     col_proc: subprocess.Popen[bytes] | None = None
     try:
@@ -306,18 +308,80 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
         if not _wait_backend():
             raise RuntimeError("Soak backend failed startup")
 
-        admin_tok = httpx.post(
+        admin_login = httpx.post(
             f"{base_url}/api/v1/auth/login",
             json={"email": "soc.admin@bankshield.local", "password": demo_pw},
             timeout=10.0,
-        ).json()["access_token"]
-        mgr_tok = httpx.post(
+        )
+        admin_login.raise_for_status()
+        admin_j = admin_login.json()
+        admin_tok = admin_j["access_token"]
+        admin_ref = admin_j["refresh_token"]
+
+        mgr_login = httpx.post(
             f"{base_url}/api/v1/auth/login",
             json={"email": "soc.manager@bankshield.local", "password": demo_pw},
             timeout=10.0,
-        ).json()["access_token"]
+        )
+        mgr_login.raise_for_status()
+        mgr_j = mgr_login.json()
+        mgr_tok = mgr_j["access_token"]
+        mgr_ref = mgr_j["refresh_token"]
+
+        def _write_col_token(tok: str) -> None:
+            tmp_tok = col_tok_file.with_suffix(".tmp")
+            tmp_tok.write_text(tok, encoding="utf-8")
+            os.replace(tmp_tok, col_tok_file)
+
+        _write_col_token(admin_tok)
         hdr = {"Authorization": f"Bearer {admin_tok}"}
         mgr_hdr = {"Authorization": f"Bearer {mgr_tok}"}
+        last_token_refresh = time.monotonic()
+        token_rotations_completed = 0
+
+        def _ensure_fresh_tokens(force: bool = False) -> None:
+            nonlocal admin_tok, admin_ref, mgr_tok, mgr_ref, hdr, mgr_hdr, last_token_refresh, token_rotations_completed
+            if not force and (time.monotonic() - last_token_refresh) < 540.0:
+                return
+            r_adm = httpx.post(
+                f"{base_url}/api/v1/auth/refresh",
+                json={"refresh_token": admin_ref},
+                timeout=10.0,
+            )
+            if r_adm.status_code == 200:
+                aj = r_adm.json()
+                admin_tok, admin_ref = aj["access_token"], aj["refresh_token"]
+            else:
+                rl = httpx.post(
+                    f"{base_url}/api/v1/auth/login",
+                    json={"email": "soc.admin@bankshield.local", "password": demo_pw},
+                    timeout=10.0,
+                )
+                rl.raise_for_status()
+                aj = rl.json()
+                admin_tok, admin_ref = aj["access_token"], aj["refresh_token"]
+            r_mgr = httpx.post(
+                f"{base_url}/api/v1/auth/refresh",
+                json={"refresh_token": mgr_ref},
+                timeout=10.0,
+            )
+            if r_mgr.status_code == 200:
+                mj = r_mgr.json()
+                mgr_tok, mgr_ref = mj["access_token"], mj["refresh_token"]
+            else:
+                rl_m = httpx.post(
+                    f"{base_url}/api/v1/auth/login",
+                    json={"email": "soc.manager@bankshield.local", "password": demo_pw},
+                    timeout=10.0,
+                )
+                rl_m.raise_for_status()
+                mj = rl_m.json()
+                mgr_tok, mgr_ref = mj["access_token"], mj["refresh_token"]
+            _write_col_token(admin_tok)
+            hdr = {"Authorization": f"Bearer {admin_tok}"}
+            mgr_hdr = {"Authorization": f"Bearer {mgr_tok}"}
+            last_token_refresh = time.monotonic()
+            token_rotations_completed += 1
 
         # Create FIM policy & initial baseline
         fim_pol = httpx.post(
@@ -335,7 +399,7 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
         fim_pid = fim_pol["id"]
         httpx.post(f"{base_url}/api/v1/fim/policies/{fim_pid}/scan", headers=hdr, json={}, timeout=10.0)
 
-        col_proc = _start_collector(admin_tok)
+        col_proc = _start_collector(col_tok_file, admin_tok)
         time.sleep(8.0)
         assert col_proc.poll() is None, "Go collector exited right after startup"
 
@@ -345,6 +409,7 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
 
         start_mono = time.monotonic()
         end_mono = start_mono + duration_seconds
+        next_log_sec = 300.0
 
         # Event phase flags across duration
         did_backpressure = False
@@ -367,6 +432,7 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
 
         while time.monotonic() < end_mono:
             elapsed = round(time.monotonic() - start_mono, 1)
+            _ensure_fresh_tokens()
 
             # 1) Queue backpressure & detection latency test (~15% into run)
             if not did_backpressure and elapsed >= duration_seconds * 0.15:
@@ -431,31 +497,39 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
             # 3) Collector restart recovery (~45%)
             if not did_collector_restart and elapsed >= duration_seconds * 0.45:
                 did_collector_restart = True
+                _ensure_fresh_tokens(force=True)
                 col_proc.terminate()
                 col_proc.wait(timeout=5)
                 time.sleep(2.0)
-                col_proc = _start_collector(admin_tok)
+                col_proc = _start_collector(col_tok_file, admin_tok)
                 time.sleep(4.0)
                 assert col_proc.poll() is None, "Collector failed after restart"
 
             # 4) Network disconnection (DISCONNECTED + 0 fake events) & reconnection (~60%)
             if not did_disconnect and elapsed >= duration_seconds * 0.60:
                 did_disconnect = True
+                _ensure_fresh_tokens(force=True)
                 col_proc.terminate()
                 col_proc.wait(timeout=5)
-                ev_before = httpx.get(
+                r_before = httpx.get(
                     f"{base_url}/api/v1/system/operations-status", headers=hdr, timeout=5.0
-                ).json()["telemetry"]["total_events"]
+                )
+                r_before.raise_for_status()
+                ev_before = r_before.json()["telemetry"]["total_events"]
                 time.sleep(6.0)
-                ops_disc = httpx.get(
+                r_disc = httpx.get(
                     f"{base_url}/api/v1/system/operations-status", headers=hdr, timeout=5.0
-                ).json()
+                )
+                r_disc.raise_for_status()
+                ops_disc = r_disc.json()
                 ev_after = ops_disc["telemetry"]["total_events"]
-                col_proc = _start_collector(admin_tok)
+                col_proc = _start_collector(col_tok_file, admin_tok)
                 time.sleep(6.0)
-                ops_reconn = httpx.get(
+                r_reconn = httpx.get(
                     f"{base_url}/api/v1/system/operations-status", headers=hdr, timeout=5.0
-                ).json()
+                )
+                r_reconn.raise_for_status()
+                ops_reconn = r_reconn.json()
                 disconnect_res = {
                     "disconnected_status": ops_disc.get("go_collector", {}).get("status"),
                     "zero_fake_events_during_disconnect": ev_before == ev_after,
@@ -465,25 +539,34 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
             # 5) Backend restart recovery + alert persistence (~80%)
             if not did_backend_restart and elapsed >= duration_seconds * 0.80:
                 did_backend_restart = True
-                alerts_before_restart = httpx.get(
+                _ensure_fresh_tokens(force=True)
+                r_ab = httpx.get(
                     f"{base_url}/api/v1/system/operations-status", headers=hdr, timeout=5.0
-                ).json()["telemetry"]["total_alerts"]
+                )
+                r_ab.raise_for_status()
+                alerts_before_restart = r_ab.json()["telemetry"]["total_alerts"]
                 be_proc.terminate()
                 be_proc.wait(timeout=5)
                 time.sleep(2.0)
                 be_proc = _start_backend()
                 assert _wait_backend(30.0), "Backend did not recover mid-soak"
                 time.sleep(5.0)
-                alerts_after_restart = httpx.get(
+                r_aa = httpx.get(
                     f"{base_url}/api/v1/system/operations-status", headers=hdr, timeout=5.0
-                ).json()["telemetry"]["total_alerts"]
+                )
+                r_aa.raise_for_status()
+                alerts_after_restart = r_aa.json()["telemetry"]["total_alerts"]
 
             # Periodic live probe + detection latency check + ledger execution & reconcile
             try:
-                ops_r = httpx.get(
+                r_ops = httpx.get(
                     f"{base_url}/api/v1/system/operations-status", headers=hdr, timeout=5.0
-                ).json()
-                ag_r = httpx.get(f"{base_url}/api/v1/agents", headers=hdr, timeout=5.0).json()
+                )
+                r_ops.raise_for_status()
+                ops_r = r_ops.json()
+                r_ag = httpx.get(f"{base_url}/api/v1/agents", headers=hdr, timeout=5.0)
+                r_ag.raise_for_status()
+                ag_r = r_ag.json()
 
                 if elapsed >= next_det_probe and len(detection_latencies_ms) < 5:
                     next_det_probe = elapsed + max(30.0, duration_seconds * 0.2)
@@ -556,6 +639,14 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
                         "ledger_balanced": True,
                     }
                 )
+                if elapsed >= next_log_sec:
+                    next_log_sec += 300.0
+                    print(
+                        f"[soak] elapsed={elapsed}s events={ops_r.get('telemetry', {}).get('total_events')} "
+                        f"alerts={ops_r.get('telemetry', {}).get('total_alerts')} "
+                        f"be_rss={be_rss}MB col_rss={col_rss}MB rotations={token_rotations_completed}",
+                        flush=True,
+                    )
             except Exception as exc:
                 samples.append({"elapsed_sec": elapsed, "probe_error": f"{type(exc).__name__}: {exc}"[:180]})
 
@@ -563,9 +654,12 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
             time.sleep(sleep_len)
 
         total_sec = round(time.monotonic() - start_mono, 2)
-        ops_final = httpx.get(
+        _ensure_fresh_tokens(force=True)
+        r_final = httpx.get(
             f"{base_url}/api/v1/system/operations-status", headers=hdr, timeout=5.0
-        ).json()
+        )
+        r_final.raise_for_status()
+        ops_final = r_final.json()
         final_eng = create_engine(f"sqlite:///{db_file}", connect_args={"timeout": 15.0})
         try:
             with sessionmaker(bind=final_eng)() as s_db:
@@ -583,6 +677,7 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
             "sample_count": len(samples),
             "probe_errors_count": len(probe_errs),
             "probe_errors": probe_errs[:5],
+            "token_rotations_completed": token_rotations_completed,
             "collector_restart_recovered": did_collector_restart,
             "backend_restart_recovered": did_backend_restart,
             "alerts_persisted_across_restart": {

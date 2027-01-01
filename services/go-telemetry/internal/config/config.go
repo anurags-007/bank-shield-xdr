@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -22,6 +24,7 @@ type Config struct {
 	InventoryURL          string
 	IngestToken           string
 	ForwardToken          string
+	ForwardTokenFile      string
 	SpoolDir              string
 	AgentID               string
 	AgentVersion          string
@@ -112,6 +115,24 @@ func (c Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+// ResolveBearerToken reads an explicitly configured non-symlink token file (<= 8 KiB)
+// so long-running collectors pick up rotated short-lived JWTs without disk-stored refresh secrets.
+func ResolveBearerToken(staticToken, tokenFile string) string {
+	cleaned := strings.TrimSpace(tokenFile)
+	if cleaned != "" {
+		cleanPath := filepath.Clean(cleaned)
+		if info, err := os.Lstat(cleanPath); err == nil && info.Mode().IsRegular() && info.Size() > 0 && info.Size() <= 8192 {
+			// #nosec G304 -- operator-configured regular token file <= 8 KiB
+			if raw, rErr := os.ReadFile(cleanPath); rErr == nil {
+				if tok := strings.TrimSpace(string(raw)); tok != "" {
+					return tok
+				}
+			}
+		}
+	}
+	return strings.TrimSpace(staticToken)
 }
 
 // ValidateForwardURL blocks SSRF targets (cloud metadata, credentials in URL, non-HTTP(S)).

@@ -70,6 +70,8 @@ flowchart TB
     DB --> UI
 ```
 
+*(Schema migrations `0001–0017`, Go `Proxy: nil` + `BSX_GO_FORWARD_TOKEN_FILE`, and owner-bound `EndpointAgent` checks verified in `PR #29`.)*
+
 See all architecture, data-flow, trust-boundary, and deployment diagrams in [`docs/16-architecture-diagrams.md`](docs/16-architecture-diagrams.md) and [`docs/02-system-architecture.md`](docs/02-system-architecture.md).
 
 ---
@@ -84,7 +86,7 @@ See all architecture, data-flow, trust-boundary, and deployment diagrams in [`do
 | **`TEST`** | `OPERATING_MODE=TEST` | `ISOLATED_TEST_FIXTURES` | Isolated ephemeral test execution without mutating persistent operational databases. |
 
 **Windows Telemetry Channels (`services/go-telemetry/internal/winlog/winlog_windows.go`):**
-- `Application`, `System`, `Defender/Operational`, `PowerShell/Operational`: **LIVE_VERIFIED** (`183.8s` continuous soak with collector & backend mid-soak restart recovery, `153` events ingested, `120` software packages inventoried, `0` fake events when `DISCONNECTED`, `DELTA_PAISE = 0`).
+- `Application`, `System`, `Defender/Operational`, `PowerShell/Operational`: **LIVE_VERIFIED** (`3660.0s` / `61m31s` continuous LIVE soak in [`benchmarks/v2.1-60m-live-reliability.json`](benchmarks/v2.1-60m-live-reliability.json): `713` events ingested, `10` `/auth/refresh` JWT rotations hot-reloaded via `BSX_GO_FORWARD_TOKEN_FILE`, mid-soak Go collector + backend restart recoveries, `DISCONNECTED` zero fake events, FIM modification + `soc_manager` approval, real child `backend_tree_rss_min_max_mb [118.59, 391.97]` MiB, `collector_rss_min_max_mb [19.48, 61.34]` MiB, `119` double-entry transfers, `probe_errors_count = 0`, `DELTA_PAISE = 0`).
 - `Security` (`EXIT=5` access denied without elevation) and `Sysmon/Operational` (`EXIT=15007` not installed): **BLOCKED / NOT_INSTALLED** on unprivileged host; probed cleanly without privilege escalation.
 
 ---
@@ -94,7 +96,7 @@ See all architecture, data-flow, trust-boundary, and deployment diagrams in [`do
 | Layer | Profile A — Native Live Lab (Verified Local) | Profile B — Enterprise Lab (Compose / CI) | Profile C — Enterprise Reference |
 |---|---|---|---|
 | **Engines** | Rust `2.1.0-rust` (`PyO3 0.29.3`), Go `1.24+`, Python `3.12`, React `18` | Same | Clustered HA services |
-| **Database & Cache** | SQLite WAL (`0001`–`0016`), DPAPI / POSIX `0600` local KEK, in-memory fallback rate limiter | PostgreSQL 16 + Valkey 8 distributed HTTP rate limiting (**CI-verified on Ubuntu 24.04**) | Multi-AZ PostgreSQL HA + Valkey cluster + Kafka |
+| **Database & Cache** | SQLite WAL (`0001`–`0017`), DPAPI / POSIX `0600` local KEK, in-memory fallback rate limiter | PostgreSQL 16 + Valkey 8 distributed HTTP rate limiting (**CI-verified on Ubuntu 24.04 PR #29**, tightened local fallback on Valkey outage) | Multi-AZ PostgreSQL HA + Valkey cluster + Kafka |
 | **SIEM / Graph / IAM / KMS** | Built-in `100` SIEM + `28` CORR7 rules, FIM, Asset Vuln, NetworkX, AES-256-GCM MFA/Vault | Wazuh, OpenSearch, Neo4j, Suricata, Zeek, Keycloak, OpenBao, MISP, Shuffle (**Fixture-only / `BLOCKED` locally without Docker/WSL2**) | HSM-backed KMS, S3 Object Lock WORM, enterprise SIEM/SOAR |
 
 See [`docs/03-deployment-profiles.md`](docs/03-deployment-profiles.md) and [`docs/22-profile-b-deployment.md`](docs/22-profile-b-deployment.md).
@@ -105,12 +107,12 @@ See [`docs/03-deployment-profiles.md`](docs/03-deployment-profiles.md) and [`doc
 
 | Domain | Dataset / Source (License) | Measured Results & Status |
 |---|---|---|
-| **UNSW-NB15 Intrusion ML** | `UNSW_NB15_training-set` (`101,269` dedup) -> `testing-set` (`82,332` official, ACCS Academic Use) | **`xgboost`:** `PR-AUC 0.98905`, `ROC-AUC 0.98527`, `Recall 0.98837`, `Precision 0.81341`, `F1 0.89240` (`FPR 0.27778` Normal shift); shadow-only. |
-| **ULB Credit Card Fraud** | OpenML `1597` (`284,807` txns, `56,962` sequential holdout / `75` fraud, `ODC-DbCL 1.0`) | **`random_forest`:** `PR-AUC 0.80817`, `Precision 0.87692`, `Recall 0.76000`, `FPR 0.00014` (`TN=56879, FP=8, FN=18, TP=57`); **`xgboost`:** `PR-AUC 0.78689`; shadow-only (`NO_GO` auto-block). |
+| **UNSW-NB15 Intrusion ML** | `UNSW_NB15_training-set` (`101,269` dedup) -> `testing-set` (`82,332` official, ACCS Academic Use) | **Calibrated `xgboost_sigmoid_calibrated` (`1%` val cap, `thr=0.89`):** `Precision 0.96809`, `Recall 0.90876`, `F1 0.93749`, `FPR 0.03670`, `PR-AUC 0.98929` (uncalibrated `10%` cutoff gave `0.27778` FPR); shadow-only. |
+| **ULB Credit Card Fraud** | OpenML `1597` (`284,807` txns, `56,962` sequential holdout / `75` fraud, `ODC-DbCL 1.0`) | **`random_forest_sigmoid_calibrated` (`PR-AUC 0.81606`):** `Precision 0.90476`, `Recall 0.76000`, `FPR 0.00011` (`thr=0.07`); `0.50%` val cap raises recall to `0.81333` (`Precision 0.64211`, `FPR 0.00060`); shadow-only (`NO_GO` auto-block). |
 | **NSL-KDD Network Intrusion ML** | `KDDTrain+_20Percent` -> `KDDTest+` (`n=22,544`, UNB CIC) | Validation-calibrated `random_forest_balanced` (`thr=0.05`): Precision `91.245%`, Recall `91.685%`, `F1 91.465%`, `PR-AUC 96.864%`, `FPR 11.626%`. Shadow/recommendation mode only. |
 | **OTRF 100-Rule & Loghub SIEM** | `auditpol_evasion` (`13,645`), `psh_httplistener` (`110`, Apache-2.0) & `Loghub` (`4,000`, MIT) | Rust compiled `100` rules evaluated `otrf_auditpol_evasion` at `48,572.5` eps (`105` matches `BS-ADV-004/005/006`); `Loghub` `4,000` lines (`216,233.7` eps); `1,000,000` scale test @ `100,024.2` eps (`384.29 MB` RSS). |
 
-All acquired raw datasets are gitignored under `backend/data/datasets/`; SHA-256 checksums, URLs, and metrics live in [`benchmarks/dataset_manifest.json`](benchmarks/dataset_manifest.json), [`benchmarks/detection-optimization-and-siem-quality.json`](benchmarks/detection-optimization-and-siem-quality.json), [`benchmarks/otrf-modern-dataset-eval.json`](benchmarks/otrf-modern-dataset-eval.json), [`benchmarks/phase7-real-datasets-eval.json`](benchmarks/phase7-real-datasets-eval.json), and [`benchmarks/v2.1-scale-and-reliability.json`](benchmarks/v2.1-scale-and-reliability.json).
+All acquired raw datasets are gitignored under `backend/data/datasets/`; SHA-256 checksums, URLs, and metrics live in [`benchmarks/dataset_manifest.json`](benchmarks/dataset_manifest.json), [`benchmarks/detection-optimization-and-siem-quality.json`](benchmarks/detection-optimization-and-siem-quality.json), [`benchmarks/otrf-modern-dataset-eval.json`](benchmarks/otrf-modern-dataset-eval.json), [`benchmarks/phase7-real-datasets-eval.json`](benchmarks/phase7-real-datasets-eval.json), [`benchmarks/phase7-ml-calibration-review.json`](benchmarks/phase7-ml-calibration-review.json), [`benchmarks/v2.1-scale-and-reliability.json`](benchmarks/v2.1-scale-and-reliability.json), and [`benchmarks/v2.1-60m-live-reliability.json`](benchmarks/v2.1-60m-live-reliability.json).
 
 ---
 
@@ -118,7 +120,7 @@ All acquired raw datasets are gitignored under `backend/data/datasets/`; SHA-256
 
 - **Backend, Frontend, Rust & Go Suites:** `79/79` backend `pytest` (incl. Playwright Chrome E2E), `10/10` Vitest + `tsc` + Vite (`5.62s`), `9/9` Rust workspace tests + `cargo clippy` (`0`), Go `test` / `vet` / `staticcheck` / `govulncheck` / `gosec` (`0`) + `go test -race` (Ubuntu 24.04 CI) + Go `FuzzNormalizeAndRedact` (`474,001` execs, `0` crashes), `7/7` flagship scenarios (`DELTA_PAISE = 0`).
 - **SAST, SCA, DAST & Secret Scanning:** `Semgrep` + `OWASP ZAP Baseline` (GitHub Ubuntu 24.04 CI `52919045761`), `Trivy 0.77.0` (`0` HIGH/CRIT, `0` Dockerfile misconfigs), `OSV-Scanner 2.8.1` (`407` pkgs, `0` issues), `Grype 0.124.0` (`0` vulns), `cargo-audit 0.23.0` (`117` crates, `0` vulns), `cargo-deny ok`, `Gitleaks 8.30.1` (`0` leaks), plus full OpenAPI multi-role audit across `319` paths / `343` HTTP ops (`0` 5xx, `0` unauth `200`s, `9/9` RBAC/SSE/revocation checks in [`benchmarks/full-api-security-audit.json`](benchmarks/full-api-security-audit.json)).
-- **Audit Deliverables:** [`docs/43-v3-security-audit-and-live-ops-report.md`](docs/43-v3-security-audit-and-live-ops-report.md) · [`docs/43-v3-security-audit-report.pdf`](docs/43-v3-security-audit-report.pdf) · [`docs/43-v3-audit-workbooks.xlsx`](docs/43-v3-audit-workbooks.xlsx) · Unified SBOM [`release/sbom.cdx.json`](release/sbom.cdx.json) (`375` CycloneDX components).
+- **Audit Deliverables:** [`docs/43-v3-security-audit-and-live-ops-report.md`](docs/43-v3-security-audit-and-live-ops-report.md) · [`docs/43-v3-security-audit-report.pdf`](docs/43-v3-security-audit-report.pdf) · [`docs/43-v3-audit-workbooks.xlsx`](docs/43-v3-audit-workbooks.xlsx) · Unified SBOM [`release/sbom.cdx.json`](release/sbom.cdx.json) (`376` CycloneDX components) · PR #29 (`12/12` GitHub Actions & CodeQL checks passing, `0` open CodeQL alerts).
 
 ---
 
@@ -138,7 +140,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 # 2. Start Backend (:8000) & Frontend Preview (:4173) bound to localhost
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 
-# 3. Verify database migrations (0001 -> 0016), Rust engine, DELTA_PAISE = 0, and HTTP health
+# 3. Verify database migrations (0001 -> 0017), Rust engine, DELTA_PAISE = 0, and HTTP health
 powershell -ExecutionPolicy Bypass -File scripts\healthcheck.ps1
 
 # 4. Run encrypted backup / stop services / rollback to v1.3.1-profile-a-lab if needed
@@ -168,7 +170,7 @@ All 24 verified screenshots live under [`release/screenshots-v1.2/`](release/scr
 
 ```text
 bank-shield-xdr/
-├── backend/                     # FastAPI control plane, Alembic (0001-0016), Fraud ML, Graph, FIM, Vuln, SOAR
+├── backend/                     # FastAPI control plane, Alembic (0001-0017), Fraud ML, Graph, FIM, Vuln, SOAR
 ├── frontend/                    # React 18 + TypeScript + Vite 6 + Tailwind + Cytoscape SOC UI (38 views)
 ├── services/
 │   ├── rust-security-engine/    # Cargo workspace: bsx-core, bsx-forensics, bsx-py (PyO3 0.29.3 / Maturin)
