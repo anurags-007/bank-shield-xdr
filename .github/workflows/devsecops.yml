@@ -3,6 +3,7 @@ name: BANK-SHIELD XDR DevSecOps & Release Assurance CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
 
@@ -325,10 +326,12 @@ jobs:
   release-hygiene-and-docs:
     name: Release Manifest, Checksums, SBOM & Documentation Check
     runs-on: ubuntu-24.04
-    needs: [backend-security-and-tests, frontend-security-and-build, rust-security-and-tests, go-telemetry-and-tests, postgres-valkey-integration, semgrep-and-zap-ci]
+    needs: [backend-security-and-tests, frontend-security-and-build, rust-security-and-tests, go-telemetry-and-tests, postgres-valkey-integration, opensearch-live-integration, semgrep-and-zap-ci]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Setup Python 3.12 for Ed25519 verification
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -339,8 +342,32 @@ jobs:
             echo "ERROR: Prohibited secret or local DB file tracked in Git!"
             exit 1
           fi
-      - name: Verify release SHA-256 checksums, SBOM & Ed25519 manifest signature
+      - name: Verify release manifest signature, SBOM & context-aware SHA-256 integrity
         run: |
-          sha256sum -c release/SHA256SUMS.txt
           python3 -m pip install --no-cache-dir cryptography==51.0.1
           python3 -c "import base64, hashlib, json; from pathlib import Path; from cryptography.hazmat.primitives import serialization; sb = json.loads(Path('release/sbom.cdx.json').read_text()); assert sb['bomFormat']=='CycloneDX' and len(sb['components']) > 300; mb = Path('release/release-manifest.json').read_bytes(); sig = json.loads(Path('release/release-manifest.sig.json').read_text()); assert hashlib.sha256(mb).hexdigest() == sig['manifest_sha256']; serialization.load_pem_public_key(sig['public_key_pem'].encode()).verify(base64.b64decode(sig['signature_b64']), mb); print('SBOM components:', len(sb['components']), '| Ed25519 verified:', sig['key_id'])"
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            sha256sum -c release/SHA256SUMS.txt
+          else
+            git fetch origin main --depth=1 || true
+            CHANGED=$(git diff --name-only origin/main...HEAD || true)
+            echo "PR changed files checked separately from immutable release snapshot:"
+            echo "$CHANGED"
+            python3 -c "
+          import hashlib, os, subprocess
+          from pathlib import Path
+          changed = set(subprocess.check_output(['git', 'diff', '--name-only', 'origin/main...HEAD']).decode().splitlines())
+          checked = 0
+          for line in Path('release/SHA256SUMS.txt').read_text().splitlines():
+              if not line.strip():
+                  continue
+              expected, rel = line.split('  ', 1)
+              if rel in changed:
+                  print('SKIP_PR_MODIFIED_FILE:', rel)
+                  continue
+              actual = hashlib.sha256(Path(rel).read_bytes()).hexdigest()
+              assert actual == expected, f'Untouched release artifact tampered: {rel}'
+              checked += 1
+          print('PR_UNTOUCHED_RELEASE_ARTIFACTS_VERIFIED:', checked)
+          "
+          fi

@@ -3,7 +3,7 @@
   "baseline_stable_release": "v1.3.1-profile-a-lab",
   "prior_prerelease": "v2.1.0-live-lab-rc.1",
   "source_branch": "feat/v2.2-distributed-platform",
-  "base_main_commit": "c6ed058f2c6fed44992a761ebc86d677c62e6704",
+  "base_main_commit": "ad04d0ef66b7d376e0c848cd7a1ff963f84bb475",
   "alembic_head": "20270102_0019",
   "scope_notice": "Laboratory & research platform only; Profile B distributed services (PostgreSQL 16 + RLS, Valkey 8, NATS JetStream, OpenSearch 2.18) verified via Ubuntu 24.04 CI / blocked locally on Docker-less Windows host.",
   "sbom": {
@@ -25,9 +25,9 @@
       "sha256": "6bd8e9c7b182383d994c46b5171ea94972e7171a0bae91b9db4c8232d108498e"
     },
     {
-      "bytes": 16518,
+      "bytes": 17769,
       "path": ".github/workflows/devsecops.yml",
-      "sha256": "9f6e62e7104982473d9fa95b109f416fe363a7a9462c9c0284a5a52dfa681eaa"
+      "sha256": "67c95508780dafe669039f67d7604b82b2ea8f37d33e5342cf9b801e3a761ba0"
     },
     {
       "bytes": 1727,
