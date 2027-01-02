@@ -1241,7 +1241,7 @@ def run_config_drift_scan(
         "debug": False,
         "simulation_mode": True,
         "cors_wildcard": False,
-        "jwt_secret_strong": True,
+        "jwt_secret_strong": True,  # nosec B105
     }
     if (
         db.execute(

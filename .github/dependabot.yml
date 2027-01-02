@@ -27,6 +27,8 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "sqlalchemy"
         versions: [">= 2.1.0"]
+      - dependency-name: "numpy"
+        versions: [">= 2.6.0"]
 
   - package-ecosystem: "cargo"
     directory: "/services/rust-security-engine"

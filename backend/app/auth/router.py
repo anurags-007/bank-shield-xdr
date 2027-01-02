@@ -984,7 +984,10 @@ def change_own_password(
     )
     db.commit()
     invalidate_rbac_cache(principal.user.id)
-    return {"password_changed": True, "must_rotate_password": False}
+    return {
+        "password_changed": True,  # nosec B105
+        "must_rotate_password": False,  # nosec B105
+    }
 
 
 @router.post("/mfa/setup", response_model=MfaSetupResponse)
