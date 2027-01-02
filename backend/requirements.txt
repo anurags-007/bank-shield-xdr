@@ -2,7 +2,7 @@ fastapi==0.168.5
 google-re2==1.1.20261208
 pydantic==2.10.4
 pydantic-settings==2.7.1
-sqlalchemy==2.0.36
+sqlalchemy==2.0.59
 alembic==1.14.0
 uvicorn[standard]==0.34.0
 argon2-cffi==25.1.0
