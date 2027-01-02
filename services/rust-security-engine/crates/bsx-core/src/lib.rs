@@ -665,9 +665,11 @@ pub fn decrypt_aes256_gcm_zeroized(
     let key_z = Zeroizing::new(key.to_vec());
     let cipher = Aes256Gcm::new_from_slice(&key_z)
         .map_err(|_| BsxError::RuleParse("Invalid AES-256-GCM key.".into()))?;
+    let nonce_arr = Nonce::try_from(nonce)
+        .map_err(|_| BsxError::RuleParse("AES-256-GCM requires a 12-byte nonce.".into()))?;
     let pt = cipher
         .decrypt(
-            Nonce::from_slice(nonce),
+            &nonce_arr,
             Payload {
                 msg: ciphertext,
                 aad,
