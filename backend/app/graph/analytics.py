@@ -66,7 +66,10 @@ DEFAULT_MULE_RULES: list[dict[str, Any]] = [
         "description": (
             "Account receives substantial funds and transfers out >= 75% across multiple hops."
         ),
-        "thresholds": {"min_inflow_paise": 500_000, "min_pass_through_ratio": 0.75},
+        "thresholds": {
+            "min_inflow_paise": 500_000,
+            "min_pass_through_ratio": 0.75,  # nosec B105
+        },
         "legit_alternatives": (
             "Active treasury clearing, escrow settlement, or legitimate brokerage float."
         ),
@@ -1237,7 +1240,7 @@ def extract_account_graph_features(
                 "community_size": 1.0,
                 "community_density": 0.0,
                 "shared_device_count": 0.0,
-                "pass_through_ratio": 0.0,
+                "pass_through_ratio": 0.0,  # nosec B105
                 "connected_alert_count": 0.0,
             },
             "graph_freshness_seconds": -1.0,

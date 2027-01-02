@@ -60,7 +60,10 @@ def ensure_default_integrations(db: Session) -> None:
             os.getenv("WAZUH_API_URL", ""),
             "ENV_BEARER",
             True,
-            {"env_user_var": "WAZUH_API_USER", "env_secret_var": "WAZUH_API_PASSWORD"},
+            {
+                "env_user_var": "WAZUH_API_USER",
+                "env_secret_var": "WAZUH_API_PASSWORD",  # nosec B105
+            },
         ),
         (
             "OPENSEARCH",
@@ -71,7 +74,7 @@ def ensure_default_integrations(db: Session) -> None:
             {
                 "index_prefix": "bankshield-events",
                 "env_user_var": "OPENSEARCH_USER",
-                "env_secret_var": "OPENSEARCH_PASSWORD",
+                "env_secret_var": "OPENSEARCH_PASSWORD",  # nosec B105
             },
         ),
     ]
