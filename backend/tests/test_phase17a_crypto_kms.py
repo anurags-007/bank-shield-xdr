@@ -767,3 +767,40 @@ def test_multi_process_audit_chain_integrity(tmp_path: Path) -> None:
         assert res["valid"] is True, res
         assert res["total_checked"] == 16
     eng2.dispose()
+
+
+def test_cryptographic_dependency_backward_compatibility() -> None:
+    """Verify Argon2id 25.x, aes-gcm 0.11, ed25519-dalek 3.0, and sha2 0.11 compatibility."""
+    import hashlib
+
+    import bankshield_rust_engine as bsx
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    from app.core.security import hash_password, verify_password
+
+    # 1. Argon2id legacy parameter hash format ($argon2id$v=19$m=65536,t=3,p=2$) & current verify
+    pw = "SupplyChainVerify!2027"
+    h = hash_password(pw)
+    assert h.startswith("$argon2id$v=19$m=65536,t=3,p=2$")
+    assert verify_password(pw, h) is True
+    assert verify_password("wrong-password", h) is False
+
+    # 2. Published Ed25519 release signature remains verifiable via upgraded ed25519-dalek 3.0
+    repo_root = Path(__file__).resolve().parents[2]
+    man_bytes = (repo_root / "release" / "release-manifest.json").read_bytes()
+    sig_obj = json.loads((repo_root / "release" / "release-manifest.sig.json").read_text())
+    assert bsx.verify_ed25519_sig(sig_obj["public_key_pem"], man_bytes, sig_obj["signature_b64"])
+
+    # 3. Cross-implementation AES-256-GCM decrypt (Python cryptography -> Rust aes-gcm 0.11)
+    key = os.urandom(32)
+    nonce = os.urandom(12)
+    aad = b"bsx:crypto-upgrade-check:v2"
+    plaintext = b"SENSITIVE_EVIDENCE_PAYLOAD_AES_GCM_011"
+    ct = AESGCM(key).encrypt(nonce, plaintext, aad)
+    assert bsx.decrypt_aes256_gcm(key, nonce, ct, aad) == plaintext
+    with pytest.raises(ValueError):
+        bsx.decrypt_aes256_gcm(key, os.urandom(12), ct, aad)
+
+    # 4. SHA-256 parity under sha2 0.11 (Merkle tree leaves)
+    leaf = hashlib.sha256(b"audit-entry-1").hexdigest()
+    assert bsx.compute_merkle_root_hex([leaf]) == leaf
