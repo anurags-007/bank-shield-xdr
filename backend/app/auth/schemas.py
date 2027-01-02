@@ -19,6 +19,7 @@ class LoginRequest(StrictSchema):
     email: str = Field(min_length=3, max_length=255)
     password: str = Field(min_length=8, max_length=128)
     totp_code: str | None = Field(default=None, min_length=6, max_length=8)
+    recovery_code: str | None = Field(default=None, min_length=12, max_length=32)
 
 
 class RefreshRequest(StrictSchema):
@@ -34,6 +35,58 @@ class MfaVerifyRequest(StrictSchema):
     totp_code: str = Field(min_length=6, max_length=8)
 
 
+class ChangePasswordRequest(StrictSchema):
+    current_password: str = Field(min_length=8, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+    totp_code: str | None = Field(default=None, min_length=6, max_length=8)
+
+
+class AdminResetPasswordRequest(StrictSchema):
+    new_password: str = Field(min_length=12, max_length=128)
+    require_rotation: bool = True
+
+
+class BootstrapStatusResponse(BaseModel):
+    requires_setup: bool
+    setup_completed: bool
+    operating_mode: str
+    simulation_mode: bool
+    user_count: int
+    local_setup_only: bool
+    setup_token_ready: bool
+    setup_token_path_hint: str
+    legacy_seeded_users_detected: bool
+
+
+class BootstrapStartRequest(StrictSchema):
+    setup_token: str = Field(min_length=16, max_length=256)
+
+
+class BootstrapStartResponse(BaseModel):
+    bootstrap_challenge: str
+    totp_secret: str
+    provisioning_uri: str
+    issuer: str
+
+
+class BootstrapCompleteRequest(StrictSchema):
+    setup_token: str = Field(min_length=16, max_length=256)
+    bootstrap_challenge: str = Field(min_length=20, max_length=4096)
+    email: str = Field(min_length=5, max_length=255)
+    full_name: str = Field(min_length=2, max_length=150)
+    password: str = Field(min_length=12, max_length=128)
+    totp_code: str = Field(min_length=6, max_length=8)
+
+
+class BootstrapCompleteResponse(BaseModel):
+    initialized: bool
+    admin_user_id: str
+    email: str
+    mfa_enabled: bool
+    recovery_codes: list[str]
+    setup_disabled_permanently: bool
+
+
 class TokenResponse(BaseModel):
     access_token: str
     refresh_token: str
@@ -41,6 +94,8 @@ class TokenResponse(BaseModel):
     expires_in_seconds: int
     session_id: str
     mfa_verified: bool
+    must_rotate_password: bool = False
+    mfa_enrollment_required: bool = False
 
 
 class MfaSetupResponse(BaseModel):
@@ -57,6 +112,8 @@ class UserSummary(BaseModel):
     is_locked: bool
     mfa_enabled: bool
     is_synthetic: bool
+    must_rotate_password: bool = False
+    is_bootstrap_admin: bool = False
     roles: list[str]
     permissions: list[str]
     created_at: datetime
@@ -67,7 +124,8 @@ class CreateUserRequest(StrictSchema):
     full_name: str = Field(min_length=2, max_length=150)
     password: str = Field(min_length=12, max_length=128)
     role_names: list[str] = Field(min_length=1, max_length=5)
-    is_synthetic: bool = True
+    is_synthetic: bool = False
+    require_password_rotation: bool = False
 
     @field_validator("email")
     @classmethod
@@ -80,14 +138,9 @@ class CreateUserRequest(StrictSchema):
     @field_validator("password")
     @classmethod
     def validate_password_complexity(cls, v: str) -> str:
-        has_upper = any(c.isupper() for c in v)
-        has_lower = any(c.islower() for c in v)
-        has_digit = any(c.isdigit() for c in v)
-        has_sym = any(not c.isalnum() for c in v)
-        if not (has_upper and has_lower and has_digit and has_sym):
-            raise ValueError(
-                "Password must contain uppercase, lowercase, numeric, and special characters."
-            )
+        from app.core.security import validate_strong_password
+
+        validate_strong_password(v)
         return v
 
 

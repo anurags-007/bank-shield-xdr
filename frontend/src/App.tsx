@@ -161,6 +161,7 @@ const queryClient = new QueryClient({
 function AppShell() {
   const { resetTransientState } = useSocWorkspace();
   const [hasToken, setHasToken] = useState<boolean>(() => Boolean(getStoredTokens().access));
+  const [mfaGateRequired, setMfaGateRequired] = useState(false);
   const [activeModule, setActiveModule] = useState("command-center");
   const [selectedFraudTxnId, setSelectedFraudTxnId] = useState("");
 
@@ -180,6 +181,7 @@ function AppShell() {
     clearStoredTokens();
     queryClient.clear();
     resetTransientState();
+    setMfaGateRequired(false);
     setActiveModule("command-center");
     setHasToken(false);
   }
@@ -187,7 +189,8 @@ function AppShell() {
   if (!hasToken || meQuery.isError) {
     return (
       <LoginView
-        onSuccess={() => {
+        onSuccess={(flags) => {
+          setMfaGateRequired(Boolean(flags?.mfaEnrollmentRequired));
           setHasToken(true);
           queryClient.invalidateQueries({ queryKey: ["auth-me"] });
         }}
@@ -206,9 +209,30 @@ function AppShell() {
   }
 
   const user = meQuery.data;
+  const securityLockActive = Boolean(
+    user.must_rotate_password || (mfaGateRequired && !user.mfa_enabled),
+  );
   const currentMeta = SOC_NAV_MODULES.find((m) => m.id === activeModule);
 
   function renderActiveView() {
+    if (securityLockActive) {
+      return (
+        <div className="space-y-4">
+          <div className="rounded border border-bs-high/50 bg-bs-high/10 p-3 text-xs text-bs-high">
+            {user.must_rotate_password
+              ? "Mandatory credential rotation is required on your account before accessing SOC operations."
+              : "Privileged LIVE operator accounts require active TOTP MFA enrollment. Complete MFA setup below and re-authenticate."}
+          </div>
+          <MfaSettingsView
+            currentUser={user}
+            onUserUpdated={() => {
+              setMfaGateRequired(false);
+              queryClient.invalidateQueries({ queryKey: ["auth-me"] });
+            }}
+          />
+        </div>
+      );
+    }
     switch (activeModule) {
       case "command-center":
       case "system-health":

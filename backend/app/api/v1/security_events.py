@@ -10,6 +10,7 @@ from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.v1.agents_api import IngestActor, resolve_ingest_actor
 from app.auth.schemas import StrictSchema
 from app.banking.schemas import SecurityEventOut
 from app.core.database import get_db
@@ -100,14 +101,40 @@ def ingest_single_event(
 def ingest_batch_events(
     payload: BatchEventIngestRequest,
     request: Request,
-    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("siem:ingest"))],
+    actor: Annotated[IngestActor, Depends(resolve_ingest_actor("siem:ingest"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
     corr_id = getattr(request.state, "correlation_id", "ingest-batch")
+    if actor.agent is not None:
+        from app.core.audit import record_audit_log
+
+        for ev_raw in payload.events:
+            meta = ev_raw.get("metadata") if isinstance(ev_raw.get("metadata"), dict) else {}
+            claimed = ev_raw.get("agent_id") or meta.get("agent_id")
+            if claimed and str(claimed).strip() != actor.agent.agent_id:
+                record_audit_log(
+                    db,
+                    actor_user_id=actor.user_id,
+                    actor_email=actor.user_email,
+                    action="ENDPOINT_AGENT_IMPERSONATION_BLOCKED",
+                    resource_type="endpoint_agent",
+                    resource_id=str(claimed).strip()[:80],
+                    outcome="DENIED",
+                    correlation_id=corr_id,
+                    details={"authenticated_agent_id": actor.agent.agent_id},
+                )
+                db.commit()
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Agent credential cannot ingest events on behalf of another agent_id.",
+                )
+    effective_source = (
+        f"agent:{actor.agent.agent_id}" if actor.agent is not None else payload.source_name
+    )
     res = ingest_events_batch(
         db,
         raw_events=payload.events,
-        source_name=payload.source_name,
+        source_name=effective_source,
         correlation_id=corr_id,
     )
     det_res = None
@@ -118,7 +145,7 @@ def ingest_batch_events(
             .scalars()
             .all()
         )
-        det_res = run_detection_pipeline(db, events=evts, executed_by=principal.user.id)
+        det_res = run_detection_pipeline(db, events=evts, executed_by=actor.user_id)
         corr_res = run_correlation_engine(db, events=evts)
     return {"ingestion": res, "detection": det_res, "correlation": corr_res}
 

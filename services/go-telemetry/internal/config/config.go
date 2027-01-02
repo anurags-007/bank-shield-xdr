@@ -19,12 +19,16 @@ var cgnatCIDR = func() *net.IPNet {
 type Config struct {
 	ListenAddr            string
 	ForwardURL            string
+	EnrollURL             string
+	RotateURL             string
 	RegisterURL           string
 	HeartbeatURL          string
 	InventoryURL          string
 	IngestToken           string
 	ForwardToken          string
 	ForwardTokenFile      string
+	EnrollmentToken       string
+	AgentCredentialFile   string
 	SpoolDir              string
 	AgentID               string
 	AgentVersion          string
@@ -107,7 +111,7 @@ func (c Config) Validate() error {
 	if (c.TLSCertFile != "" && c.TLSKeyFile == "") || (c.TLSCertFile == "" && c.TLSKeyFile != "") {
 		return errors.New("both TLSCertFile and TLSKeyFile must be set when TLS is enabled")
 	}
-	for _, rawURL := range []string{c.ForwardURL, c.RegisterURL, c.HeartbeatURL, c.InventoryURL} {
+	for _, rawURL := range []string{c.ForwardURL, c.EnrollURL, c.RotateURL, c.RegisterURL, c.HeartbeatURL, c.InventoryURL} {
 		if rawURL != "" {
 			if err := ValidateForwardURL(rawURL, c.AllowLoopbackURL); err != nil {
 				return err

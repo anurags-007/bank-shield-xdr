@@ -41,10 +41,22 @@ func main() {
 	cfg.IngestToken = os.Getenv("BSX_GO_INGEST_TOKEN")
 	cfg.ForwardToken = os.Getenv("BSX_GO_FORWARD_TOKEN")
 	cfg.ForwardTokenFile = os.Getenv("BSX_GO_FORWARD_TOKEN_FILE")
+	cfg.EnrollmentToken = os.Getenv("BSX_GO_ENROLLMENT_TOKEN")
+	cfg.AgentCredentialFile = os.Getenv("BSX_GO_CREDENTIAL_FILE")
 	cfg.TLSCertFile = os.Getenv("BSX_GO_TLS_CERT_FILE")
 	cfg.TLSKeyFile = os.Getenv("BSX_GO_TLS_KEY_FILE")
 	cfg.TLSClientCAFile = os.Getenv("BSX_GO_TLS_CLIENT_CA_FILE")
 	cfg.BackendCAFile = os.Getenv("BSX_GO_BACKEND_CA_FILE")
+	if v := os.Getenv("BSX_GO_QUEUE_CAPACITY"); v != "" {
+		if qcap, err := strconv.Atoi(v); err == nil && qcap >= 16 && qcap <= 16384 {
+			cfg.QueueCapacity = qcap
+		}
+	}
+	if v := os.Getenv("BSX_GO_FORWARD_TIMEOUT_MS"); v != "" {
+		if ms, err := strconv.Atoi(v); err == nil && ms >= 100 && ms <= 60000 {
+			cfg.ForwardTimeout = time.Duration(ms) * time.Millisecond
+		}
+	}
 
 	hostname, _ := os.Hostname()
 	if hostname == "" {
@@ -54,17 +66,31 @@ func main() {
 	if cfg.AgentID == "" {
 		cfg.AgentID = "bsx-go-" + strings.ToLower(hostname)
 	}
-	if os.Getenv("BSX_GO_ENABLE_AGENT") == "true" {
+	if os.Getenv("BSX_GO_ENABLE_AGENT") == "true" || cfg.EnrollmentToken != "" {
 		cfg.EnableEndpointAgent = true
 	}
+	cfg.EnrollURL = os.Getenv("BSX_GO_ENROLL_URL")
+	cfg.RotateURL = os.Getenv("BSX_GO_ROTATE_URL")
 	cfg.RegisterURL = os.Getenv("BSX_GO_REGISTER_URL")
 	cfg.HeartbeatURL = os.Getenv("BSX_GO_HEARTBEAT_URL")
 	cfg.InventoryURL = os.Getenv("BSX_GO_INVENTORY_URL")
-	if cfg.EnableEndpointAgent && cfg.RegisterURL == "" && strings.HasSuffix(cfg.ForwardURL, "/api/v1/security-events/ingest/batch") {
+	if cfg.EnableEndpointAgent && strings.HasSuffix(cfg.ForwardURL, "/api/v1/security-events/ingest/batch") {
 		base := strings.TrimSuffix(cfg.ForwardURL, "/api/v1/security-events/ingest/batch")
-		cfg.RegisterURL = base + "/api/v1/agents/register"
-		cfg.HeartbeatURL = base + "/api/v1/agents/heartbeat"
-		cfg.InventoryURL = base + "/api/v1/agents/inventory"
+		if cfg.EnrollURL == "" {
+			cfg.EnrollURL = base + "/api/v1/agents/enroll"
+		}
+		if cfg.RotateURL == "" {
+			cfg.RotateURL = base + "/api/v1/agents/credentials/rotate"
+		}
+		if cfg.RegisterURL == "" {
+			cfg.RegisterURL = base + "/api/v1/agents/register"
+		}
+		if cfg.HeartbeatURL == "" {
+			cfg.HeartbeatURL = base + "/api/v1/agents/heartbeat"
+		}
+		if cfg.InventoryURL == "" {
+			cfg.InventoryURL = base + "/api/v1/agents/inventory"
+		}
 	}
 	if v := os.Getenv("BSX_GO_MAX_MEM_MB"); v != "" {
 		if mb, err := strconv.ParseInt(v, 10, 64); err == nil && mb > 0 && mb <= 4096 {
@@ -146,6 +172,7 @@ func main() {
 			logger.Error("agent client init failed", "error", telemetry.SanitizeText(agErr.Error(), 200))
 			os.Exit(1)
 		}
+		fwd.SetTokenFunc(agClient.CurrentToken)
 		go runAgentLifecycleLoop(ctx, logger, cfg, srv, agClient, hostname, capabilities)
 	}
 
@@ -210,7 +237,13 @@ func runAgentLifecycleLoop(
 		CollectModules: []string{"winlog", "linuxlog", "sysinv_readonly", "wal_spool"},
 		StartedAtUTC:   started.Format(time.RFC3339Nano),
 	}
-	if err := agClient.Register(ctx, reg); err != nil {
+	if cfg.EnrollmentToken != "" && agClient.CurrentToken() == "" {
+		if _, credVer, err := agClient.Enroll(ctx, reg, cfg.EnrollmentToken); err != nil {
+			logger.Warn("agent enrollment failed", "error", telemetry.SanitizeText(err.Error(), 180))
+		} else {
+			logger.Info("agent enrolled cleanly", "agent_id", telemetry.SanitizeText(cfg.AgentID, 80), "cred_version", credVer)
+		}
+	} else if err := agClient.Register(ctx, reg); err != nil {
 		logger.Warn("agent registration failed", "error", telemetry.SanitizeText(err.Error(), 180))
 	}
 

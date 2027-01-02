@@ -31,11 +31,11 @@ flowchart TB
     end
 
     subgraph PY["Python Control Plane (FastAPI, Python 3.12)"]
-        MW["Pure ASGI Middleware (CSP, 1 MiB Cap, 429 Rate Limit)"]
-        ING["Authenticated Ingestion + Operating-Mode Isolation"]
+        MW["Pure ASGI Middleware (CSP, Same-Origin/CORS CSRF, 1 MiB Cap, Rate Limit)"]
+        ING["Authenticated Ingestion + Mode Namespace Isolation (LIVE/SIMULATION/REPLAY/TEST)"]
         RUST["Rust Security Engine (bsx-py 2.1.0-rust, PyO3 0.29.3, ABI v2)"]
         DOM["Double-Entry Ledger (DELTA=0) · 100 SIEM + 28 CORR7 Rules · FIM + CVE/SBOM · Shadow ML · SOAR · Vault"]
-        DB["Profile A: SQLite WAL (0001-0017) | CI: PostgreSQL 16 + Valkey 8"]
+        DB["Profile A: SQLite WAL (0001-0018) | CI: PostgreSQL 16 + Valkey 8"]
     end
 
     UI["React 18 + TypeScript SOC Dashboard (38 Views, Dark/Light Themes)"]

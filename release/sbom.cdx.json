@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:65159b5c-1dfc-4cbd-97e3-6c95ded2bc08",
+  "serialNumber": "urn:uuid:f69680b7-2d28-48fa-80ea-6a2195d88ad3",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-31T19:09:00+00:00",
+    "timestamp": "2027-01-02T06:53:43+00:00",
     "tools": {
       "components": [
         {
@@ -20,7 +20,7 @@
       ]
     },
     "component": {
-      "bom-ref": "4ab51e5b-b357-46db-bde4-53dd3b949953",
+      "bom-ref": "ad5889b8-40dc-4bed-864e-4b486cf96e84",
       "type": "application",
       "name": ".",
       "properties": [
@@ -33,52 +33,7 @@
   },
   "components": [
     {
-      "bom-ref": "369314f3-a605-475b-a3d6-b55cf56ec6bc",
-      "type": "library",
-      "name": "",
-      "properties": [
-        {
-          "name": "aquasecurity:trivy:PkgID",
-          "value": "458157a3c40e4ef"
-        },
-        {
-          "name": "aquasecurity:trivy:PkgType",
-          "value": "cargo"
-        }
-      ]
-    },
-    {
-      "bom-ref": "434ed39d-c1f2-49b6-bc22-54b369a08906",
-      "type": "application",
-      "name": "backend/requirements.txt",
-      "properties": [
-        {
-          "name": "aquasecurity:trivy:Class",
-          "value": "lang-pkgs"
-        },
-        {
-          "name": "aquasecurity:trivy:Type",
-          "value": "pip"
-        }
-      ]
-    },
-    {
-      "bom-ref": "52c41355-c153-4cb0-89fe-057f8659f608",
-      "type": "application",
-      "name": "services/rust-security-engine/Cargo.lock",
-      "properties": [
-        {
-          "name": "aquasecurity:trivy:Class",
-          "value": "lang-pkgs"
-        },
-        {
-          "name": "aquasecurity:trivy:Type",
-          "value": "cargo"
-        }
-      ]
-    },
-    {
-      "bom-ref": "d547913b-f191-4218-8686-ff0340460472",
+      "bom-ref": "02fb3141-598a-4e4c-8395-517ee692d073",
       "type": "application",
       "name": "services/go-telemetry/go.mod",
       "properties": [
@@ -93,7 +48,22 @@
       ]
     },
     {
-      "bom-ref": "fe4d1406-b05c-47e0-a059-06b8b34653b5",
+      "bom-ref": "1a6198ea-e5d7-48ae-8b2c-8746580e8909",
+      "type": "application",
+      "name": "backend/requirements.txt",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:Class",
+          "value": "lang-pkgs"
+        },
+        {
+          "name": "aquasecurity:trivy:Type",
+          "value": "pip"
+        }
+      ]
+    },
+    {
+      "bom-ref": "5b1f8211-c1b3-4e28-97d8-43610b84ed92",
       "type": "application",
       "name": "frontend/package-lock.json",
       "properties": [
@@ -104,6 +74,36 @@
         {
           "name": "aquasecurity:trivy:Type",
           "value": "npm"
+        }
+      ]
+    },
+    {
+      "bom-ref": "9674e912-cc3d-4228-9af7-1170cae3cc2d",
+      "type": "application",
+      "name": "services/rust-security-engine/Cargo.lock",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:Class",
+          "value": "lang-pkgs"
+        },
+        {
+          "name": "aquasecurity:trivy:Type",
+          "value": "cargo"
+        }
+      ]
+    },
+    {
+      "bom-ref": "ca5d3d6c-2b4b-42d6-ae35-d4ce64fe21c6",
+      "type": "library",
+      "name": "",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:PkgID",
+          "value": "458157a3c40e4ef"
+        },
+        {
+          "name": "aquasecurity:trivy:PkgType",
+          "value": "cargo"
         }
       ]
     },
@@ -8236,15 +8236,13 @@
   ],
   "dependencies": [
     {
-      "ref": "369314f3-a605-475b-a3d6-b55cf56ec6bc",
+      "ref": "02fb3141-598a-4e4c-8395-517ee692d073",
       "dependsOn": [
-        "pkg:cargo/bsx-core@2.1.0",
-        "pkg:cargo/bsx-forensics@2.1.0",
-        "pkg:cargo/bsx-py@2.1.0"
+        "pkg:golang/github.com/anurags-007/bank-shield-xdr/services/go-telemetry"
       ]
     },
     {
-      "ref": "434ed39d-c1f2-49b6-bc22-54b369a08906",
+      "ref": "1a6198ea-e5d7-48ae-8b2c-8746580e8909",
       "dependsOn": [
         "pkg:pypi/alembic@1.14.0",
         "pkg:pypi/argon2-cffi@23.1.0",
@@ -8280,28 +8278,7 @@
       ]
     },
     {
-      "ref": "4ab51e5b-b357-46db-bde4-53dd3b949953",
-      "dependsOn": [
-        "434ed39d-c1f2-49b6-bc22-54b369a08906",
-        "52c41355-c153-4cb0-89fe-057f8659f608",
-        "d547913b-f191-4218-8686-ff0340460472",
-        "fe4d1406-b05c-47e0-a059-06b8b34653b5"
-      ]
-    },
-    {
-      "ref": "52c41355-c153-4cb0-89fe-057f8659f608",
-      "dependsOn": [
-        "369314f3-a605-475b-a3d6-b55cf56ec6bc"
-      ]
-    },
-    {
-      "ref": "d547913b-f191-4218-8686-ff0340460472",
-      "dependsOn": [
-        "pkg:golang/github.com/anurags-007/bank-shield-xdr/services/go-telemetry"
-      ]
-    },
-    {
-      "ref": "fe4d1406-b05c-47e0-a059-06b8b34653b5",
+      "ref": "5b1f8211-c1b3-4e28-97d8-43610b84ed92",
       "dependsOn": [
         "pkg:npm/%40tanstack/react-query@5.108.9",
         "pkg:npm/%40testing-library/jest-dom@6.9.1",
@@ -8321,6 +8298,29 @@
         "pkg:npm/typescript@5.9.3",
         "pkg:npm/vite@6.4.6",
         "pkg:npm/vitest@4.1.12"
+      ]
+    },
+    {
+      "ref": "9674e912-cc3d-4228-9af7-1170cae3cc2d",
+      "dependsOn": [
+        "ca5d3d6c-2b4b-42d6-ae35-d4ce64fe21c6"
+      ]
+    },
+    {
+      "ref": "ad5889b8-40dc-4bed-864e-4b486cf96e84",
+      "dependsOn": [
+        "02fb3141-598a-4e4c-8395-517ee692d073",
+        "1a6198ea-e5d7-48ae-8b2c-8746580e8909",
+        "5b1f8211-c1b3-4e28-97d8-43610b84ed92",
+        "9674e912-cc3d-4228-9af7-1170cae3cc2d"
+      ]
+    },
+    {
+      "ref": "ca5d3d6c-2b4b-42d6-ae35-d4ce64fe21c6",
+      "dependsOn": [
+        "pkg:cargo/bsx-core@2.1.0",
+        "pkg:cargo/bsx-forensics@2.1.0",
+        "pkg:cargo/bsx-py@2.1.0"
       ]
     },
     {

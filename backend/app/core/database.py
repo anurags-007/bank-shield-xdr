@@ -17,7 +17,8 @@ class Base(DeclarativeBase):
 
 def build_engine(database_url: str | None = None) -> Engine:
     settings = get_settings()
-    url = database_url or settings.database_url
+    settings.ensure_sqlite_dir()
+    url = database_url or settings.resolved_database_url
     connect_args: dict[str, Any] = {}
     engine_kwargs: dict[str, Any] = {"future": True, "pool_pre_ping": True}
 

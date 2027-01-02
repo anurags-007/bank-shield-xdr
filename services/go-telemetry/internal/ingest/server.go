@@ -38,6 +38,11 @@ type HTTPForwarder struct {
 	url       string
 	token     string
 	tokenFile string
+	tokenFunc func() string
+}
+
+func (f *HTTPForwarder) SetTokenFunc(fn func() string) {
+	f.tokenFunc = fn
 }
 
 func NewHTTPForwarder(url, token string, timeout time.Duration) *HTTPForwarder {
@@ -91,7 +96,14 @@ func (f *HTTPForwarder) ForwardBatch(ctx context.Context, evs []telemetry.Event)
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if tok := config.ResolveBearerToken(f.token, f.tokenFile); tok != "" {
+	tok := ""
+	if f.tokenFunc != nil {
+		tok = strings.TrimSpace(f.tokenFunc())
+	}
+	if tok == "" {
+		tok = config.ResolveBearerToken(f.token, f.tokenFile)
+	}
+	if tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 	resp, err := f.client.Do(req)

@@ -14,9 +14,12 @@ import json
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 os.environ.setdefault("APP_ENV", "testing")
+os.environ["OPERATING_MODE"] = "SIMULATION"
+os.environ["SIMULATION_MODE"] = "true"
 os.environ.setdefault("JWT_SECRET_KEY", "demo-ephemeral-signing-key-at-least-32-chars-long")
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -195,7 +198,7 @@ def _execute_scenarios(app, mgr_secret: str) -> dict:
         )
         assert resp_req.status_code == 201, resp_req.text
         req_id = resp_req.json()["id"]
-        totp_now = pyotp.TOTP(mgr_secret).now()
+        totp_now = pyotp.TOTP(mgr_secret).at(int(time.time()) + 30)
         assert (
             client.post(
                 f"/api/v1/response/requests/{req_id}/approve",
@@ -276,12 +279,14 @@ def run_all_scenarios() -> dict:
             Base.metadata.create_all(bind=eng)
             Sess = sessionmaker(bind=eng, autoflush=False, autocommit=False)
             with Sess() as s:
+                from app.core.mfa_crypto import encrypt_mfa_secret
+
                 seed_rbac_and_users(s, demo_password=DEMO_PASS)
                 mgr = s.execute(
                     select(User).where(User.email == "soc.manager@bankshield.local")
                 ).scalar_one()
                 mgr_secret = generate_totp_secret()
-                mgr.mfa_secret = mgr_secret
+                mgr.mfa_secret = encrypt_mfa_secret(s, user_id=mgr.id, plaintext_secret=mgr_secret)
                 mgr.mfa_enabled = True
                 s.commit()
 

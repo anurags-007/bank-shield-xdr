@@ -1,15 +1,17 @@
 <#
 .SYNOPSIS
-    BANK-SHIELD XDR v2.1 Profile A One-Command Environment Setup (Windows PowerShell)
+    BANK-SHIELD XDR v2.1 Profile A One-Command LIVE-First Setup (Windows PowerShell)
 .DESCRIPTION
     Checks prerequisites, RAM, and disk space; initializes an isolated .venv with pinned dependencies;
     builds native Rust engine (bsx-py) & Go collector (collector.exe) when toolchains are present;
-    generates a safe random local .env if absent (never overwriting existing config or databases);
-    applies Alembic migrations (0001 -> 0016); builds frontend; seeds an empty DB if requested;
-    and optionally starts services with -Start.
+    generates a safe random LIVE .env if absent (never overwriting existing config or databases);
+    preserves legacy bankshield_xdr.db with backup & migration guidance;
+    applies Alembic migrations (0001 -> 0018); initializes LIVE catalog & bootstrap token;
+    builds frontend; and optionally starts services with -Start.
 #>
 param(
     [switch]$Start,
+    [switch]$Simulation,
     [switch]$SeedIfEmpty = $true
 )
 $ErrorActionPreference = "Stop"
@@ -58,19 +60,25 @@ if ($LASTEXITCODE -ne 0) { throw "pip check failed." }
 # 5. Generate safe local .env if missing (never overwrite existing config)
 $EnvPath = Join-Path $Root ".env"
 if (-not (Test-Path $EnvPath)) {
-    Write-Host "[setup] Generating safe local .env with fresh random JWT & lab secrets..."
+    Write-Host "[setup] Generating safe local LIVE .env with fresh random JWT & KEK secrets..."
     $RandJwt = & "$Root\.venv\Scripts\python.exe" -c "import secrets; print(secrets.token_urlsafe(48))"
     $RandKek = & "$Root\.venv\Scripts\python.exe" -c "import base64, os; print(base64.b64encode(os.urandom(32)).decode())"
-    $RandAdminPass = & "$Root\.venv\Scripts\python.exe" -c "import secrets; print('Lab!' + secrets.token_urlsafe(12) + '#26')"
     $EnvContent = Get-Content (Join-Path $Root ".env.example") -Raw
-    $EnvContent = $EnvContent -replace "DATABASE_URL=postgresql\+psycopg://.*", "# Local SQLite Profile A default`nDATABASE_URL=sqlite:///./data/bankshield_xdr.db"
+    if ($Simulation) {
+        $EnvContent = $EnvContent -replace "OPERATING_MODE=.*", "OPERATING_MODE=SIMULATION"
+        $EnvContent = $EnvContent -replace "SIMULATION_MODE=.*", "SIMULATION_MODE=true"
+        $EnvContent = $EnvContent -replace "DATABASE_URL=.*", "DATABASE_URL=sqlite:///./data/simulation/bankshield_simulation.db"
+    } else {
+        $EnvContent = $EnvContent -replace "OPERATING_MODE=.*", "OPERATING_MODE=LIVE"
+        $EnvContent = $EnvContent -replace "SIMULATION_MODE=.*", "SIMULATION_MODE=false"
+        $EnvContent = $EnvContent -replace "DATABASE_URL=.*", "DATABASE_URL=sqlite:///./data/live/bankshield_live.db"
+    }
     $EnvContent = $EnvContent -replace "VALKEY_URL=.*", "VALKEY_URL="
     $EnvContent = $EnvContent -replace "CHANGE_ME_GENERATE_AT_LEAST_64_RANDOM_CHARACTERS_HERE", $RandJwt
-    $EnvContent = $EnvContent -replace "CHANGE_ME_SYNTHETIC_DEV_PASSWORD", $RandAdminPass
     $EnvContent = $EnvContent.TrimEnd() + "`nBANKSHIELD_MASTER_KEK_B64=$RandKek`n"
     [System.IO.File]::WriteAllText($EnvPath, $EnvContent, [System.Text.UTF8Encoding]::new($false))
     & icacls $EnvPath /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
-    Write-Host "[setup] Generated initial local admin synthetic password in .env (SEED_DEFAULT_PASSWORD)."
+    Write-Host "[setup] Created .env cleanly without shared default operator passwords."
 } else {
     Write-Host "[setup] Preserving existing .env configuration."
 }
@@ -112,40 +120,33 @@ if (Test-Path "$Root\frontend\package.json") {
     }
 }
 
-# 7. Apply Alembic database migrations
-New-Item -ItemType Directory -Force -Path "$Root\backend\data" | Out-Null
+# 7. Preserve legacy DB if present & apply Alembic database migrations
+New-Item -ItemType Directory -Force -Path "$Root\backend\data\live" | Out-Null
+New-Item -ItemType Directory -Force -Path "$Root\backend\data\simulation" | Out-Null
+$LegacyDb = Join-Path $Root "backend\data\bankshield_xdr.db"
+$LiveDb = Join-Path $Root "backend\data\live\bankshield_live.db"
+if ((Test-Path $LegacyDb) -and (-not (Test-Path $LiveDb)) -and (-not $Simulation)) {
+    Write-Host "[setup] Detected legacy database at backend\data\bankshield_xdr.db (preserved untouched)."
+    Write-Host "[setup] To safely copy and upgrade existing operational data to LIVE, run:"
+    Write-Host "        .\.venv\Scripts\python.exe scripts\migrate_legacy_db_to_live.py --flag-seeded-rotation"
+}
+
 Push-Location "$Root\backend"
 try {
     & "$Root\.venv\Scripts\alembic.exe" upgrade head
     if ($LASTEXITCODE -ne 0) { exit 1 }
 
-    # 8. Seed initial RBAC, synthetic micro dataset & ML artifacts ONLY if DB has 0 users
+    # 8. Initialize LIVE catalog + single-use bootstrap token (or isolated SIMULATION lab when -Simulation is passed)
     if ($SeedIfEmpty) {
-        & "$Root\.venv\Scripts\python.exe" -c @"
-import os, secrets
-from sqlalchemy import select, func
-from app.core.database import SessionLocal
-from app.core.seed import seed_rbac_and_users
-from app.banking.synthetic_generator import generate_synthetic_dataset
-from app.fraud.model_lifecycle import train_and_evaluate_suite
-from app.siem.rules_catalog import ensure_default_rules
-from app.siem.rule_engine import run_detection_pipeline
-from app.models.iam import User
-
-with SessionLocal() as db:
-    cnt = db.execute(select(func.count(User.id))).scalar_one()
-    if cnt == 0:
-        pw = os.environ.get('SEED_DEFAULT_PASSWORD') or ('Lab!' + secrets.token_urlsafe(12) + '#26')
-        seed_rbac_and_users(db, demo_password=pw)
-        ensure_default_rules(db)
-        generate_synthetic_dataset(db, profile_name='micro', seed=20261301)
-        run_detection_pipeline(db, mode='LIVE', batch_limit=2000)
-        train_and_evaluate_suite(db, profile='micro', seed=20261301, fraud_prevalence=0.02)
-        db.commit()
-        print('[setup] Seeded synthetic micro dataset + ML model for empty DB (admin: soc.admin@bankshield.local).')
-    else:
-        print(f'[setup] Existing database preserved ({cnt} users).')
-"@
+        if ($Simulation) {
+            $env:OPERATING_MODE = "SIMULATION"
+            $env:SIMULATION_MODE = "true"
+            $env:DATABASE_URL = "sqlite:///./data/simulation/bankshield_simulation.db"
+            & "$Root\.venv\Scripts\alembic.exe" upgrade head
+            & "$Root\.venv\Scripts\python.exe" -m app.core.seed --simulation
+        } else {
+            & "$Root\.venv\Scripts\python.exe" -m app.core.seed
+        }
         if ($LASTEXITCODE -ne 0) { exit 1 }
     }
 } finally {

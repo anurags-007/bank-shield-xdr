@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit_log
+from app.core.config import get_settings
 from app.core.kms import unwrap_dek_material
 from app.core.logging import get_logger, sanitize_exception_message
 from app.core.security import utc_now
@@ -39,16 +40,33 @@ from app.siem.normalizer import redact_sensitive_dict
 
 logger = get_logger("bankshield.observability_dr")
 
-BACKUP_ROOT = (Path(__file__).resolve().parents[2] / "data" / "backups").resolve()
-DR_ISOLATED_ROOT = (Path(__file__).resolve().parents[2] / "data" / "dr_restore_isolated").resolve()
+_DEFAULT_BACKUP_ROOT = (Path(__file__).resolve().parents[2] / "data" / "backups").resolve()
+_DEFAULT_DR_ISOLATED_ROOT = (
+    Path(__file__).resolve().parents[2] / "data" / "dr_restore_isolated"
+).resolve()
+BACKUP_ROOT = _DEFAULT_BACKUP_ROOT
+DR_ISOLATED_ROOT = _DEFAULT_DR_ISOLATED_ROOT
+
+
+def _resolved_backup_root() -> Path:
+    if BACKUP_ROOT != _DEFAULT_BACKUP_ROOT:
+        return BACKUP_ROOT.resolve()
+    return get_settings().mode_data_dir("backups").resolve()
+
+
+def _resolved_dr_root() -> Path:
+    if DR_ISOLATED_ROOT != _DEFAULT_DR_ISOLATED_ROOT:
+        return DR_ISOLATED_ROOT.resolve()
+    return get_settings().mode_data_dir("dr_restore_isolated").resolve()
 
 
 def _safe_backup_path(storage_key: str) -> Path:
     if not storage_key or "/" in storage_key or "\\" in storage_key or ".." in storage_key:
         raise ValueError("Unsafe backup storage key.")
-    BACKUP_ROOT.mkdir(parents=True, exist_ok=True)
-    p = (BACKUP_ROOT / storage_key).resolve()
-    if not p.is_relative_to(BACKUP_ROOT):
+    root = _resolved_backup_root()
+    root.mkdir(parents=True, exist_ok=True)
+    p = (root / storage_key).resolve()
+    if not p.is_relative_to(root):
         raise ValueError("Backup path escapes directory.")
     return p
 
@@ -486,8 +504,9 @@ def approve_and_execute_isolated_restore(
         job.backup_code.encode("utf-8"),
     )
 
-    DR_ISOLATED_ROOT.mkdir(parents=True, exist_ok=True)
-    target_dir = DR_ISOLATED_ROOT / req.restore_code
+    dr_root = _resolved_dr_root()
+    dr_root.mkdir(parents=True, exist_ok=True)
+    target_dir = dr_root / req.restore_code
     target_dir.mkdir(parents=True, exist_ok=True)
     restored_db = target_dir / "restored_bankshield.db"
     restored_db.write_bytes(pt)
@@ -669,7 +688,9 @@ def run_full_application_recovery_drill(
         _safe_backup_path(art.storage_key).read_bytes(),
         bcode.encode("utf-8"),
     )
-    target_dir = DR_ISOLATED_ROOT / req.restore_code
+    dr_root = _resolved_dr_root()
+    dr_root.mkdir(parents=True, exist_ok=True)
+    target_dir = dr_root / req.restore_code
     target_dir.mkdir(parents=True, exist_ok=True)
     restored_db_path = target_dir / "restored_bankshield.db"
     restored_db_path.write_bytes(pt_restored)

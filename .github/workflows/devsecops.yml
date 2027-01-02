@@ -46,17 +46,22 @@ jobs:
           bandit -r app -q
           pip check
           pip-audit --vulnerability-service osv
-      - name: Verify clean-room database migrations (0001 -> 0017) & ledger parity
+      - name: Verify clean-room database migrations (0001 -> 0018) & ledger parity
         env:
           APP_ENV: testing
-          DATABASE_URL: sqlite:///./ci_verify.db
+          OPERATING_MODE: LIVE
+          SIMULATION_MODE: "false"
+          DATABASE_URL: sqlite:///./data/live/ci_live_verify.db
           JWT_SECRET_KEY: ci-ephemeral-signing-key-not-used-for-production-32
           BANKSHIELD_EPHEMERAL_TEST_KEYS: "true"
         run: |
           cd backend
           alembic upgrade head
           python -m app.core.seed
-          python -c "from app.core.database import SessionLocal; from app.ledger.service import reconcile_ledger; db = SessionLocal(); r = reconcile_ledger(db); assert r['balanced'] and r['total_debits_paise'] == r['total_credits_paise']"
+          python -c "from sqlalchemy import select, func; from app.core.database import SessionLocal; from app.ledger.service import reconcile_ledger; from app.models.iam import User, SystemBootstrapState; db = SessionLocal(); assert db.execute(select(func.count(User.id))).scalar_one() == 0; boot = db.execute(select(SystemBootstrapState)).scalar_one(); assert not boot.setup_completed; r = reconcile_ledger(db); assert r['balanced'] and r['total_debits_paise'] == r['total_credits_paise']"
+          OPERATING_MODE=SIMULATION SIMULATION_MODE=true DATABASE_URL=sqlite:///./data/simulation/ci_sim_verify.db alembic upgrade head
+          OPERATING_MODE=SIMULATION SIMULATION_MODE=true DATABASE_URL=sqlite:///./data/simulation/ci_sim_verify.db python -m app.core.seed --simulation
+          OPERATING_MODE=SIMULATION SIMULATION_MODE=true DATABASE_URL=sqlite:///./data/simulation/ci_sim_verify.db python -c "from app.core.database import SessionLocal; from app.ledger.service import reconcile_ledger; db = SessionLocal(); r = reconcile_ledger(db); assert r['balanced'] and r['total_debits_paise'] == r['total_credits_paise']"
       - name: Run full backend test suite (excluding Playwright browser tests if Chromium absent)
         env:
           APP_ENV: testing
@@ -176,9 +181,11 @@ jobs:
           cd services/rust-security-engine
           maturin build --release -m crates/bsx-py/Cargo.toml
           pip install --force-reinstall target/wheels/*.whl
-      - name: Run Alembic (0001->0017), Seed, App-Level PG16 Concurrent Txns & Behavioral Valkey 8
+      - name: Run Alembic (0001->0018), Seed, App-Level PG16 Concurrent Txns & Behavioral Valkey 8
         env:
           APP_ENV: testing
+          OPERATING_MODE: SIMULATION
+          SIMULATION_MODE: "true"
           DATABASE_URL: postgresql+psycopg://bankshield:ci_pg_password_not_prod@127.0.0.1:5432/bankshield_ci
           REDIS_URL: redis://127.0.0.1:6379/0
           VALKEY_URL: redis://127.0.0.1:6379/0
@@ -187,7 +194,7 @@ jobs:
         run: |
           cd backend
           alembic upgrade head
-          python -m pytest -q tests/test_phase2_endpoint_agents.py tests/test_phase4_fim.py tests/test_phase5_asset_vuln.py tests/test_phase6_detection_engineering.py tests/test_phase9_profile_b_valkey.py tests/test_phase10_security_audit_matrix.py
+          python -m pytest -q tests/test_phase2_endpoint_agents.py tests/test_phase4_fim.py tests/test_phase5_asset_vuln.py tests/test_phase6_detection_engineering.py tests/test_phase9_profile_b_valkey.py tests/test_phase10_security_audit_matrix.py tests/test_phase18_live_bootstrap_agents_isolation.py
           python -c "
           import concurrent.futures, secrets, redis
           from fastapi.testclient import TestClient
@@ -239,20 +246,27 @@ jobs:
           python3 -m venv /tmp/semgrep-venv
           /tmp/semgrep-venv/bin/pip install --no-cache-dir semgrep
           /tmp/semgrep-venv/bin/semgrep scan --error --config p/python --config p/typescript --config p/golang --config p/rust --quiet --metrics=off backend/app frontend/src services/go-telemetry services/rust-security-engine/crates
-      - name: Start FastAPI & Run OWASP ZAP Baseline
+      - name: Start FastAPI & Run Blocking OWASP ZAP Baseline
         env:
           APP_ENV: testing
+          OPERATING_MODE: LIVE
+          SIMULATION_MODE: "false"
+          DATABASE_URL: sqlite:///./data/live/zap_ci.db
           JWT_SECRET_KEY: ci-ephemeral-signing-key-not-used-for-production-32
           BANKSHIELD_EPHEMERAL_TEST_KEYS: "true"
         run: |
           pip install -r backend/requirements.txt
           cd backend
           alembic upgrade head
-          uvicorn app.main:app --host 127.0.0.1 --port 8000 &
+          uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-server-header &
           UV_PID=$!
-          sleep 4
-          docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:8000/api/v1/system/health -I || true
-          kill $UV_PID || true
+          trap "kill $UV_PID >/dev/null 2>&1 || true" EXIT
+          for _ in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/api/v1/system/health >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          cd ..
+          docker run --rm --network host -v "$PWD/.zap:/zap/wrk:ro" ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:8000/api/v1/system/health -c rules.tsv
 
   release-hygiene-and-docs:
     name: Release Manifest, Checksums, SBOM & Documentation Check

@@ -195,6 +195,21 @@ class CorrelationAndSecurityMiddleware:
         client_ip = client_tuple[0] if client_tuple else "unknown"
         req_path = str(scope.get("path", ""))
         req_method = str(scope.get("method", "GET")).upper()
+        origin_raw = raw_headers.get(b"origin")
+        if origin_raw and req_method in {"POST", "PUT", "PATCH", "DELETE"}:
+            origin_val = origin_raw.decode("latin-1", errors="ignore").strip().rstrip("/")
+            host_raw = raw_headers.get(b"host")
+            host_val = host_raw.decode("latin-1", errors="ignore").strip() if host_raw else ""
+            same_origin = bool(host_val and origin_val in {f"http://{host_val}", f"https://{host_val}"})
+            if origin_val and not same_origin and origin_val not in settings.cors_origin_list:
+                await _send_json_error(
+                    send,
+                    status_code=403,
+                    code="CSRF_ORIGIN_BLOCKED",
+                    message="Cross-origin state-changing request rejected.",
+                    correlation_id=correlation_id,
+                )
+                return
         valkey_url = settings.valkey_url.strip()
         valkey_configured = bool(valkey_url)
         vk_tier, vk_limit = self._rate_tier_and_limits(

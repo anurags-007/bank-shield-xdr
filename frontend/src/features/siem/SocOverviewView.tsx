@@ -169,6 +169,27 @@ export function SocOverviewView({ currentUser, onNavigate }: Props) {
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {d.events_total === 0 && (
+          <div className="sm:col-span-2 lg:col-span-4 rounded-lg border border-bs-accent/35 bg-bs-elevated/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <span className="font-mono font-semibold text-bs-accent uppercase">
+                NO AGENTS CONNECTED · AWAITING TELEMETRY
+              </span>
+              <p className="text-bs-secondary mt-0.5">
+                Zero telemetry events recorded in this namespace. Enroll a Go collector or ingest authorized events to populate live metrics.
+              </p>
+            </div>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate("endpoint-telemetry")}
+                className="rounded border border-bs-accent/50 bg-bs-accent/15 px-3 py-1.5 font-semibold text-bs-accent hover:bg-bs-accent/25"
+              >
+                Onboard Live Agent
+              </button>
+            )}
+          </div>
+        )}
         <MetricCard
           label="Total Ingested Events"
           value={d.events_total.toLocaleString()}

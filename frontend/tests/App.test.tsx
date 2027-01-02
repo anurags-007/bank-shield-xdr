@@ -9,10 +9,17 @@ import { EndpointVulnView } from "../src/features/analytics/EndpointVulnView";
 import { formatInrFromPaise } from "../src/utils/currency";
 
 describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
-  it("renders synthetic-environment login screen when unauthenticated", () => {
-    render(<App />);
+  it("renders LIVE-first login screen without shared demo hints when unauthenticated", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <SocWorkspaceProvider>
+          <App />
+        </SocWorkspaceProvider>
+      </QueryClientProvider>,
+    );
     expect(screen.getByText("BANK-SHIELD XDR")).toBeInTheDocument();
-    expect(screen.getByText(/Synthetic Lab Environment/i)).toBeInTheDocument();
+    expect(screen.getByText(/LIVE Operating Mode/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Sign In/i })).toBeInTheDocument();
   });
 

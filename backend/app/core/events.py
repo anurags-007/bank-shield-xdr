@@ -51,10 +51,13 @@ def emit_security_event(
     """Persist a structured security event with accurate mode provenance."""
     clean_meta = _sanitize_metadata(metadata)
     settings = get_settings()
+    is_live = settings.operating_mode.upper() == "LIVE"
+    if is_live and is_synthetic:
+        raise PermissionError("Synthetic events are strictly forbidden in LIVE operating mode.")
     actual_synth = (
-        bool(is_synthetic)
-        if is_synthetic is not None
-        else bool(settings.simulation_mode and settings.operating_mode.upper() != "LIVE")
+        False
+        if is_live
+        else (bool(is_synthetic) if is_synthetic is not None else bool(settings.simulation_mode))
     )
     evt = SecurityEvent(
         schema_version="2.0",

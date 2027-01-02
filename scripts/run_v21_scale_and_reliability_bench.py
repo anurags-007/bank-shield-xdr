@@ -246,7 +246,7 @@ def run_sustained_live_soak(soak_seconds: int) -> dict[str, Any]:
     sess_mk = sessionmaker(bind=eng, autoflush=False, autocommit=False, expire_on_commit=False)
     demo_pw = "SoakLab!" + secrets.token_hex(8)
     with sess_mk() as db:
-        seed_rbac_and_users(db, demo_password=demo_pw)
+        seed_rbac_and_users(db, demo_password=demo_pw, allow_live_test=True)
         admin_user = db.query(User).filter(User.email == "soc.admin@bankshield.local").one()
         cust = Customer(
             customer_code="CUST-SOAK-001",

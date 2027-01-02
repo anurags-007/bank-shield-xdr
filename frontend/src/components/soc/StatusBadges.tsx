@@ -105,6 +105,14 @@ function formatRuntimeBadge(data: {
   const mode = (data.operating_mode || "SIMULATION").toUpperCase();
   if (mode === "LIVE") {
     const online = data.agents_summary?.online ?? 0;
+    const total = data.agents_summary?.total ?? 0;
+    if (total === 0 || online === 0) {
+      return {
+        text: total === 0 ? "LIVE MODE · NO AGENTS CONNECTED" : "LIVE MODE · AWAITING TELEMETRY",
+        cls: "border-bs-medium/40 bg-bs-medium/10 text-bs-medium",
+        live: true,
+      };
+    }
     return {
       text: `LIVE TELEMETRY · ${online} AGENT${online === 1 ? "" : "S"} ONLINE`,
       cls: "border-bs-low/40 bg-bs-low/10 text-bs-low",

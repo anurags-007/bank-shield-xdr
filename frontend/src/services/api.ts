@@ -1,5 +1,6 @@
 import type {
   AccountRiskProfileOut,
+  AgentEnrollmentTokenSummary,
   AgentsListResponse,
   AlertDetailOut,
   AlertSuppressionOut,
@@ -13,7 +14,11 @@ import type {
   BankAccountOut,
   BankingOverview,
   BeneficiaryOut,
+  BootstrapCompleteResponse,
+  BootstrapStartResponse,
+  BootstrapStatusResponse,
   CorrelationOverview,
+  CreateEnrollmentTokenResponse,
   CustomerOut,
   DeepHealthResponse,
   OperationsStatusResponse,
@@ -143,7 +148,28 @@ async function apiFetch<T>(
 }
 
 export const api = {
-  login: (email: string, password: string, totp_code?: string) =>
+  getBootstrapStatus: () =>
+    apiFetch<BootstrapStatusResponse>("/api/v1/auth/bootstrap/status", {}, false),
+  bootstrapStart: (setup_token: string) =>
+    apiFetch<BootstrapStartResponse>(
+      "/api/v1/auth/bootstrap/start",
+      { method: "POST", body: JSON.stringify({ setup_token }) },
+      false,
+    ),
+  bootstrapComplete: (payload: {
+    setup_token: string;
+    bootstrap_challenge: string;
+    email: string;
+    full_name: string;
+    password: string;
+    totp_code: string;
+  }) =>
+    apiFetch<BootstrapCompleteResponse>(
+      "/api/v1/auth/bootstrap/complete",
+      { method: "POST", body: JSON.stringify(payload) },
+      false,
+    ),
+  login: (email: string, password: string, totp_code?: string, recovery_code?: string) =>
     apiFetch<TokenResponse>(
       "/api/v1/auth/login",
       {
@@ -152,17 +178,39 @@ export const api = {
           email,
           password,
           ...(totp_code ? { totp_code } : {}),
+          ...(recovery_code ? { recovery_code } : {}),
         }),
       },
       false,
     ),
   logout: () => apiFetch<{ status: string }>("/api/v1/auth/logout", { method: "POST" }, false),
   getMe: () => apiFetch<UserSummary>("/api/v1/auth/me"),
-  setupMfa: () => apiFetch<MfaSetupResponse>("/api/v1/auth/mfa/setup", { method: "POST" }),
+  setupMfa: (payload?: { current_password?: string; current_totp_code?: string }) =>
+    apiFetch<MfaSetupResponse>("/api/v1/auth/mfa/setup", {
+      method: "POST",
+      ...(payload ? { body: JSON.stringify(payload) } : {}),
+    }),
   verifyMfa: (totp_code: string) =>
-    apiFetch<{ mfa_enabled: boolean }>("/api/v1/auth/mfa/verify", {
+    apiFetch<{ mfa_enabled: boolean; recovery_codes?: string[] }>("/api/v1/auth/mfa/verify", {
       method: "POST",
       body: JSON.stringify({ totp_code }),
+    }),
+  changePassword: (payload: {
+    current_password: string;
+    new_password: string;
+    totp_code?: string;
+  }) =>
+    apiFetch<{ password_changed: boolean; must_rotate_password: boolean }>(
+      "/api/v1/auth/change-password",
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  regenerateRecoveryCodes: (payload: {
+    current_password: string;
+    current_totp_code: string;
+  }) =>
+    apiFetch<{ recovery_codes: string[] }>("/api/v1/auth/mfa/recovery-codes/regenerate", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
   listSessions: () => apiFetch<SessionSummary[]>("/api/v1/auth/sessions"),
   revokeSession: (id: string) =>
@@ -182,14 +230,39 @@ export const api = {
     full_name: string;
     password: string;
     role_names: string[];
+    is_synthetic?: boolean;
+    require_password_rotation?: boolean;
   }) =>
     apiFetch<UserSummary>("/api/v1/users", {
       method: "POST",
-      body: JSON.stringify({ ...payload, is_synthetic: true }),
+      body: JSON.stringify({
+        ...payload,
+        is_synthetic: payload.is_synthetic ?? false,
+        require_password_rotation: payload.require_password_rotation ?? true,
+      }),
     }),
   lockUser: (id: string) => apiFetch<UserSummary>(`/api/v1/users/${id}/lock`, { method: "POST" }),
   unlockUser: (id: string) =>
     apiFetch<UserSummary>(`/api/v1/users/${id}/unlock`, { method: "POST" }),
+  disableUser: (id: string) =>
+    apiFetch<UserSummary>(`/api/v1/users/${id}/disable`, { method: "POST" }),
+  enableUser: (id: string) =>
+    apiFetch<UserSummary>(`/api/v1/users/${id}/enable`, { method: "POST" }),
+  adminResetPassword: (id: string, new_password: string, require_rotation = true) =>
+    apiFetch<UserSummary>(`/api/v1/users/${id}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify({ new_password, require_rotation }),
+    }),
+  revokeUserSessions: (id: string) =>
+    apiFetch<{ user_id: string; sessions_revoked: number }>(
+      `/api/v1/users/${id}/revoke-sessions`,
+      { method: "POST" },
+    ),
+  enforceLegacySeededRotation: () =>
+    apiFetch<{ flagged_users: number; revoked_sessions: number }>(
+      "/api/v1/users/legacy-seeded/require-rotation",
+      { method: "POST" },
+    ),
   listRoles: () => apiFetch<RoleSummary[]>("/api/v1/roles"),
   listAuditLogs: (page = 1, pageSize = 20, action = "") => {
     const qs = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
@@ -1359,6 +1432,23 @@ export const api = {
     }),
   // Phase 2-6 Live Endpoint Agents, FIM, Vulnerability & Rule Analytics
   listAgents: () => apiFetch<AgentsListResponse>("/api/v1/agents"),
+  createAgentEnrollmentToken: (payload: { agent_id_hint?: string; ttl_minutes?: number }) =>
+    apiFetch<CreateEnrollmentTokenResponse>("/api/v1/agents/enrollment-tokens", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listAgentEnrollmentTokens: () =>
+    apiFetch<AgentEnrollmentTokenSummary[]>("/api/v1/agents/enrollment-tokens"),
+  revokeAgentEnrollmentToken: (tokenId: string) =>
+    apiFetch<{ id: string; status: string }>(
+      `/api/v1/agents/enrollment-tokens/${encodeURIComponent(tokenId)}/revoke`,
+      { method: "POST" },
+    ),
+  revokeAgent: (agentId: string, reason = "REVOKED_BY_ADMIN") =>
+    apiFetch<{ agent_id: string; status: string; is_revoked: boolean }>(
+      `/api/v1/agents/${encodeURIComponent(agentId)}/revoke`,
+      { method: "POST", body: JSON.stringify({ reason }) },
+    ),
   getAgentDetail: (agentId: string) =>
     apiFetch<Record<string, unknown>>(`/api/v1/agents/${encodeURIComponent(agentId)}`),
   getFimOverview: () => apiFetch<FimOverviewResponse>("/api/v1/fim/overview"),

@@ -243,7 +243,8 @@ def review_ulb_fraud() -> dict[str, Any]:
     n = len(df)
     tr_end = int(n * 0.65)
     val_end = int(n * 0.80)
-    df_tr = df.iloc[:tr_end]
+    df_tr_raw = df.iloc[:tr_end]
+    df_tr = df_tr_raw.drop_duplicates(subset=feat_cols + ["Class"]).reset_index(drop=True)
     df_val = df.iloc[tr_end:val_end]
     df_te = df.iloc[val_end:]
 
@@ -251,7 +252,13 @@ def review_ulb_fraud() -> dict[str, Any]:
         pd.util.hash_pandas_object(df.iloc[:val_end][feat_cols], index=False).tolist()
     )
     te_hashes = pd.util.hash_pandas_object(df_te[feat_cols], index=False).tolist()
-    overlap_cnt = sum(1 for h in te_hashes if h in trval_keys)
+    overlap_mask = np.array([h in trval_keys for h in te_hashes], dtype=bool)
+    overlap_cnt = int(overlap_mask.sum())
+    no_ov_mask = ~overlap_mask
+    te_dedup_mask = np.array(
+        (~df_te.duplicated(subset=feat_cols + ["Class"], keep="first")).to_numpy(), dtype=bool
+    )
+    disjoint_dedup_mask = no_ov_mask & te_dedup_mask
 
     scaler = StandardScaler()
     X_tr = scaler.fit_transform(df_tr[feat_cols])
@@ -320,6 +327,9 @@ def review_ulb_fraud() -> dict[str, Any]:
             op_points[f"val_fpr_cap_{max_fpr * 100:.2f}pct_{obj}"] = {
                 "validation": val_m,
                 "test_holdout": _metrics_dict(y_te, te_p, thr),
+                "test_disjoint_deduplicated": _metrics_dict(
+                    y_te[disjoint_dedup_mask], te_p[disjoint_dedup_mask], thr
+                ),
             }
         comp[name] = {"fit_ms": fit_ms, "operating_points": op_points}
 
@@ -328,10 +338,12 @@ def review_ulb_fraud() -> dict[str, Any]:
         "license": "ODC-DbCL 1.0",
         "mode_classification": "SHADOW_RECOMMENDATION_ONLY",
         "time_column_present": "Time" in df.columns,
-        "train_rows": len(df_tr),
+        "train_raw_rows": len(df_tr_raw),
+        "train_dedup_rows": len(df_tr),
         "val_rows": len(df_val),
         "test_rows": len(df_te),
         "exact_feature_overlap_in_test": overlap_cnt,
+        "test_disjoint_dedup_rows": int(disjoint_dedup_mask.sum()),
         "models": comp,
     }
 

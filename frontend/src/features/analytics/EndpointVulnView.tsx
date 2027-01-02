@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, FileCheck2, RefreshCw, Server, Shield } from "lucide-react";
+import { CheckCircle2, FileCheck2, KeyRound, RefreshCw, Server, Shield, ShieldOff } from "lucide-react";
 import {
   DashboardPanel,
   DataTable,
@@ -26,6 +26,14 @@ export function EndpointVulnView() {
   const [notice, setNotice] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [sbomPreview, setSbomPreview] = useState<Record<string, unknown> | null>(null);
+  const [agentIdHint, setAgentIdHint] = useState("");
+  const [ttlMinutes, setTtlMinutes] = useState(15);
+  const [issuedEnrollTok, setIssuedEnrollTok] = useState<{
+    id: string;
+    enrollment_token: string;
+    agent_id_hint: string | null;
+    expires_at: string;
+  } | null>(null);
 
   const epQ = useQuery({
     queryKey: ["p6-endp-overview"],
@@ -34,6 +42,11 @@ export function EndpointVulnView() {
   const agentsQ = useQuery({
     queryKey: ["v21-live-agents"],
     queryFn: api.listAgents,
+    retry: false,
+  });
+  const enrollTokensQ = useQuery({
+    queryKey: ["v21-enroll-tokens"],
+    queryFn: api.listAgentEnrollmentTokens,
     retry: false,
   });
   const fimQ = useQuery({
@@ -106,6 +119,37 @@ export function EndpointVulnView() {
     onError: (e: Error) => setErrMsg(e.message),
   });
 
+  const issueTokenMut = useMutation({
+    mutationFn: () =>
+      api.createAgentEnrollmentToken({
+        ...(agentIdHint.trim() ? { agent_id_hint: agentIdHint.trim() } : {}),
+        ttl_minutes: ttlMinutes,
+      }),
+    onSuccess: (res) => {
+      setErrMsg(null);
+      setIssuedEnrollTok(res);
+      setAgentIdHint("");
+      qc.invalidateQueries({ queryKey: ["v21-enroll-tokens"] });
+    },
+    onError: (e: Error) => setErrMsg(e.message),
+  });
+
+  const revokeEnrollMut = useMutation({
+    mutationFn: (tokenId: string) => api.revokeAgentEnrollmentToken(tokenId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["v21-enroll-tokens"] }),
+    onError: (e: Error) => setErrMsg(e.message),
+  });
+
+  const revokeAgentMut = useMutation({
+    mutationFn: (agentId: string) => api.revokeAgent(agentId, "REVOKED_FROM_SOC_CONSOLE"),
+    onSuccess: (res) => {
+      setErrMsg(null);
+      setNotice(`Agent ${res.agent_id} credential revoked.`);
+      qc.invalidateQueries({ queryKey: ["v21-live-agents"] });
+    },
+    onError: (e: Error) => setErrMsg(e.message),
+  });
+
   const agentCols: DataColumn<EndpointAgentSummary>[] = [
     {
       key: "host",
@@ -157,6 +201,24 @@ export function EndpointVulnView() {
           ))}
         </div>
       ),
+    },
+    {
+      key: "actions",
+      header: "Credential",
+      align: "right",
+      render: (a) =>
+        !a.is_revoked && a.status !== "REVOKED" ? (
+          <button
+            type="button"
+            onClick={() => revokeAgentMut.mutate(a.agent_id)}
+            disabled={revokeAgentMut.isPending}
+            className="inline-flex items-center gap-1 rounded border border-bs-critical/40 bg-bs-critical/10 px-2 py-0.5 text-[11px] text-bs-critical hover:bg-bs-critical/20"
+          >
+            <ShieldOff className="w-3 h-3" /> Revoke
+          </button>
+        ) : (
+          <span className="font-mono text-[11px] text-bs-muted">Revoked</span>
+        ),
     },
   ];
 
@@ -297,20 +359,116 @@ export function EndpointVulnView() {
       </div>
 
       {tab === "agents" && (
-        <DashboardPanel
-          title="Live Telemetry Collectors & Host Capabilities"
-          subtitle="Truthful ONLINE (<=90s) / STALE (>90s) / OFFLINE (>300s) state from Go collector heartbeats"
-          noPadding
-        >
-          <DataTable
-            rows={agentsQ.data?.agents ?? []}
-            columns={agentCols}
-            rowKey={(a) => a.agent_id}
-            renderExpandedRow={(a) => (
-              <JsonViewer data={a} title={`Agent Telemetry (${a.hostname})`} />
-            )}
-          />
-        </DashboardPanel>
+        <div className="space-y-4">
+          <DashboardPanel
+            title="Live Agent Onboarding Wizard (Single-Use Enrollment Credential)"
+            subtitle="Authorize an endpoint collector with a short-lived single-use enrollment token; never share admin passwords or JWTs."
+            headerActions={<KeyRound className="w-4 h-4 text-bs-accent" />}
+          >
+            <div className="space-y-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={agentIdHint}
+                  onChange={(e) => setAgentIdHint(e.target.value)}
+                  placeholder="Optional strict agent_id bind (e.g. win-soc-01)"
+                  className="rounded border border-bs-border bg-bs-elevated px-3 py-1.5 font-mono text-bs-primary min-w-[240px]"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={1440}
+                  value={ttlMinutes}
+                  onChange={(e) => setTtlMinutes(Number(e.target.value) || 15)}
+                  className="w-24 rounded border border-bs-border bg-bs-elevated px-2.5 py-1.5 font-mono text-bs-primary"
+                />
+                <span className="text-bs-muted">minutes TTL</span>
+                <button
+                  type="button"
+                  onClick={() => issueTokenMut.mutate()}
+                  disabled={issueTokenMut.isPending}
+                  className="rounded bg-bs-accent px-3 py-1.5 font-semibold text-white hover:opacity-90"
+                >
+                  {issueTokenMut.isPending ? "Generating..." : "Issue Single-Use Enrollment Token"}
+                </button>
+              </div>
+
+              {issuedEnrollTok && (
+                <div className="rounded border border-bs-low/40 bg-bs-low/10 p-3 space-y-1.5 font-mono text-[11px]">
+                  <div className="font-semibold text-bs-low">
+                    Single-Use Enrollment Token Issued (shown once · expires {issuedEnrollTok.expires_at}):
+                  </div>
+                  <div className="break-all bg-bs-panel p-2 rounded border border-bs-border text-bs-primary">
+                    {issuedEnrollTok.enrollment_token}
+                  </div>
+                  <div className="text-bs-secondary">
+                    Run Go collector with:{" "}
+                    <code>
+                      BSX_GO_ENROLLMENT_TOKEN=&quot;{issuedEnrollTok.enrollment_token}&quot;
+                      {" "}BSX_GO_ENABLE_AGENT=true ./collector
+                    </code>
+                  </div>
+                </div>
+              )}
+
+              {(enrollTokensQ.data?.length ?? 0) > 0 && (
+                <DataTable
+                  rows={enrollTokensQ.data ?? []}
+                  rowKey={(t) => t.id}
+                  columns={[
+                    { key: "hint", header: "Bound Agent ID", mono: true, render: (t) => t.agent_id_hint || "Any authorized agent" },
+                    { key: "st", header: "Status", render: (t) => <StatusBadge status={t.status} /> },
+                    { key: "used", header: "Enrolled Agent", mono: true, render: (t) => t.used_by_agent_id || "—" },
+                    { key: "exp", header: "Expires", mono: true, render: (t) => t.expires_at },
+                    {
+                      key: "rev",
+                      header: "Action",
+                      align: "right",
+                      render: (t) =>
+                        t.status === "ACTIVE" ? (
+                          <button
+                            type="button"
+                            onClick={() => revokeEnrollMut.mutate(t.id)}
+                            className="rounded border border-bs-critical/40 bg-bs-critical/10 px-2 py-0.5 text-[11px] text-bs-critical"
+                          >
+                            Revoke
+                          </button>
+                        ) : null,
+                    },
+                  ]}
+                />
+              )}
+            </div>
+          </DashboardPanel>
+
+          {(agentsQ.data?.agents?.length ?? 0) === 0 ? (
+            <div className="soc-panel p-5 text-xs text-bs-secondary space-y-1.5">
+              <div className="font-semibold text-bs-primary uppercase tracking-wider font-mono">
+                NO AGENTS CONNECTED · AWAITING TELEMETRY
+              </div>
+              <p>
+                Zero endpoint collectors are currently enrolled in this namespace. Issue a
+                single-use enrollment token above and start the Go collector on an authorized host
+                to stream real Windows/Linux telemetry.
+              </p>
+            </div>
+          ) : (
+            <DashboardPanel
+              title="Live Telemetry Collectors & Host Capabilities"
+              subtitle="Truthful ONLINE (<=90s) / STALE (>90s) / OFFLINE (>300s) / REVOKED state from Go collector heartbeats"
+              noPadding
+            >
+              <DataTable
+                rows={agentsQ.data?.agents ?? []}
+                columns={agentCols}
+                rowKey={(a) => a.agent_id}
+                renderExpandedRow={(a) => (
+                  <JsonViewer data={a} title={`Agent Telemetry (${a.hostname})`} />
+                )}
+              />
+            </DashboardPanel>
+          )}
+        </div>
       )}
 
       {tab === "fim" && (

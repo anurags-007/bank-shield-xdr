@@ -11,6 +11,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -42,7 +43,13 @@ class User(Base):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     mfa_secret: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    is_synthetic: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    mfa_recovery_codes_hash_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    must_rotate_password: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    password_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    is_bootstrap_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
@@ -176,3 +183,19 @@ class LoginEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False, index=True
     )
+
+
+class SystemBootstrapState(Base):
+    __tablename__ = "system_bootstrap_state"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    setup_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    setup_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    setup_token_created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    initialized_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    initialized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    mode_namespace: Mapped[str] = mapped_column(String(24), default="live", nullable=False)

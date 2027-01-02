@@ -542,13 +542,21 @@ def test_alembic_0012_to_0013_populated_legacy_database(
         eng = create_engine(db_url, future=True)
         sm = sessionmaker(bind=eng, autoflush=False, autocommit=False)
         with sm() as s:
+            from sqlalchemy import column, table
+
             seed_rbac_and_users(s, demo_password=TEST_DEMO_PASSWORD)
-            adm = s.execute(
-                select(User).where(User.email == "soc.admin@bankshield.local")
+            users_t = table(
+                "users", column("id"), column("email"), column("mfa_secret"), column("mfa_enabled")
+            )
+            adm_id = s.execute(
+                select(users_t.c.id).where(users_t.c.email == "soc.admin@bankshield.local")
             ).scalar_one()
             raw_totp = pyotp.random_base32()
-            adm.mfa_secret = raw_totp  # Legacy plaintext MFA seed
-            adm.mfa_enabled = True
+            s.execute(
+                users_t.update()
+                .where(users_t.c.id == adm_id)
+                .values(mfa_secret=raw_totp, mfa_enabled=True)
+            )
 
             # Overwrite existing VAULT_AES_GCM DEK with legacy raw base64 (v1.3.1 format)
             legacy_raw = os.urandom(32)
@@ -560,7 +568,7 @@ def test_alembic_0012_to_0013_populated_legacy_database(
             ).scalar_one()
             existing_vault.wrapped_key_b64 = base64.b64encode(legacy_raw).decode("ascii")
             chk = create_signed_audit_checkpoint(
-                s, actor_user_id=adm.id, actor_email=adm.email
+                s, actor_user_id=adm_id, actor_email="soc.admin@bankshield.local"
             )
             chk_id = chk.id
             ed_key_id = chk.signing_key_id

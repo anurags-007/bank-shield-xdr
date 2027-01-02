@@ -14,6 +14,36 @@ export interface TokenResponse {
   expires_in_seconds: number;
   session_id: string;
   mfa_verified: boolean;
+  must_rotate_password?: boolean;
+  mfa_enrollment_required?: boolean;
+}
+
+export interface BootstrapStatusResponse {
+  requires_setup: boolean;
+  setup_completed: boolean;
+  operating_mode: string;
+  simulation_mode: boolean;
+  user_count: number;
+  local_setup_only: boolean;
+  setup_token_ready: boolean;
+  setup_token_path_hint: string;
+  legacy_seeded_users_detected: boolean;
+}
+
+export interface BootstrapStartResponse {
+  bootstrap_challenge: string;
+  totp_secret: string;
+  provisioning_uri: string;
+  issuer: string;
+}
+
+export interface BootstrapCompleteResponse {
+  initialized: boolean;
+  admin_user_id: string;
+  email: string;
+  mfa_enabled: boolean;
+  recovery_codes: string[];
+  setup_disabled_permanently: boolean;
 }
 
 export interface UserSummary {
@@ -24,6 +54,8 @@ export interface UserSummary {
   is_locked: boolean;
   mfa_enabled: boolean;
   is_synthetic: boolean;
+  must_rotate_password?: boolean;
+  is_bootstrap_admin?: boolean;
   roles: string[];
   permissions: string[];
   created_at: string;
@@ -1078,7 +1110,10 @@ export interface EndpointAgentSummary {
   arch: string;
   agent_version: string;
   ip_address: string;
-  status: "ONLINE" | "STALE" | "OFFLINE" | string;
+  status: "ONLINE" | "STALE" | "OFFLINE" | "REVOKED" | string;
+  is_revoked?: boolean;
+  credential_version?: number;
+  credential_expires_at?: string | null;
   uptime_seconds: number;
   queue_depth: number;
   forwarded_total: number;
@@ -1089,6 +1124,23 @@ export interface EndpointAgentSummary {
   software_count: number;
   last_heartbeat_at: string;
   last_inventory_at: string | null;
+}
+
+export interface AgentEnrollmentTokenSummary {
+  id: string;
+  agent_id_hint: string | null;
+  status: "ACTIVE" | "USED" | "EXPIRED" | "REVOKED" | string;
+  used_by_agent_id: string | null;
+  expires_at: string;
+  used_at: string | null;
+  created_at: string;
+}
+
+export interface CreateEnrollmentTokenResponse {
+  id: string;
+  enrollment_token: string;
+  agent_id_hint: string | null;
+  expires_at: string;
 }
 
 export interface AgentsListResponse {

@@ -4,6 +4,8 @@
 #>
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
+$env:OPERATING_MODE = "SIMULATION"
+$env:SIMULATION_MODE = "true"
 Push-Location "$Root\backend"
 try {
     & "$Root\.venv\Scripts\python.exe" "$Root\scripts\run_demo.py"

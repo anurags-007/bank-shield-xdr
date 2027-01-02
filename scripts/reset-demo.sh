@@ -2,7 +2,10 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DB_PATH="${ROOT_DIR}/backend/data/bankshield_xdr.db"
+DB_PATH="${ROOT_DIR}/backend/data/simulation/bankshield_simulation.db"
+export OPERATING_MODE=SIMULATION
+export SIMULATION_MODE=true
+export DATABASE_URL="sqlite:///./data/simulation/bankshield_simulation.db"
 FORCE=0
 SEED=20261301
 

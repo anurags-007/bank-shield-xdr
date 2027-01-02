@@ -46,6 +46,7 @@ from app.models.correlation import (
     UnifiedSecuritySignal,
 )
 from app.models.endpoint_telemetry import (
+    AgentEnrollmentToken,
     AgentHeartbeat,
     AssetNetworkSocket,
     AssetProcessSnapshot,
@@ -159,7 +160,16 @@ from app.models.graph import (
     MuleInvestigationEntity,
     SimulatedAmlReport,
 )
-from app.models.iam import LoginEvent, Permission, Role, RolePermission, User, UserRole, UserSession
+from app.models.iam import (
+    LoginEvent,
+    Permission,
+    Role,
+    RolePermission,
+    SystemBootstrapState,
+    User,
+    UserRole,
+    UserSession,
+)
 from app.models.security_analytics import (
     ApiInventory,
     ApiSecurityFinding,
@@ -497,7 +507,9 @@ __all__ = [
     "RestoreRequest",
     "RetentionExecutionRecord",
     "RetentionPolicyVersion",
+    "AgentEnrollmentToken",
     "RiskAcceptance",
+    "SystemBootstrapState",
     "RiskAssessment",
     "RiskTreatment",
     "SbomArtifact",

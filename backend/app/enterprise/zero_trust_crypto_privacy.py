@@ -50,7 +50,14 @@ from app.models.soar_forensics import ForensicEvidence, ResponseNotification
 from app.security_analytics.api_security import build_validated_external_url
 
 logger = get_logger("bankshield.zero_trust")
-ANCHOR_ROOT = (Path(__file__).resolve().parents[2] / "data" / "audit_anchors").resolve()
+_DEFAULT_ANCHOR_ROOT = (Path(__file__).resolve().parents[2] / "data" / "audit_anchors").resolve()
+ANCHOR_ROOT = _DEFAULT_ANCHOR_ROOT
+
+
+def _resolved_anchor_root() -> Path:
+    if ANCHOR_ROOT != _DEFAULT_ANCHOR_ROOT:
+        return ANCHOR_ROOT.resolve()
+    return get_settings().mode_data_dir("audit_anchors").resolve()
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -925,8 +932,9 @@ def create_signed_audit_checkpoint(
     db.add(chk)
     db.flush()
 
-    ANCHOR_ROOT.mkdir(parents=True, exist_ok=True)
-    anchor_file = ANCHOR_ROOT / f"{code}.anchor.json"
+    anchor_root = _resolved_anchor_root()
+    anchor_root.mkdir(parents=True, exist_ok=True)
+    anchor_file = anchor_root / f"{code}.anchor.json"
     anchor_payload = {
         "manifest": manifest,
         "signature_algorithm": "Ed25519",
@@ -975,8 +983,9 @@ def verify_audit_checkpoint(
     anchor_receipt_valid = False
     anchor_age_hours: float | None = None
     if anchor is not None:
-        p = (ANCHOR_ROOT / f"{chk.checkpoint_code}.anchor.json").resolve()
-        if p.exists() and p.is_relative_to(ANCHOR_ROOT.resolve()):
+        anchor_root = _resolved_anchor_root()
+        p = (anchor_root / f"{chk.checkpoint_code}.anchor.json").resolve()
+        if p.exists() and p.is_relative_to(anchor_root):
             anchor_present = True
             actual_sha = hashlib.sha256(p.read_bytes()).hexdigest()
             anchor_receipt_valid = hmac.compare_digest(actual_sha, anchor.receipt_sha256)

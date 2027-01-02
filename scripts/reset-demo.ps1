@@ -8,7 +8,10 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
-$DbPath = Join-Path $Root "backend\data\bankshield_xdr.db"
+$DbPath = Join-Path $Root "backend\data\simulation\bankshield_simulation.db"
+$env:OPERATING_MODE = "SIMULATION"
+$env:SIMULATION_MODE = "true"
+$env:DATABASE_URL = "sqlite:///./data/simulation/bankshield_simulation.db"
 
 if (-not $Force) {
     Write-Host "WARNING: This will reset the local synthetic demo database ($DbPath)."

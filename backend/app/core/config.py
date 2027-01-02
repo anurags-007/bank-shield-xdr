@@ -28,13 +28,15 @@ class Settings(BaseSettings):
     deployment_profile: str = "profile-a-lightweight"
     display_timezone: str = "Asia/Kolkata"
     debug: bool = False
-    simulation_mode: bool = True
-    operating_mode: str = "SIMULATION"  # LIVE | REPLAY | SIMULATION | TEST
+    simulation_mode: bool = False
+    operating_mode: str = "LIVE"  # LIVE | REPLAY | SIMULATION | TEST
     go_collector_health_url: str = ""
 
-    # Database: SQLite bare-metal default for Profile A local dev; PostgreSQL in Docker/Prod
-    database_url: str = "sqlite:///./data/bankshield_xdr.db"
+    # Database: Mode-namespaced SQLite default for Profile A local dev; PostgreSQL in Docker/Prod
+    database_url: str = "sqlite:///./data/live/bankshield_live.db"
     valkey_url: str = ""
+    bootstrap_token_file: str = "./data/live/.bootstrap_setup_token"  # noqa: S105
+    enforce_privileged_mfa_in_live: bool = True
 
     # JWT & Auth
     jwt_secret_key: str = Field(default_factory=_default_ephemeral_secret)
@@ -59,7 +61,10 @@ class Settings(BaseSettings):
     openbao_timeout_seconds: float = 3.0
 
     # Security Controls
-    cors_origins: str = "http://localhost:5173,http://localhost:3000"
+    cors_origins: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:4173,http://127.0.0.1:4173,http://localhost:3000"
+    )
     allowed_external_feed_hosts: str = (
         "feodotracker.abuse.ch,urlhaus.abuse.ch,urlhaus-api.abuse.ch,"
         "mb-api.abuse.ch,www.cisa.gov,raw.githubusercontent.com,"
@@ -126,6 +131,11 @@ class Settings(BaseSettings):
         # Strictly isolate LIVE operating mode from synthetic/simulation execution
         if self.operating_mode == "LIVE":
             object.__setattr__(self, "simulation_mode", False)
+        elif (
+            self.operating_mode == "SIMULATION"
+            and "simulation_mode" not in self.model_fields_set
+        ):
+            object.__setattr__(self, "simulation_mode", True)
         if self.jwt_algorithm == "RS256":
             priv = self.jwt_private_key_pem.strip()
             pub = self.jwt_public_key_pem.strip()
@@ -157,12 +167,46 @@ class Settings(BaseSettings):
         }
 
     @property
+    def storage_namespace(self) -> str:
+        return self.operating_mode.strip().lower() or "live"
+
+    @property
+    def resolved_database_url(self) -> str:
+        """Resolve mode-isolated SQLite DB namespaces while honoring explicit non-default URLs."""
+        raw = (self.database_url or "").strip()
+        ns = self.storage_namespace
+        default_sqlite_urls = {
+            "",
+            "sqlite:///./data/bankshield_xdr.db",
+            "sqlite:///./data/live/bankshield_live.db",
+            "sqlite:///./data/simulation/bankshield_simulation.db",
+            "sqlite:///./data/replay/bankshield_replay.db",
+            "sqlite:///./data/test/bankshield_test.db",
+        }
+        if raw in default_sqlite_urls:
+            return f"sqlite:///./data/{ns}/bankshield_{ns}.db"
+        return raw
+
+    def mode_data_dir(self, subdir: str) -> Path:
+        backend_root = Path(__file__).resolve().parents[2]
+        p = (backend_root / "data" / self.storage_namespace / subdir).resolve()
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    def assert_synthetic_allowed(self, operation: str = "synthetic telemetry") -> None:
+        if self.operating_mode.upper() == "LIVE" or not self.simulation_mode:
+            raise PermissionError(
+                f"{operation} is strictly forbidden in {self.operating_mode.upper()} mode."
+            )
+
+    @property
     def is_sqlite(self) -> bool:
-        return self.database_url.startswith("sqlite")
+        return self.resolved_database_url.startswith("sqlite")
 
     def ensure_sqlite_dir(self) -> None:
-        if self.is_sqlite and self.database_url != "sqlite:///:memory:":
-            raw_path = self.database_url.replace("sqlite:///", "", 1)
+        url = self.resolved_database_url
+        if url.startswith("sqlite") and url != "sqlite:///:memory:":
+            raw_path = url.replace("sqlite:///", "", 1)
             db_path = Path(raw_path)
             if db_path.parent:
                 db_path.parent.mkdir(parents=True, exist_ok=True)

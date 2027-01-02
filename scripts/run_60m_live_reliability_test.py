@@ -56,11 +56,27 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def _proc_tree_rss_cpu(pid: int) -> tuple[float, float]:
-    """Sum RSS (MiB) and CPU (%) across parent shim and all child worker processes."""
+def _proc_tree_rss_cpu(
+    pid: int, proc_cache: dict[int, psutil.Process] | None = None
+) -> tuple[float, float]:
+    """Sum RSS (MiB) and elapsed CPU (%) across parent and child worker processes."""
+    cache = proc_cache if proc_cache is not None else {}
     try:
-        root = psutil.Process(pid)
-        procs = [root] + root.children(recursive=True)
+        root = cache.get(pid)
+        if root is None or not root.is_running():
+            root = psutil.Process(pid)
+            root.cpu_percent(interval=None)
+            cache[pid] = root
+        children = root.children(recursive=True)
+        procs = [root]
+        for child in children:
+            cached_child = cache.get(child.pid)
+            if cached_child is None or not cached_child.is_running():
+                child.cpu_percent(interval=None)
+                cache[child.pid] = child
+                procs.append(child)
+            else:
+                procs.append(cached_child)
         rss_bytes = 0
         cpu_pct = 0.0
         for p in procs:
@@ -115,7 +131,7 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
     sess_mk = sessionmaker(bind=eng, autoflush=False, autocommit=False, expire_on_commit=False)
     demo_pw = "Soak60m!" + secrets.token_hex(8)
     with sess_mk() as db:
-        seed_rbac_and_users(db, demo_password=demo_pw)
+        seed_rbac_and_users(db, demo_password=demo_pw, allow_live_test=True)
         ensure_default_rules(db)
         admin_user = db.query(User).filter(User.email == "soc.admin@bankshield.local").one()
         cust = Customer(
@@ -403,9 +419,10 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
         time.sleep(8.0)
         assert col_proc.poll() is None, "Go collector exited right after startup"
 
-        # Prime CPU% baseline counters
-        _proc_tree_rss_cpu(be_proc.pid)
-        _proc_tree_rss_cpu(col_proc.pid)
+        # Prime CPU% baseline counters using persistent Process cache
+        proc_cache: dict[int, psutil.Process] = {}
+        _proc_tree_rss_cpu(be_proc.pid, proc_cache)
+        _proc_tree_rss_cpu(col_proc.pid, proc_cache)
 
         start_mono = time.monotonic()
         end_mono = start_mono + duration_seconds
@@ -623,8 +640,8 @@ def run_extended_soak(duration_seconds: int) -> dict[str, Any]:
                 finally:
                     probe_eng.dispose()
 
-                be_rss, be_cpu = _proc_tree_rss_cpu(be_proc.pid)
-                col_rss, col_cpu = _proc_tree_rss_cpu(col_proc.pid)
+                be_rss, be_cpu = _proc_tree_rss_cpu(be_proc.pid, proc_cache)
+                col_rss, col_cpu = _proc_tree_rss_cpu(col_proc.pid, proc_cache)
                 samples.append(
                     {
                         "elapsed_sec": elapsed,

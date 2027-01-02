@@ -85,7 +85,7 @@ def main() -> None:
                     "from app.core.database import SessionLocal; "
                     "from app.core.seed import seed_rbac_and_users; "
                     "from app.siem.rules_catalog import ensure_default_rules; "
-                    f"db = SessionLocal(); seed_rbac_and_users(db, demo_password='{test_pw}'); "
+                    f"db = SessionLocal(); seed_rbac_and_users(db, demo_password='{test_pw}', allow_live_test=True); "
                     "ensure_default_rules(db); db.close()"
                 ),
             ],
