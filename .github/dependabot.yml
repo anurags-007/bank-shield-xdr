@@ -15,9 +15,6 @@ updates:
           - "minor"
           - "patch"
         exclude-patterns:
-          - "xgboost"
-          - "pandas"
-          - "sqlalchemy"
           - "argon2-cffi"
     ignore:
       # Major ML / ORM version jumps tracked separately before validation; security updates remain active.
@@ -75,11 +72,17 @@ updates:
           - "minor"
           - "patch"
     ignore:
-      # Temporary major exclusions: Tailwind v4 requires PostCSS plugin split; @vitejs/plugin-react v5+/v6+ requires Vite 7/8.
+      # Temporary major exclusions: Tailwind v4 requires PostCSS split; Vite/plugin-react/TS7/Vitest5/jest-dom8 require coordinated major migration.
       - dependency-name: "tailwindcss"
         versions: [">= 4.0.0"]
       - dependency-name: "@vitejs/plugin-react"
         versions: [">= 5.0.0"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vitest"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@testing-library/jest-dom"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "docker"
     directory: "/infrastructure/docker"

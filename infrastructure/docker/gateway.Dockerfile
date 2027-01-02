@@ -1,11 +1,11 @@
-FROM golang:1.26-alpine AS builder
+FROM golang:1.27-alpine AS builder
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/bsx-gateway ./cmd/gateway
 
-FROM alpine:3.21
+FROM alpine:3.25
 RUN addgroup -S bankshield && adduser -S -G bankshield bankshield
 WORKDIR /app
 COPY --from=builder /out/bsx-gateway /usr/local/bin/bsx-gateway
