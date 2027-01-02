@@ -351,8 +351,8 @@ jobs:
             sha256sum -c release/SHA256SUMS.txt
           else
             if [ "${{ github.event_name }}" = "pull_request" ]; then
-              git fetch origin main --depth=1 || true
-              PR_CHANGED=$(git diff --name-only origin/main...HEAD || true)
+              git fetch origin "${{ github.base_ref }}" || true
+              PR_CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" || true)
             else
               PR_CHANGED=$(git diff-tree --no-commit-id --name-only -r HEAD || true)
             fi
@@ -360,6 +360,9 @@ jobs:
               echo "Release metadata modified in this change: enforcing strict full SHA256SUMS verification"
               sha256sum -c release/SHA256SUMS.txt
             else
+              if [ -f "$(git rev-parse --git-dir)/shallow" ]; then
+                git fetch --unshallow || true
+              fi
               SNAP_COMMIT=$(git log -n 1 --format=%H -- release/SHA256SUMS.txt)
               echo "Development branch context check against snapshot commit: $SNAP_COMMIT"
               SNAP_COMMIT="$SNAP_COMMIT" python3 - <<'PY'
