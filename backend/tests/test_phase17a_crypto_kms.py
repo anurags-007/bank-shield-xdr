@@ -729,6 +729,8 @@ def test_multi_process_audit_chain_integrity(tmp_path: Path) -> None:
         future=True,
     )
     Base.metadata.create_all(bind=eng)
+    with eng.connect() as conn:
+        conn.exec_driver_sql("PRAGMA journal_mode=WAL")
     eng.dispose()
 
     worker_code = (
@@ -740,7 +742,6 @@ def test_multi_process_audit_chain_integrity(tmp_path: Path) -> None:
         "@event.listens_for(eng, 'connect')\n"
         "def _p(c, _):\n"
         "    cur = c.cursor()\n"
-        "    cur.execute('PRAGMA journal_mode=WAL')\n"
         "    cur.execute('PRAGMA busy_timeout=15000')\n"
         "    cur.close()\n"
         "S = sessionmaker(bind=eng)\n"
