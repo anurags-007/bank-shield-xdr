@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import record_audit_log
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.logging import sanitize_exception_message
+from app.core.logging import get_logger, sanitize_exception_message
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
 from app.core.security import utc_now
 from app.core.telemetry_metrics import AGENT_ONLINE_GAUGE, collect_observability_snapshot
@@ -41,6 +41,8 @@ from app.models.iam import Organization
 from app.siem.normalizer import normalize_event
 from app.siem.ocsf import normalize_ocsf_batch_rust_or_py
 from app.siem.rust_bridge import get_rust_engine_info
+
+logger = get_logger("bankshield.api.distributed")
 
 router = APIRouter(prefix="/distributed", tags=["Distributed XDR, Search & Multi-Tenancy"])
 
@@ -131,10 +133,14 @@ def _probe_http_component(raw_url: str, health_path: str, name: str) -> dict[str
                 "detail": f"HTTP {r.status_code}",
             }
     except Exception as exc:
+        logger.warning(
+            "component_health_probe_failed",
+            extra={"component": name, "detail": sanitize_exception_message(exc)},
+        )
         return {
             "component": name,
             "state": "OFFLINE",
-            "detail": sanitize_exception_message(exc),
+            "detail": "Component unreachable or health probe failed.",
         }
 
 

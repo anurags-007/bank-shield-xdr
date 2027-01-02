@@ -162,6 +162,10 @@ def get_opensearch_status(db: Session) -> dict[str, Any]:
                 "detail": "OpenSearch connected with org-scoped daily indexes.",
             }
     except Exception as exc:
+        logger.warning(
+            "opensearch_health_probe_failed",
+            extra={"detail": sanitize_exception_message(exc)},
+        )
         return {
             "backend": "OPENSEARCH",
             "state": "OFFLINE",
@@ -169,7 +173,7 @@ def get_opensearch_status(db: Session) -> dict[str, Any]:
             "pending_outbox": pending_outbox,
             "docs_count": 0,
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-            "detail": f"OpenSearch unreachable: {sanitize_exception_message(exc)}",
+            "detail": "OpenSearch unreachable or health probe failed.",
         }
 
 

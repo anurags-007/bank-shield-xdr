@@ -163,17 +163,6 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-      nats:
-        image: nats:2.10-alpine
-        ports:
-          - 4222:4222
-          - 8222:8222
-        command: ["-js", "-m", "8222"]
-        options: >-
-          --health-cmd "wget -q -O /dev/null http://127.0.0.1:8222/healthz"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -211,6 +200,12 @@ jobs:
           JWT_SECRET_KEY: ci-ephemeral-signing-key-not-used-for-production-32
           BANKSHIELD_EPHEMERAL_TEST_KEYS: "true"
         run: |
+          docker run -d --rm --name bsx-ci-nats -p 4222:4222 -p 8222:8222 nats:2.10-alpine -js -m 8222
+          trap "docker rm -f bsx-ci-nats >/dev/null 2>&1 || true" EXIT
+          for _ in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8222/healthz >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
           cd services/go-telemetry
           go test -race -v ./internal/broker/... ./internal/gateway/...
           cd ../../backend

@@ -3,7 +3,7 @@
   "baseline_stable_release": "v1.3.1-profile-a-lab",
   "prior_prerelease": "v2.1.0-live-lab-rc.1",
   "source_branch": "feat/v2.2-distributed-platform",
-  "base_main_commit": "46ef30342ba34561f6986d646a83d5a8a964c4da",
+  "base_main_commit": "c6ed058f2c6fed44992a761ebc86d677c62e6704",
   "alembic_head": "20270102_0019",
   "scope_notice": "Laboratory & research platform only; Profile B distributed services (PostgreSQL 16 + RLS, Valkey 8, NATS JetStream, OpenSearch 2.18) verified via Ubuntu 24.04 CI / blocked locally on Docker-less Windows host.",
   "sbom": {
@@ -25,9 +25,9 @@
       "sha256": "6bd8e9c7b182383d994c46b5171ea94972e7171a0bae91b9db4c8232d108498e"
     },
     {
-      "bytes": 16516,
+      "bytes": 16518,
       "path": ".github/workflows/devsecops.yml",
-      "sha256": "d975b6f199d5c7550419f071e4e61810cc8c8e30a9b819ae88068a5529b65f1d"
+      "sha256": "9f6e62e7104982473d9fa95b109f416fe363a7a9462c9c0284a5a52dfa681eaa"
     },
     {
       "bytes": 1727,
@@ -95,9 +95,9 @@
       "sha256": "2a2803bc4e55ce16b49c74e05ccdcdb03814a45f89237c0c2df5d17f29d4434b"
     },
     {
-      "bytes": 20779,
+      "bytes": 21019,
       "path": "backend/app/api/v1/distributed_api.py",
-      "sha256": "2380d8876b321a340ada7134277b90a929e0b8f97aabd3286e0561ad832d7d1c"
+      "sha256": "733ddf05c90daeabfb10c8ae627099f5464270b3421f1808bf7c1b56dec09cda"
     },
     {
       "bytes": 3586,
@@ -115,14 +115,14 @@
       "sha256": "4bfb370e10e3c56aaf36bb96316d1c30143c9284993ce43c597e4ba1047fb499"
     },
     {
-      "bytes": 6642,
+      "bytes": 6837,
       "path": "backend/app/distributed/broker.py",
-      "sha256": "4d2bf3e5a6eee35f8315f75f85da8f7f5e5fe09d2f07a1110aa78bde3e9b1d82"
+      "sha256": "251ab744eeefa3238b5922802251e759b08aceaa19073baf11a86c51503e8f26"
     },
     {
-      "bytes": 16725,
+      "bytes": 16856,
       "path": "backend/app/distributed/opensearch_store.py",
-      "sha256": "65203c0758c101d67c8b659959207b4e3a4c86abd8ce5d0002c232c401e89edc"
+      "sha256": "8ddd349c8464d442121197378360f67dd1eb557e4b57f9835e84736b0db99dff"
     },
     {
       "bytes": 3760,

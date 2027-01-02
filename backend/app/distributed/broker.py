@@ -11,9 +11,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.logging import sanitize_exception_message
+from app.core.logging import get_logger, sanitize_exception_message
 from app.models.siem import DeadLetterEvent
 from app.models.telemetry import SecurityEvent
+
+logger = get_logger("bankshield.distributed.broker")
 
 
 def _nats_monitoring_url(nats_url: str) -> str | None:
@@ -119,6 +121,10 @@ def get_broker_status(db: Session) -> dict[str, Any]:
                 "detail": "NATS JetStream live and serving durable consumer groups.",
             }
     except Exception as exc:
+        logger.warning(
+            "nats_broker_probe_failed",
+            extra={"detail": sanitize_exception_message(exc)},
+        )
         return {
             "backend": "NATS_JETSTREAM",
             "state": "OFFLINE",
@@ -129,7 +135,7 @@ def get_broker_status(db: Session) -> dict[str, Any]:
             "consumer_count": 0,
             "dlq_msgs": dlq_db_count,
             "delivery_semantics": "at_least_once",
-            "detail": f"Broker unreachable: {sanitize_exception_message(exc)}",
+            "detail": "Broker unreachable or monitoring probe failed.",
         }
 
 
