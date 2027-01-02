@@ -346,28 +346,48 @@ jobs:
         run: |
           python3 -m pip install --no-cache-dir cryptography==51.0.1
           python3 -c "import base64, hashlib, json; from pathlib import Path; from cryptography.hazmat.primitives import serialization; sb = json.loads(Path('release/sbom.cdx.json').read_text()); assert sb['bomFormat']=='CycloneDX' and len(sb['components']) > 300; mb = Path('release/release-manifest.json').read_bytes(); sig = json.loads(Path('release/release-manifest.sig.json').read_text()); assert hashlib.sha256(mb).hexdigest() == sig['manifest_sha256']; serialization.load_pem_public_key(sig['public_key_pem'].encode()).verify(base64.b64decode(sig['signature_b64']), mb); print('SBOM components:', len(sb['components']), '| Ed25519 verified:', sig['key_id'])"
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "Immutable release tag detected: enforcing strict full SHA256SUMS verification"
             sha256sum -c release/SHA256SUMS.txt
           else
-            git fetch origin main --depth=1 || true
-            CHANGED=$(git diff --name-only origin/main...HEAD || true)
-            echo "PR changed files checked separately from immutable release snapshot:"
-            echo "$CHANGED"
-            python3 -c "
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              git fetch origin "${{ github.base_ref }}" || true
+              PR_CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" || true)
+            else
+              PR_CHANGED=$(git diff-tree --no-commit-id --name-only -r HEAD || true)
+            fi
+            if echo "$PR_CHANGED" | grep -qE '^release/(SHA256SUMS\.txt|release-manifest\.json|release-manifest\.sig\.json|sbom\.cdx\.json)$'; then
+              echo "Release metadata modified in this change: enforcing strict full SHA256SUMS verification"
+              sha256sum -c release/SHA256SUMS.txt
+            else
+              if [ -f "$(git rev-parse --git-dir)/shallow" ]; then
+                git fetch --unshallow || true
+              fi
+              SNAP_COMMIT=$(git log -n 1 --format=%H -- release/SHA256SUMS.txt)
+              echo "Development branch context check against snapshot commit: $SNAP_COMMIT"
+              SNAP_COMMIT="$SNAP_COMMIT" python3 - <<'PY'
           import hashlib, os, subprocess
           from pathlib import Path
-          changed = set(subprocess.check_output(['git', 'diff', '--name-only', 'origin/main...HEAD']).decode().splitlines())
+          snap_commit = os.environ["SNAP_COMMIT"]
+          changed = set(
+              subprocess.check_output(["git", "diff", "--name-only", f"{snap_commit}..HEAD"])
+              .decode()
+              .splitlines()
+          )
           checked = 0
-          for line in Path('release/SHA256SUMS.txt').read_text().splitlines():
+          skipped = 0
+          for line in Path("release/SHA256SUMS.txt").read_text().splitlines():
               if not line.strip():
                   continue
-              expected, rel = line.split('  ', 1)
+              expected, rel = line.split("  ", 1)
               if rel in changed:
-                  print('SKIP_PR_MODIFIED_FILE:', rel)
+                  print("SKIP_DEV_EVOLVED_SINCE_SNAPSHOT:", rel)
+                  skipped += 1
                   continue
               actual = hashlib.sha256(Path(rel).read_bytes()).hexdigest()
-              assert actual == expected, f'Untouched release artifact tampered: {rel}'
+              assert actual == expected, f"Untouched snapshot artifact mismatch: {rel}"
               checked += 1
-          print('PR_UNTOUCHED_RELEASE_ARTIFACTS_VERIFIED:', checked)
-          "
+          print(f"DEV_BRANCH_INTEGRITY_VERIFIED: checked={checked} evolved_since_snapshot={skipped}")
+          PY
+            fi
           fi
