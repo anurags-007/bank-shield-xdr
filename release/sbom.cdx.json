@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:56f92268-61a6-4270-9c23-da59acf2eb25",
+  "serialNumber": "urn:uuid:f9be62f3-b8de-4efc-8751-58bad3ae4725",
   "version": 1,
   "metadata": {
-    "timestamp": "2027-01-02T14:03:08+00:00",
+    "timestamp": "2027-01-02T14:38:09+00:00",
     "tools": {
       "components": [
         {
@@ -20,7 +20,7 @@
       ]
     },
     "component": {
-      "bom-ref": "7afb4023-4236-49db-918a-d6c6db98f745",
+      "bom-ref": "f00e0a1c-eaa8-46ac-be7a-1174f69b8e33",
       "type": "application",
       "name": ".",
       "properties": [
@@ -33,37 +33,7 @@
   },
   "components": [
     {
-      "bom-ref": "21dfb262-66e7-4577-b3d3-7bc1659177e2",
-      "type": "library",
-      "name": "",
-      "properties": [
-        {
-          "name": "aquasecurity:trivy:PkgID",
-          "value": "8941c2ea147b9de9"
-        },
-        {
-          "name": "aquasecurity:trivy:PkgType",
-          "value": "cargo"
-        }
-      ]
-    },
-    {
-      "bom-ref": "2cf4890a-dce8-4122-ab3c-587f22d89ff9",
-      "type": "application",
-      "name": "backend/requirements.txt",
-      "properties": [
-        {
-          "name": "aquasecurity:trivy:Class",
-          "value": "lang-pkgs"
-        },
-        {
-          "name": "aquasecurity:trivy:Type",
-          "value": "pip"
-        }
-      ]
-    },
-    {
-      "bom-ref": "5aa4ce0b-d207-46a2-8071-3b16085b9d67",
+      "bom-ref": "15570643-5658-4cb0-aac1-88a5f949abd9",
       "type": "application",
       "name": "frontend/package-lock.json",
       "properties": [
@@ -78,7 +48,22 @@
       ]
     },
     {
-      "bom-ref": "9ab1add6-6cfb-447d-8a19-85d14219c367",
+      "bom-ref": "163619f5-0d49-4aad-b84b-574754c18041",
+      "type": "library",
+      "name": "",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:PkgID",
+          "value": "8941c2ea147b9de9"
+        },
+        {
+          "name": "aquasecurity:trivy:PkgType",
+          "value": "cargo"
+        }
+      ]
+    },
+    {
+      "bom-ref": "4f8fe556-df33-445a-8a3c-3eaf06598fdd",
       "type": "application",
       "name": "services/go-telemetry/go.mod",
       "properties": [
@@ -93,7 +78,22 @@
       ]
     },
     {
-      "bom-ref": "ba62ecb6-2775-4499-a1bd-5030aeeca176",
+      "bom-ref": "5abd3380-95da-45dc-b867-31d495054fce",
+      "type": "application",
+      "name": "backend/requirements.txt",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:Class",
+          "value": "lang-pkgs"
+        },
+        {
+          "name": "aquasecurity:trivy:Type",
+          "value": "pip"
+        }
+      ]
+    },
+    {
+      "bom-ref": "dbf43106-29d0-41c7-b90f-660912747ff1",
       "type": "application",
       "name": "services/rust-security-engine/Cargo.lock",
       "properties": [
@@ -8235,11 +8235,11 @@
       ]
     },
     {
-      "bom-ref": "pkg:pypi/pandas@2.2.3",
+      "bom-ref": "pkg:pypi/pandas@2.3.3",
       "type": "library",
       "name": "pandas",
-      "version": "2.2.3",
-      "purl": "pkg:pypi/pandas@2.2.3",
+      "version": "2.3.3",
+      "purl": "pkg:pypi/pandas@2.3.3",
       "properties": [
         {
           "name": "aquasecurity:trivy:PkgType",
@@ -8484,52 +8484,7 @@
   ],
   "dependencies": [
     {
-      "ref": "21dfb262-66e7-4577-b3d3-7bc1659177e2",
-      "dependsOn": [
-        "pkg:cargo/bsx-core@2.2.0",
-        "pkg:cargo/bsx-forensics@2.2.0",
-        "pkg:cargo/bsx-py@2.2.0",
-        "pkg:cargo/bsx-worker@2.2.0"
-      ]
-    },
-    {
-      "ref": "2cf4890a-dce8-4122-ab3c-587f22d89ff9",
-      "dependsOn": [
-        "pkg:pypi/alembic@1.20.1",
-        "pkg:pypi/argon2-cffi@25.1.0",
-        "pkg:pypi/bandit@1.9.4",
-        "pkg:pypi/faker@40.83.0",
-        "pkg:pypi/fastapi@0.170.9",
-        "pkg:pypi/google-re2@1.1.20261208",
-        "pkg:pypi/httpx@0.29.0",
-        "pkg:pypi/joblib@1.6.0",
-        "pkg:pypi/mlflow-skinny@2.19.0",
-        "pkg:pypi/neo4j@5.27.0",
-        "pkg:pypi/networkx@3.7",
-        "pkg:pypi/numpy@2.5.5",
-        "pkg:pypi/pandas@2.2.3",
-        "pkg:pypi/prometheus-client@0.27.0",
-        "pkg:pypi/psycopg@3.3.11",
-        "pkg:pypi/pydantic-settings@2.17.0",
-        "pkg:pypi/pydantic@2.14.4",
-        "pkg:pypi/pyjwt@2.15.1",
-        "pkg:pypi/pyotp@2.12.5",
-        "pkg:pypi/pytest-asyncio@1.5.0",
-        "pkg:pypi/pytest@9.2.0",
-        "pkg:pypi/python-multipart@0.0.37",
-        "pkg:pypi/pyyaml@6.0.5",
-        "pkg:pypi/ruff@0.17.8",
-        "pkg:pypi/scikit-learn@1.10.0",
-        "pkg:pypi/scipy@1.18.1",
-        "pkg:pypi/shap@0.55.0",
-        "pkg:pypi/sqlalchemy@2.0.59",
-        "pkg:pypi/structlog@26.1.0",
-        "pkg:pypi/uvicorn@0.58.0",
-        "pkg:pypi/xgboost@2.1.4"
-      ]
-    },
-    {
-      "ref": "5aa4ce0b-d207-46a2-8071-3b16085b9d67",
+      "ref": "15570643-5658-4cb0-aac1-88a5f949abd9",
       "dependsOn": [
         "pkg:npm/%40tanstack/react-query@5.109.0",
         "pkg:npm/%40testing-library/jest-dom@6.9.1",
@@ -8552,24 +8507,69 @@
       ]
     },
     {
-      "ref": "7afb4023-4236-49db-918a-d6c6db98f745",
+      "ref": "163619f5-0d49-4aad-b84b-574754c18041",
       "dependsOn": [
-        "2cf4890a-dce8-4122-ab3c-587f22d89ff9",
-        "5aa4ce0b-d207-46a2-8071-3b16085b9d67",
-        "9ab1add6-6cfb-447d-8a19-85d14219c367",
-        "ba62ecb6-2775-4499-a1bd-5030aeeca176"
+        "pkg:cargo/bsx-core@2.2.0",
+        "pkg:cargo/bsx-forensics@2.2.0",
+        "pkg:cargo/bsx-py@2.2.0",
+        "pkg:cargo/bsx-worker@2.2.0"
       ]
     },
     {
-      "ref": "9ab1add6-6cfb-447d-8a19-85d14219c367",
+      "ref": "4f8fe556-df33-445a-8a3c-3eaf06598fdd",
       "dependsOn": [
         "pkg:golang/github.com/anurags-007/bank-shield-xdr/services/go-telemetry"
       ]
     },
     {
-      "ref": "ba62ecb6-2775-4499-a1bd-5030aeeca176",
+      "ref": "5abd3380-95da-45dc-b867-31d495054fce",
       "dependsOn": [
-        "21dfb262-66e7-4577-b3d3-7bc1659177e2"
+        "pkg:pypi/alembic@1.20.1",
+        "pkg:pypi/argon2-cffi@25.1.0",
+        "pkg:pypi/bandit@1.9.4",
+        "pkg:pypi/faker@40.83.0",
+        "pkg:pypi/fastapi@0.170.9",
+        "pkg:pypi/google-re2@1.1.20261208",
+        "pkg:pypi/httpx@0.29.0",
+        "pkg:pypi/joblib@1.6.0",
+        "pkg:pypi/mlflow-skinny@2.19.0",
+        "pkg:pypi/neo4j@5.27.0",
+        "pkg:pypi/networkx@3.7",
+        "pkg:pypi/numpy@2.5.5",
+        "pkg:pypi/pandas@2.3.3",
+        "pkg:pypi/prometheus-client@0.27.0",
+        "pkg:pypi/psycopg@3.3.11",
+        "pkg:pypi/pydantic-settings@2.17.0",
+        "pkg:pypi/pydantic@2.14.4",
+        "pkg:pypi/pyjwt@2.15.1",
+        "pkg:pypi/pyotp@2.12.5",
+        "pkg:pypi/pytest-asyncio@1.5.0",
+        "pkg:pypi/pytest@9.2.0",
+        "pkg:pypi/python-multipart@0.0.37",
+        "pkg:pypi/pyyaml@6.0.5",
+        "pkg:pypi/ruff@0.17.8",
+        "pkg:pypi/scikit-learn@1.10.0",
+        "pkg:pypi/scipy@1.18.1",
+        "pkg:pypi/shap@0.55.0",
+        "pkg:pypi/sqlalchemy@2.0.59",
+        "pkg:pypi/structlog@26.1.0",
+        "pkg:pypi/uvicorn@0.58.0",
+        "pkg:pypi/xgboost@2.1.4"
+      ]
+    },
+    {
+      "ref": "dbf43106-29d0-41c7-b90f-660912747ff1",
+      "dependsOn": [
+        "163619f5-0d49-4aad-b84b-574754c18041"
+      ]
+    },
+    {
+      "ref": "f00e0a1c-eaa8-46ac-be7a-1174f69b8e33",
+      "dependsOn": [
+        "15570643-5658-4cb0-aac1-88a5f949abd9",
+        "4f8fe556-df33-445a-8a3c-3eaf06598fdd",
+        "5abd3380-95da-45dc-b867-31d495054fce",
+        "dbf43106-29d0-41c7-b90f-660912747ff1"
       ]
     },
     {
@@ -10697,7 +10697,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:pypi/pandas@2.2.3",
+      "ref": "pkg:pypi/pandas@2.3.3",
       "dependsOn": []
     },
     {
