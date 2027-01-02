@@ -3,22 +3,22 @@
   "published_release_preserved": "v2.2.0-distributed-lab-rc.1",
   "baseline_stable_release": "v1.3.1-profile-a-lab",
   "prior_prerelease": "v2.1.0-live-lab-rc.1",
-  "source_branch": "chore/v2.2-supply-chain-sync",
-  "base_main_commit": "5f75f6f898638c76ff190f875adcc274a34f365e",
+  "source_branch": "chore/v2.2-sbom-pandas-sync",
+  "base_main_commit": "36b1ce7601ce0a56d7026dd9d042532e8d7ae236",
   "alembic_head": "20270102_0019",
   "scope_notice": "Post-dependency-modernization candidate manifest on main; published tags v1.3.1-profile-a-lab through v2.2.0-distributed-lab-rc.1 remain untouched.",
   "sbom": {
     "path": "release/sbom.cdx.json",
     "format": "CycloneDX-1.7-JSON",
     "components_count": 384,
-    "sha256": "e2d9bad8b09e1c84eaf11e373244b1ba9ca69db9566592628466cfbd5eac4201"
+    "sha256": "19464f34f223e6de38d33ad6967d7bc232ae3306c6e9923dfd8d2b38ceaf4ec3"
   },
   "verification_instructions": {
     "checksums_linux": "sha256sum -c release/SHA256SUMS.txt",
     "checksums_windows": ".\\\\scripts\\\\verify-release.ps1",
     "signature_check": "Verify release/release-manifest.json bytes against release/release-manifest.sig.json (Ed25519 public_key_pem + signature_b64)."
   },
-  "file_count": 192,
+  "file_count": 191,
   "files": [
     {
       "bytes": 1032,
@@ -51,9 +51,9 @@
       "sha256": "c2a94aa7de49ee26dfd1cb16f556fe9baf90269c5f52d724a85d9c9804915857"
     },
     {
-      "bytes": 42638,
+      "bytes": 42675,
       "path": "CHANGELOG.md",
-      "sha256": "50c794b140d6c43eb5abb95e7509b855390471854a2f90eadf73f9768243f5ba"
+      "sha256": "93297fd7fa992e57a4508e07d08b15cca21afe9c2f5a45cad57b741aec38cd15"
     },
     {
       "bytes": 1574,
@@ -188,7 +188,7 @@
     {
       "bytes": 547,
       "path": "backend/requirements.txt",
-      "sha256": "248a33cf3fe52b7d436371f7daae84e0a573af9349aeb76823ee61d2bc185936"
+      "sha256": "4c92f67e73c4ed4e7eea918f0c2cc986bdc2bdc5e5b31b7a172c6723281a3fe1"
     },
     {
       "bytes": 6763,
@@ -751,14 +751,9 @@
       "sha256": "192c738dd01492d299167d20f50afc99df8612e930433460797eabca10d5a55d"
     },
     {
-      "bytes": 33613,
-      "path": "release/release-manifest.json",
-      "sha256": "d0620115508f612f0057b87bdb5301c8f83846ae627c3f7fbd815df2db254047"
-    },
-    {
       "bytes": 251170,
       "path": "release/sbom.cdx.json",
-      "sha256": "e2d9bad8b09e1c84eaf11e373244b1ba9ca69db9566592628466cfbd5eac4201"
+      "sha256": "19464f34f223e6de38d33ad6967d7bc232ae3306c6e9923dfd8d2b38ceaf4ec3"
     },
     {
       "bytes": 1154,
@@ -931,9 +926,9 @@
       "sha256": "5cf59cae3ace728fc95293d2ce60b61900ea8e18fe16b5b9cce79e8ba8775a59"
     },
     {
-      "bytes": 10109,
+      "bytes": 10356,
       "path": "security/v2.2-supply-chain-upgrade-report.md",
-      "sha256": "c22fa3bc484110d5cdf537d318b60a103008bd0ba90b1f2c7604580adbfca24f"
+      "sha256": "2b1e4a41887be18d7fba5e0ae2af3a5d1fed2ab60747410c328785f0086f59e4"
     },
     {
       "bytes": 4897,
