@@ -3,15 +3,23 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import App from "../src/App";
 import { SocLayout } from "../src/components/SocLayout";
-import { DataTable, RiskIndicator, SeverityBadge } from "../src/components/soc";
+import { DataTable, RiskIndicator, RuntimeModeBadge, SeverityBadge } from "../src/components/soc";
 import { SocWorkspaceProvider } from "../src/contexts/SocWorkspaceContext";
+import { EndpointVulnView } from "../src/features/analytics/EndpointVulnView";
 import { formatInrFromPaise } from "../src/utils/currency";
 
 describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
-  it("renders synthetic-environment login screen when unauthenticated", () => {
-    render(<App />);
+  it("renders LIVE-first login screen without shared demo hints when unauthenticated", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <SocWorkspaceProvider>
+          <App />
+        </SocWorkspaceProvider>
+      </QueryClientProvider>,
+    );
     expect(screen.getByText("BANK-SHIELD XDR")).toBeInTheDocument();
-    expect(screen.getByText(/Synthetic Lab Environment/i)).toBeInTheDocument();
+    expect(screen.getByText(/LIVE Operating Mode/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Sign In/i })).toBeInTheDocument();
   });
 
@@ -235,7 +243,26 @@ describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
     expect(screen.getByText("Compliance & Controls")).toBeInTheDocument();
     expect(screen.getByText("Zero Trust, Vault & DPDP")).toBeInTheDocument();
     expect(screen.getByText("Observability, DR & SBOM")).toBeInTheDocument();
-    expect(screen.getByText(/Simulation Mode · v1\.3 Lab/i)).toBeInTheDocument();
+    expect(screen.getByText(/Simulation Mode · v2\.1 Lab/i)).toBeInTheDocument();
+  });
+
+  it("renders dynamic RuntimeModeBadge and Phase 2-5 Endpoint, FIM & Vuln tabs", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <div>
+          <RuntimeModeBadge />
+          <RuntimeModeBadge label="LIVE TELEMETRY · 1 AGENT ONLINE" />
+          <EndpointVulnView />
+        </div>
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByText(/SIMULATION LAB · SYNTHETIC DATA/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/LIVE TELEMETRY · 1 AGENT ONLINE/i)).toBeInTheDocument();
+    expect(screen.getByText(/Endpoint Telemetry, FIM & Vulnerability Intelligence/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Live Go Agents/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /File Integrity Monitoring/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Assets, CVEs & SBOMs/i })).toBeInTheDocument();
   });
 
   it("supports dark/light theme persistence and enterprise DataTable expandable inspection", () => {

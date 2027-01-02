@@ -189,6 +189,12 @@ export function SecurityEventsView() {
             "API",
             "NETWORK",
             "ENDPOINT",
+            "FIM",
+            "MALWARE",
+            "CREDENTIAL_ACCESS",
+            "PRIVILEGE_ESCALATION",
+            "DNS",
+            "EXFILTRATION",
           ].map((c) => (
             <option key={c} value={c}>
               {c}
@@ -211,7 +217,10 @@ export function SecurityEventsView() {
             <EventInspector
               fields={[
                 { label: "Event ID", value: ev.id, mono: true, copyable: true },
-                { label: "Source Type", value: ev.source_type, mono: true },
+                { label: "Source Type", value: ev.source_type || "banking_app", mono: true },
+                { label: "Source Name", value: ev.source_name || "bankshield-core", mono: true },
+                { label: "Hostname", value: ev.hostname, mono: true },
+                { label: "Data Origin", value: ev.is_synthetic ? "SIMULATED" : "LIVE_INGESTED", mono: true },
                 { label: "Category", value: ev.category, mono: true },
                 { label: "Source IP", value: ev.ip_address, mono: true, copyable: true },
                 { label: "Actor User", value: ev.actor_user_id, mono: true, copyable: true },

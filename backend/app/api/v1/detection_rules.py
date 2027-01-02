@@ -15,9 +15,11 @@ from app.core.events import emit_security_event
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
 from app.models.siem import (
     DetectionRule,
+    DetectionRuleExecution,
     DetectionRuleVersion,
     MitreTechnique,
     RuleMitreMapping,
+    SecurityAlert,
 )
 from app.models.telemetry import SecurityEvent
 from app.siem.rule_engine import (
@@ -446,3 +448,79 @@ def replay_rules_over_history(
         mode="REPLAY",
         executed_by=principal.user.id,
     )
+
+
+@router.get("/analytics/summary")
+def detection_rule_analytics_summary(
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("siem:read"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict:
+    """Compute per-rule execution, false-positive rate, precision, and confidence analytics."""
+    rules = (
+        db.execute(select(DetectionRule).order_by(DetectionRule.rule_code.asc())).scalars().all()
+    )
+    alert_rows = db.execute(
+        select(
+            SecurityAlert.rule_code,
+            SecurityAlert.classification,
+            func.count(SecurityAlert.id),
+            func.avg(SecurityAlert.confidence),
+        ).group_by(SecurityAlert.rule_code, SecurityAlert.classification)
+    ).all()
+
+    alert_stats: dict[str, dict] = {}
+    for rc, cls_val, cnt, avg_conf in alert_rows:
+        entry = alert_stats.setdefault(
+            rc, {"alerts_total": 0, "true_positive": 0, "false_positive": 0, "avg_confidence": 0.0}
+        )
+        entry["alerts_total"] += int(cnt)
+        if cls_val == "TRUE_POSITIVE":
+            entry["true_positive"] += int(cnt)
+        elif cls_val == "FALSE_POSITIVE":
+            entry["false_positive"] += int(cnt)
+        if avg_conf is not None:
+            entry["avg_confidence"] = round(float(avg_conf), 1)
+
+    exec_rows = db.execute(
+        select(
+            DetectionRuleExecution.rule_id,
+            func.count(DetectionRuleExecution.id),
+            func.sum(DetectionRuleExecution.matches_found),
+            func.avg(DetectionRuleExecution.execution_ms),
+        ).group_by(DetectionRuleExecution.rule_id)
+    ).all()
+    exec_map = {
+        rid: {"executions": int(ec), "matches": int(mf or 0), "avg_ms": round(float(am or 0.0), 2)}
+        for rid, ec, mf, am in exec_rows
+    }
+
+    items = []
+    for r in rules:
+        st = alert_stats.get(
+            r.rule_code,
+            {"alerts_total": 0, "true_positive": 0, "false_positive": 0, "avg_confidence": 0.0},
+        )
+        labeled = st["true_positive"] + st["false_positive"]
+        prec = round(st["true_positive"] / labeled, 4) if labeled > 0 else None
+        fpr = round(st["false_positive"] / labeled, 4) if labeled > 0 else None
+        ex = exec_map.get(r.id, {"executions": 0, "matches": 0, "avg_ms": 0.0})
+        items.append(
+            {
+                "rule_code": r.rule_code,
+                "name": r.name,
+                "severity": r.severity,
+                "category": r.category,
+                "current_version": r.current_version,
+                "is_enabled": r.is_enabled,
+                "executions": ex["executions"],
+                "matches_found": ex["matches"],
+                "avg_execution_ms": ex["avg_ms"],
+                "alerts_total": st["alerts_total"],
+                "true_positives": st["true_positive"],
+                "false_positives": st["false_positive"],
+                "empirical_precision": prec,
+                "empirical_fp_rate": fpr,
+                "avg_confidence": st["avg_confidence"],
+            }
+        )
+    return {"rules_count": len(items), "analytics": items}

@@ -151,6 +151,23 @@
         ],
         "summary": "Setup Mfa",
         "operationId": "setup_mfa_api_v1_auth_mfa_setup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MfaSetupRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -158,6 +175,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MfaSetupResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -639,6 +666,34 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/system/operations-status": {
+      "get": {
+        "tags": [
+          "System & Governance"
+        ],
+        "summary": "Operations Status",
+        "description": "Live operations telemetry status: mode, Rust/Go engines, last event, and provenance.",
+        "operationId": "operations_status_api_v1_system_operations_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Operations Status Api V1 System Operations Status Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/system/health/deep": {
@@ -3632,6 +3687,34 @@
         ]
       }
     },
+    "/api/v1/detection-rules/analytics/summary": {
+      "get": {
+        "tags": [
+          "SIEM \u2014 Detection Rules"
+        ],
+        "summary": "Detection Rule Analytics Summary",
+        "description": "Compute per-rule execution, false-positive rate, precision, and confidence analytics.",
+        "operationId": "detection_rule_analytics_summary_api_v1_detection_rules_analytics_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Detection Rule Analytics Summary Api V1 Detection Rules Analytics Summary Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/alerts": {
       "get": {
         "tags": [
@@ -4749,23 +4832,59 @@
         }
       }
     },
+    "/api/v1/siem/stream-ticket": {
+      "post": {
+        "tags": [
+          "SIEM Operations, MITRE & Integrations"
+        ],
+        "summary": "Issue Siem Stream Ticket",
+        "description": "Issue a short-lived (30s) single-use SSE ticket so bearer JWTs never appear in URLs.",
+        "operationId": "issue_siem_stream_ticket_api_v1_siem_stream_ticket_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Issue Siem Stream Ticket Api V1 Siem Stream Ticket Post"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/siem/stream": {
       "get": {
         "tags": [
           "SIEM Operations, MITRE & Integrations"
         ],
         "summary": "Stream Siem Events",
-        "description": "Authenticated Server-Sent Events stream for live SOC alerts and events.",
+        "description": "Authenticated SSE stream (single-use ticket or Bearer header; query JWT prohibited).",
         "operationId": "stream_siem_events_api_v1_siem_stream_get",
         "parameters": [
           {
-            "name": "token",
+            "name": "ticket",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 20,
-              "title": "Token"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 20,
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ticket"
             }
           }
         ],
@@ -9429,6 +9548,831 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/agents/register": {
+      "post": {
+        "tags": [
+          "Endpoint Agents & Host Inventory"
+        ],
+        "summary": "Register Endpoint Agent",
+        "operationId": "register_endpoint_agent_api_v1_agents_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Register Endpoint Agent Api V1 Agents Register Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agents/heartbeat": {
+      "post": {
+        "tags": [
+          "Endpoint Agents & Host Inventory"
+        ],
+        "summary": "Ingest Agent Heartbeat",
+        "operationId": "ingest_agent_heartbeat_api_v1_agents_heartbeat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentHeartbeatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Ingest Agent Heartbeat Api V1 Agents Heartbeat Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agents/inventory": {
+      "post": {
+        "tags": [
+          "Endpoint Agents & Host Inventory"
+        ],
+        "summary": "Ingest Agent Inventory",
+        "operationId": "ingest_agent_inventory_api_v1_agents_inventory_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentInventoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Ingest Agent Inventory Api V1 Agents Inventory Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agents": {
+      "get": {
+        "tags": [
+          "Endpoint Agents & Host Inventory"
+        ],
+        "summary": "List Registered Agents",
+        "operationId": "list_registered_agents_api_v1_agents_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response List Registered Agents Api V1 Agents Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agents/{agent_id}": {
+      "get": {
+        "tags": [
+          "Endpoint Agents & Host Inventory"
+        ],
+        "summary": "Get Agent Detail",
+        "operationId": "get_agent_detail_api_v1_agents__agent_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Agent Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 60,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Get Agent Detail Api V1 Agents  Agent Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fim/overview": {
+      "get": {
+        "tags": [
+          "File Integrity Monitoring (FIM)"
+        ],
+        "summary": "Fim Overview",
+        "operationId": "fim_overview_api_v1_fim_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Fim Overview Api V1 Fim Overview Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fim/policies": {
+      "post": {
+        "tags": [
+          "File Integrity Monitoring (FIM)"
+        ],
+        "summary": "Create Fim Policy",
+        "operationId": "create_fim_policy_api_v1_fim_policies_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFimPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Create Fim Policy Api V1 Fim Policies Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fim/policies/{policy_id}/scan": {
+      "post": {
+        "tags": [
+          "File Integrity Monitoring (FIM)"
+        ],
+        "summary": "Run Fim Scan",
+        "operationId": "run_fim_scan_api_v1_fim_policies__policy_id__scan_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "policy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Policy Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunFimScanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Run Fim Scan Api V1 Fim Policies  Policy Id  Scan Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fim/baselines": {
+      "get": {
+        "tags": [
+          "File Integrity Monitoring (FIM)"
+        ],
+        "summary": "List Fim Baselines",
+        "operationId": "list_fim_baselines_api_v1_fim_baselines_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  },
+                  "title": "Response List Fim Baselines Api V1 Fim Baselines Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fim/events/{event_id}/approve-baseline": {
+      "post": {
+        "tags": [
+          "File Integrity Monitoring (FIM)"
+        ],
+        "summary": "Approve Fim Event Baseline",
+        "operationId": "approve_fim_event_baseline_api_v1_fim_events__event_id__approve_baseline_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Approve Fim Event Baseline Api V1 Fim Events  Event Id  Approve Baseline Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets-vuln/overview": {
+      "get": {
+        "tags": [
+          "Asset & Vulnerability Management"
+        ],
+        "summary": "Assets Vuln Overview",
+        "operationId": "assets_vuln_overview_api_v1_assets_vuln_overview_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Assets Vuln Overview Api V1 Assets Vuln Overview Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets-vuln/assets/{hostname}/criticality": {
+      "put": {
+        "tags": [
+          "Asset & Vulnerability Management"
+        ],
+        "summary": "Update Asset Criticality",
+        "operationId": "update_asset_criticality_api_v1_assets_vuln_assets__hostname__criticality_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hostname",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Hostname"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetCriticalityUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Update Asset Criticality Api V1 Assets Vuln Assets  Hostname  Criticality Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets-vuln/assets/{hostname}/sbom": {
+      "get": {
+        "tags": [
+          "Asset & Vulnerability Management"
+        ],
+        "summary": "Get Asset Sbom",
+        "operationId": "get_asset_sbom_api_v1_assets_vuln_assets__hostname__sbom_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hostname",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Hostname"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Get Asset Sbom Api V1 Assets Vuln Assets  Hostname  Sbom Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets-vuln/advisories/ingest": {
+      "post": {
+        "tags": [
+          "Asset & Vulnerability Management"
+        ],
+        "summary": "Ingest Advisories",
+        "operationId": "ingest_advisories_api_v1_assets_vuln_advisories_ingest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestAdvisoriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Ingest Advisories Api V1 Assets Vuln Advisories Ingest Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/assets-vuln/advisories/sync-kev": {
+      "post": {
+        "tags": [
+          "Asset & Vulnerability Management"
+        ],
+        "summary": "Sync Cisa Kev",
+        "operationId": "sync_cisa_kev_api_v1_assets_vuln_advisories_sync_kev_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "max_entries",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Max Entries"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Sync Cisa Kev Api V1 Assets Vuln Advisories Sync Kev Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets-vuln/scan": {
+      "post": {
+        "tags": [
+          "Asset & Vulnerability Management"
+        ],
+        "summary": "Scan Asset Vulnerabilities",
+        "operationId": "scan_asset_vulnerabilities_api_v1_assets_vuln_scan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanVulnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Scan Asset Vulnerabilities Api V1 Assets Vuln Scan Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/assets-vuln/findings/{finding_id}/lifecycle": {
+      "patch": {
+        "tags": [
+          "Asset & Vulnerability Management"
+        ],
+        "summary": "Patch Finding Lifecycle",
+        "operationId": "patch_finding_lifecycle_api_v1_assets_vuln_findings__finding_id__lifecycle_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "finding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Finding Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLifecycleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Response Patch Finding Lifecycle Api V1 Assets Vuln Findings  Finding Id  Lifecycle Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/correlation/overview": {
@@ -16136,6 +17080,302 @@
         "type": "object",
         "title": "AdapterTestRequest"
       },
+      "AgentHeartbeatRequest": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 3,
+            "title": "Agent Id"
+          },
+          "hostname": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Hostname",
+            "default": ""
+          },
+          "os_family": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Os Family",
+            "default": ""
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "Status",
+            "default": "ONLINE"
+          },
+          "uptime_seconds": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Uptime Seconds",
+            "default": 0
+          },
+          "queue_depth": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Queue Depth",
+            "default": 0
+          },
+          "spool_pending": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Spool Pending",
+            "default": 0
+          },
+          "forwarded_total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Forwarded Total",
+            "default": 0
+          },
+          "dlq_total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Dlq Total",
+            "default": 0
+          },
+          "goroutines": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Goroutines",
+            "default": 0
+          },
+          "heap_alloc_bytes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Heap Alloc Bytes",
+            "default": 0
+          },
+          "cpu_percent_est": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Cpu Percent Est",
+            "default": 0.0
+          },
+          "memory_used_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Memory Used Pct",
+            "default": 0.0
+          },
+          "disk_used_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Disk Used Pct",
+            "default": 0.0
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelCapabilityIn"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Channels"
+          },
+          "timestamp_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp Utc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "agent_id"
+        ],
+        "title": "AgentHeartbeatRequest"
+      },
+      "AgentInventoryRequest": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 3,
+            "title": "Agent Id"
+          },
+          "hostname": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Hostname"
+          },
+          "os_family": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 2,
+            "title": "Os Family"
+          },
+          "os_version": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Os Version",
+            "default": "UNKNOWN"
+          },
+          "ip_address": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Ip Address",
+            "default": "127.0.0.1"
+          },
+          "collected_at_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collected At Utc"
+          },
+          "resources": {
+            "$ref": "#/components/schemas/ResourceMetricsIn"
+          },
+          "security_posture": {
+            "$ref": "#/components/schemas/SecurityPostureIn"
+          },
+          "processes": {
+            "items": {
+              "$ref": "#/components/schemas/ProcessMetaIn"
+            },
+            "type": "array",
+            "maxItems": 250,
+            "title": "Processes"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceMetaIn"
+            },
+            "type": "array",
+            "maxItems": 250,
+            "title": "Services"
+          },
+          "software": {
+            "items": {
+              "$ref": "#/components/schemas/SoftwareItemIn"
+            },
+            "type": "array",
+            "maxItems": 400,
+            "title": "Software"
+          },
+          "sockets": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkSocketIn"
+            },
+            "type": "array",
+            "maxItems": 250,
+            "title": "Sockets"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelCapabilityIn"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Channels"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "agent_id",
+          "hostname",
+          "os_family"
+        ],
+        "title": "AgentInventoryRequest"
+      },
+      "AgentRegisterRequest": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 3,
+            "title": "Agent Id"
+          },
+          "hostname": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Hostname"
+          },
+          "os_family": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 2,
+            "title": "Os Family"
+          },
+          "os_version": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Os Version",
+            "default": "UNKNOWN"
+          },
+          "arch": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Arch",
+            "default": "amd64"
+          },
+          "agent_version": {
+            "type": "string",
+            "maxLength": 48,
+            "title": "Agent Version",
+            "default": "2.1.0-go"
+          },
+          "ip_address": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Ip Address",
+            "default": "127.0.0.1"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelCapabilityIn"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Capabilities"
+          },
+          "collect_modules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Collect Modules"
+          },
+          "started_at_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At Utc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "agent_id",
+          "hostname",
+          "os_family"
+        ],
+        "title": "AgentRegisterRequest"
+      },
       "AlertActionRequest": {
         "properties": {
           "reason": {
@@ -16288,6 +17528,50 @@
           "status"
         ],
         "title": "AssessControlRequest"
+      },
+      "AssetCriticalityUpdateRequest": {
+        "properties": {
+          "asset_criticality": {
+            "type": "string",
+            "enum": [
+              "CRITICAL",
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ],
+            "title": "Asset Criticality"
+          },
+          "exposure_tier": {
+            "type": "string",
+            "enum": [
+              "INTERNAL",
+              "DMZ",
+              "INTERNET_FACING"
+            ],
+            "title": "Exposure Tier",
+            "default": "INTERNAL"
+          },
+          "business_unit": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Business Unit",
+            "default": "CORE_BANKING"
+          },
+          "owner": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Owner",
+            "default": "SOC_PLATFORM_TEAM"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asset_criticality"
+        ],
+        "title": "AssetCriticalityUpdateRequest"
       },
       "AssignAlertRequest": {
         "properties": {
@@ -16610,6 +17894,35 @@
         ],
         "title": "BeneficiaryOut"
       },
+      "ChannelCapabilityIn": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Channel"
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 2,
+            "title": "Status"
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Detail",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "channel",
+          "status"
+        ],
+        "title": "ChannelCapabilityIn"
+      },
       "ClassifyAlertRequest": {
         "properties": {
           "classification": {
@@ -16798,12 +18111,14 @@
           },
           "daily_limit_paise": {
             "type": "integer",
+            "maximum": 10000000000000.0,
             "exclusiveMinimum": 0.0,
             "title": "Daily Limit Paise",
             "default": 50000000
           },
           "single_txn_limit_paise": {
             "type": "integer",
+            "maximum": 10000000000000.0,
             "exclusiveMinimum": 0.0,
             "title": "Single Txn Limit Paise",
             "default": 25000000
@@ -17100,6 +18415,61 @@
           "email"
         ],
         "title": "CreateCustomerRequest"
+      },
+      "CreateFimPolicyRequest": {
+        "properties": {
+          "policy_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 3,
+            "title": "Policy Name"
+          },
+          "os_target": {
+            "type": "string",
+            "enum": [
+              "WINDOWS",
+              "LINUX",
+              "ALL"
+            ],
+            "title": "Os Target",
+            "default": "ALL"
+          },
+          "watch_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 25,
+            "minItems": 1,
+            "title": "Watch Paths"
+          },
+          "exclusions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclusions"
+          },
+          "debounce_seconds": {
+            "type": "integer",
+            "maximum": 3600.0,
+            "minimum": 5.0,
+            "title": "Debounce Seconds",
+            "default": 60
+          },
+          "require_baseline_approval": {
+            "type": "boolean",
+            "title": "Require Baseline Approval",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "policy_name",
+          "watch_paths"
+        ],
+        "title": "CreateFimPolicyRequest"
       },
       "CreateIncidentRequest": {
         "properties": {
@@ -17703,6 +19073,7 @@
           },
           "amount_paise": {
             "type": "integer",
+            "maximum": 10000000000000.0,
             "exclusiveMinimum": 0.0,
             "title": "Amount Paise"
           },
@@ -18562,6 +19933,139 @@
         "type": "object",
         "title": "HuntSearchRequest"
       },
+      "IngestAdvisoriesRequest": {
+        "properties": {
+          "advisories": {
+            "items": {
+              "$ref": "#/components/schemas/IngestAdvisoryItem"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Advisories"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "advisories"
+        ],
+        "title": "IngestAdvisoriesRequest"
+      },
+      "IngestAdvisoryItem": {
+        "properties": {
+          "cve_id": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 6,
+            "title": "Cve Id"
+          },
+          "cwe_id": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Cwe Id",
+            "default": "CWE-UNKNOWN"
+          },
+          "ecosystem": {
+            "type": "string",
+            "enum": [
+              "WINDOWS",
+              "LINUX",
+              "PYPI",
+              "NPM",
+              "ANY"
+            ],
+            "title": "Ecosystem",
+            "default": "ANY"
+          },
+          "package_name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Package Name"
+          },
+          "vendor_name": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Vendor Name",
+            "default": ""
+          },
+          "affected_version_gte": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Affected Version Gte"
+          },
+          "affected_version_lt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Affected Version Lt"
+          },
+          "fixed_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Version"
+          },
+          "cvss_score": {
+            "type": "number",
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Cvss Score",
+            "default": 0.0
+          },
+          "epss_score": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Epss Score",
+            "default": 0.0
+          },
+          "is_kev": {
+            "type": "boolean",
+            "title": "Is Kev",
+            "default": false
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Summary",
+            "default": ""
+          },
+          "remediation": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Remediation",
+            "default": "Apply vendor patch."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cve_id",
+          "package_name"
+        ],
+        "title": "IngestAdvisoryItem"
+      },
       "InsiderEvalRequest": {
         "properties": {
           "employee_id": {
@@ -18710,6 +20214,39 @@
         ],
         "title": "MergeInvestigationsRequest"
       },
+      "MfaSetupRequest": {
+        "properties": {
+          "current_password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password"
+          },
+          "current_totp_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8,
+                "minLength": 6
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Totp Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "MfaSetupRequest"
+      },
       "MfaSetupResponse": {
         "properties": {
           "secret": {
@@ -18783,6 +20320,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 10000000000000.0,
                 "exclusiveMinimum": 0.0
               },
               {
@@ -18827,6 +20365,61 @@
           "records"
         ],
         "title": "NetworkIngestRequest"
+      },
+      "NetworkSocketIn": {
+        "properties": {
+          "protocol": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 2,
+            "title": "Protocol"
+          },
+          "local_addr": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Local Addr"
+          },
+          "local_port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 0.0,
+            "title": "Local Port"
+          },
+          "remote_addr": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Remote Addr",
+            "default": ""
+          },
+          "remote_port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 0.0,
+            "title": "Remote Port",
+            "default": 0
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "State",
+            "default": ""
+          },
+          "pid": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Pid",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "protocol",
+          "local_addr",
+          "local_port"
+        ],
+        "title": "NetworkSocketIn"
       },
       "OidcJwksVerifyRequest": {
         "properties": {
@@ -19132,6 +20725,52 @@
           "subject_ref"
         ],
         "title": "PrivacySubjectReqPayload"
+      },
+      "ProcessMetaIn": {
+        "properties": {
+          "pid": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Pid"
+          },
+          "ppid": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Ppid",
+            "default": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "executable": {
+            "type": "string",
+            "maxLength": 220,
+            "title": "Executable",
+            "default": ""
+          },
+          "command_line_redacted": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Command Line Redacted",
+            "default": ""
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Username",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pid",
+          "name"
+        ],
+        "title": "ProcessMetaIn"
       },
       "RcaRequest": {
         "properties": {
@@ -19441,6 +21080,63 @@
         ],
         "title": "RequestJitRequest"
       },
+      "ResourceMetricsIn": {
+        "properties": {
+          "cpu_count": {
+            "type": "integer",
+            "maximum": 1024.0,
+            "minimum": 0.0,
+            "title": "Cpu Count",
+            "default": 1
+          },
+          "goroutines": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Goroutines",
+            "default": 0
+          },
+          "heap_alloc_bytes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Heap Alloc Bytes",
+            "default": 0
+          },
+          "sys_memory_total_mb": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Sys Memory Total Mb",
+            "default": 0.0
+          },
+          "sys_memory_used_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Sys Memory Used Pct",
+            "default": 0.0
+          },
+          "disk_used_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Disk Used Pct",
+            "default": 0.0
+          },
+          "load_avg_1m": {
+            "type": "number",
+            "title": "Load Avg 1M",
+            "default": 0.0
+          },
+          "uptime_seconds": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Uptime Seconds",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ResourceMetricsIn"
+      },
       "RestoreRequestPayload": {
         "properties": {
           "backup_job_id": {
@@ -19729,6 +21425,25 @@
         "type": "object",
         "title": "RunCorrelationJobRequest"
       },
+      "RunFimScanRequest": {
+        "properties": {
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostname"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RunFimScanRequest"
+      },
       "SaveHuntQueryRequest": {
         "properties": {
           "name": {
@@ -19749,6 +21464,96 @@
           "query_params"
         ],
         "title": "SaveHuntQueryRequest"
+      },
+      "ScanVulnRequest": {
+        "properties": {
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostname"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ScanVulnRequest"
+      },
+      "SecurityPostureIn": {
+        "properties": {
+          "firewall_enabled": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "Firewall Enabled",
+            "default": "UNKNOWN"
+          },
+          "av_enabled": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "Av Enabled",
+            "default": "UNKNOWN"
+          },
+          "realtime_protection": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "Realtime Protection",
+            "default": "UNKNOWN"
+          },
+          "auditd_active": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "Auditd Active",
+            "default": "UNKNOWN"
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Detail",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SecurityPostureIn"
+      },
+      "ServiceMetaIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 140,
+            "title": "Display Name",
+            "default": ""
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Status",
+            "default": "UNKNOWN"
+          },
+          "start_mode": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Start Mode",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ServiceMetaIn"
       },
       "SessionSummary": {
         "properties": {
@@ -20017,6 +21822,40 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SoarBenchmarkRequest"
+      },
+      "SoftwareItemIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Version",
+            "default": "unknown"
+          },
+          "publisher": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Publisher",
+            "default": ""
+          },
+          "package_source": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Package Source",
+            "default": "os_package"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SoftwareItemIn"
       },
       "SplitInvestigationRequest": {
         "properties": {
@@ -20554,6 +22393,34 @@
           "reason"
         ],
         "title": "UpdateAccountStatusRequest"
+      },
+      "UpdateLifecycleRequest": {
+        "properties": {
+          "lifecycle_status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_REMEDIATION",
+              "PATCHED",
+              "RISK_ACCEPTED",
+              "FALSE_POSITIVE"
+            ],
+            "title": "Lifecycle Status"
+          },
+          "remediation_note": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Remediation Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lifecycle_status",
+          "remediation_note"
+        ],
+        "title": "UpdateLifecycleRequest"
       },
       "UpdatePolicyRequest": {
         "properties": {

@@ -1,0 +1,194 @@
+{
+  "generated_at_utc": "2026-12-31T18:13:47.421070+00:00",
+  "scale_benchmarks": {
+    "rules_compiled": 100,
+    "rust_engine_version": "2.1.0-rust",
+    "rust_abi_version": 2,
+    "host_ram_total_gb": 15.43,
+    "tiers": {
+      "10k": {
+        "events": 10000,
+        "python_elapsed_ms": 2347.82,
+        "python_eps": 4259.3,
+        "rust_elapsed_ms": 106.34,
+        "rust_eps": 94038.0,
+        "speedup_x": 22.08,
+        "python_rust_exact_equivalence": true,
+        "rss_mb": 339.0
+      },
+      "100k": {
+        "events": 100000,
+        "chunk_size": 25000,
+        "rust_elapsed_ms": 1009.76,
+        "rust_eps": 99033.4,
+        "rule_matches_total": 50000,
+        "peak_rss_mb": 363.73
+      },
+      "1m": {
+        "events": 1000000,
+        "chunk_size": 25000,
+        "rust_elapsed_ms": 9997.58,
+        "rust_eps": 100024.2,
+        "rule_matches_total": 500000,
+        "peak_rss_mb": 384.29
+      }
+    },
+    "rust_normalization_25k": {
+      "normalized_count": 25000,
+      "elapsed_ms": 997.98,
+      "eps": 25050.6
+    },
+    "rust_deduplication_10k": {
+      "input_alerts": 10000,
+      "unique_fingerprints": 450,
+      "elapsed_ms": 45.89
+    }
+  },
+  "live_endurance_soak": {
+    "status": "LIVE_VERIFIED",
+    "measured_soak_seconds": 183.8,
+    "collector_mid_soak_restart_recovered": true,
+    "backend_mid_soak_restart_recovered": true,
+    "transfers_executed_during_soak": 14,
+    "ledger_delta_paise": 0,
+    "ledger_balanced": true,
+    "final_events_ingested": 153,
+    "backend_rss_min_max_mb": [
+      4.23,
+      4.27
+    ],
+    "collector_rss_min_max_mb": [
+      18.68,
+      60.88
+    ],
+    "samples": [
+      {
+        "elapsed_sec": 0.0,
+        "operating_mode": "LIVE",
+        "total_events": 57,
+        "agents_online": 1,
+        "backend_rss_mb": 4.25,
+        "collector_rss_mb": 59.63,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 12.0,
+        "operating_mode": "LIVE",
+        "total_events": 58,
+        "agents_online": 1,
+        "backend_rss_mb": 4.23,
+        "collector_rss_mb": 59.49,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 23.9,
+        "operating_mode": "LIVE",
+        "total_events": 59,
+        "agents_online": 1,
+        "backend_rss_mb": 4.23,
+        "collector_rss_mb": 59.67,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 36.0,
+        "operating_mode": "LIVE",
+        "total_events": 60,
+        "agents_online": 1,
+        "backend_rss_mb": 4.23,
+        "collector_rss_mb": 60.88,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 48.1,
+        "operating_mode": "LIVE",
+        "total_events": 61,
+        "agents_online": 1,
+        "backend_rss_mb": 4.23,
+        "collector_rss_mb": 59.87,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 59.2,
+        "operating_mode": "LIVE",
+        "total_events": 62,
+        "agents_online": 1,
+        "backend_rss_mb": 4.23,
+        "collector_rss_mb": 60.05,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 70.4,
+        "operating_mode": "LIVE",
+        "total_events": 133,
+        "agents_online": 1,
+        "backend_rss_mb": 4.23,
+        "collector_rss_mb": 18.68,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 86.0,
+        "operating_mode": "LIVE",
+        "total_events": 146,
+        "agents_online": 1,
+        "backend_rss_mb": 4.23,
+        "collector_rss_mb": 19.54,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 97.1,
+        "operating_mode": "LIVE",
+        "total_events": 147,
+        "agents_online": 1,
+        "backend_rss_mb": 4.23,
+        "collector_rss_mb": 19.84,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 108.3,
+        "operating_mode": "LIVE",
+        "total_events": 148,
+        "agents_online": 1,
+        "backend_rss_mb": 4.23,
+        "collector_rss_mb": 19.59,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 119.5,
+        "operating_mode": "LIVE",
+        "total_events": 149,
+        "agents_online": 1,
+        "backend_rss_mb": 4.23,
+        "collector_rss_mb": 19.91,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 130.8,
+        "operating_mode": "LIVE",
+        "total_events": 150,
+        "agents_online": 1,
+        "backend_rss_mb": 4.27,
+        "collector_rss_mb": 20.19,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 160.2,
+        "operating_mode": "LIVE",
+        "total_events": 151,
+        "agents_online": 1,
+        "backend_rss_mb": 4.27,
+        "collector_rss_mb": 20.07,
+        "ledger_balanced": true
+      },
+      {
+        "elapsed_sec": 172.1,
+        "operating_mode": "LIVE",
+        "total_events": 152,
+        "agents_online": 1,
+        "backend_rss_mb": 4.23,
+        "collector_rss_mb": 20.04,
+        "ledger_balanced": true
+      }
+    ],
+    "note": "Continuous 183.8s LIVE Windows soak verified restart recovery & memory stability; longer >=60m unattended wall-clock soak recommended before production."
+  }
+}

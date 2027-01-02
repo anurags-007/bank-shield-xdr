@@ -45,6 +45,14 @@ from app.models.correlation import (
     UnifiedRiskPolicyVersion,
     UnifiedSecuritySignal,
 )
+from app.models.endpoint_telemetry import (
+    AgentEnrollmentToken,
+    AgentHeartbeat,
+    AssetNetworkSocket,
+    AssetProcessSnapshot,
+    AssetSoftwarePackage,
+    EndpointAgent,
+)
 from app.models.enterprise_grc import (
     AccessRequest,
     AccessReview,
@@ -101,6 +109,7 @@ from app.models.enterprise_grc import (
     TotpUsedStep,
     VulnerabilityRemediationRecord,
 )
+from app.models.fim import FimBaselineEntry, FimChangeEvent, FimPolicy
 from app.models.fraud import (
     AnalystFeedback,
     DatasetVersion,
@@ -151,7 +160,16 @@ from app.models.graph import (
     MuleInvestigationEntity,
     SimulatedAmlReport,
 )
-from app.models.iam import LoginEvent, Permission, Role, RolePermission, User, UserRole, UserSession
+from app.models.iam import (
+    LoginEvent,
+    Permission,
+    Role,
+    RolePermission,
+    SystemBootstrapState,
+    User,
+    UserRole,
+    UserSession,
+)
 from app.models.security_analytics import (
     ApiInventory,
     ApiSecurityFinding,
@@ -247,8 +265,24 @@ from app.models.soar_forensics import (
     SoarWorkerLease,
 )
 from app.models.telemetry import SecurityEvent
+from app.models.vuln_management import (
+    AssetProfile,
+    AssetVulnerabilityFinding,
+    VulnerabilityAdvisory,
+)
 
 __all__ = [
+    "AssetProfile",
+    "AssetVulnerabilityFinding",
+    "VulnerabilityAdvisory",
+    "AgentHeartbeat",
+    "AssetNetworkSocket",
+    "AssetProcessSnapshot",
+    "AssetSoftwarePackage",
+    "EndpointAgent",
+    "FimBaselineEntry",
+    "FimChangeEvent",
+    "FimPolicy",
     "AlertAssignment",
     "AlertEvidence",
     "AlertNote",
@@ -473,7 +507,9 @@ __all__ = [
     "RestoreRequest",
     "RetentionExecutionRecord",
     "RetentionPolicyVersion",
+    "AgentEnrollmentToken",
     "RiskAcceptance",
+    "SystemBootstrapState",
     "RiskAssessment",
     "RiskTreatment",
     "SbomArtifact",

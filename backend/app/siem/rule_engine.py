@@ -165,31 +165,16 @@ def parse_rule_definition(raw_text: str, fmt: str = "YAML") -> dict[str, Any]:
     if not isinstance(data, dict):
         raise RuleParseError("Rule definition must evaluate to a mapping object.")
 
-    # Convert Sigma-subset structure into BANK-SHIELD conditions_json if present
+    # Convert full boolean Sigma-subset detection block into BANK-SHIELD conditions_json
     if "detection" in data and isinstance(data["detection"], dict) and "conditions" not in data:
-        det = data["detection"]
-        sel = det.get("selection")
-        if not isinstance(sel, dict):
-            raise RuleParseError("Sigma subset requires 'detection.selection' mapping.")
-        clauses = []
-        for field_expr, expected in sel.items():
-            parts = str(field_expr).split("|")
-            field_name = parts[0]
-            mod = parts[1] if len(parts) > 1 else "equals"
-            if mod == "contains":
-                clauses.append({"field": field_name, "op": "contains", "value": expected})
-            elif mod == "startswith":
-                clauses.append({"field": field_name, "op": "startswith", "value": expected})
-            elif mod == "endswith":
-                clauses.append({"field": field_name, "op": "endswith", "value": expected})
-            elif mod == "re":
-                validate_regex_pattern_safe(str(expected))
-                clauses.append({"field": field_name, "op": "regex", "value": expected})
-            elif isinstance(expected, list):
-                clauses.append({"field": field_name, "op": "in", "value": expected})
-            else:
-                clauses.append({"field": field_name, "op": "equals", "value": expected})
-        data["conditions"] = {"all_of": clauses}
+        from app.siem.sigma_compiler import SigmaCompileError, compile_sigma_detection
+
+        try:
+            data["conditions"] = compile_sigma_detection(
+                data["detection"], validate_regex_pattern_safe
+            )
+        except SigmaCompileError as exc:
+            raise RuleParseError(str(exc)) from exc
 
     if "conditions" not in data or not isinstance(data["conditions"], dict):
         raise RuleParseError("Rule must define a 'conditions' mapping.")

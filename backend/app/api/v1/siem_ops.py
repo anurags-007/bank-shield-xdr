@@ -256,6 +256,8 @@ def trigger_lab_scenario(
             actor_user_id=principal.user.id,
             correlation_id=corr_id,
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

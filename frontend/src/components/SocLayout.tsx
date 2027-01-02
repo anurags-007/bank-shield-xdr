@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   AlertTriangle,
@@ -33,6 +34,7 @@ import {
   X,
 } from "lucide-react";
 import { useSocWorkspace } from "../contexts/SocWorkspaceContext";
+import { api, getStoredTokens } from "../services/api";
 import type { UserSummary } from "../types/api";
 import { formatTimestamp } from "../utils/time";
 import { BrandLogo } from "./soc/BrandLogo";
@@ -408,6 +410,25 @@ export function SocLayout({
   }, [isSuper, user.permissions]);
 
   const activeMeta = SOC_NAV_MODULES.find((m) => m.id === activeModule);
+  const opsQ = useQuery({
+    queryKey: ["system-operations-status"],
+    queryFn: api.getOperationsStatus,
+    enabled: Boolean(getStoredTokens().access),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const modeUpper = (opsQ.data?.operating_mode || "SIMULATION").toUpperCase();
+  const headerModeText = opsQ.isError
+    ? "Backend Offline · v2.1 Lab"
+    : modeUpper === "LIVE"
+      ? `LIVE MODE · v2.1 (${opsQ.data?.agents_summary?.online ?? 0} ONLINE)`
+      : modeUpper === "REPLAY"
+        ? "REPLAY MODE · v2.1 Lab"
+        : modeUpper === "TEST"
+          ? "Test Mode · v2.1 Lab"
+          : "Simulation Mode · v2.1 Lab";
+  const headerModeClass =
+    modeUpper === "LIVE" && !opsQ.isError ? "text-bs-low" : opsQ.isError ? "text-bs-critical" : "text-bs-medium";
 
   function toggleGroup(groupId: string) {
     setCollapsedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
@@ -456,8 +477,8 @@ export function SocLayout({
               <span className="block text-[13px] font-bold tracking-tight text-bs-primary">
                 BANK-SHIELD XDR
               </span>
-              <span className="block font-mono text-[9px] uppercase tracking-wider text-bs-medium">
-                Simulation Mode · v1.3 Lab
+              <span className={`block font-mono text-[9px] uppercase tracking-wider ${headerModeClass}`}>
+                {headerModeText}
               </span>
             </span>
           </button>

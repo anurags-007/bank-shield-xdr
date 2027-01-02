@@ -1042,6 +1042,49 @@ def require_permissions(*required: str):
                     detail="Zero Trust risk gate: high entity risk requires verified MFA session.",
                 )
 
+        # 2b. Mandatory password rotation enforcement
+        if principal.user.must_rotate_password and not request.url.path.endswith(
+            ("/auth/change-password", "/auth/me", "/auth/logout", "/auth/refresh")
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "PASSWORD_ROTATION_REQUIRED: "
+                    "change your password before accessing resources."
+                ),
+            )
+
+        # 2c. Mandatory MFA enforcement for privileged roles in LIVE deployments
+        from app.core.config import get_settings
+
+        settings = get_settings()
+        privileged_roles = {
+            "super_admin",
+            "soc_manager",
+            "soc_analyst_l3",
+            "soc_analyst_l2",
+            "fraud_analyst",
+            "banking_checker",
+            "compliance_officer",
+        }
+        if (
+            settings.operating_mode.upper() == "LIVE"
+            and settings.enforce_privileged_mfa_in_live
+            and settings.app_env.lower() != "testing"
+            and any(r in privileged_roles for r in principal.roles)
+            and not principal.mfa_verified
+            and not request.url.path.endswith(
+                ("/auth/mfa/setup", "/auth/mfa/verify", "/auth/me", "/auth/logout", "/auth/refresh")
+            )
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "MFA_ENROLLMENT_REQUIRED: "
+                    "privileged LIVE accounts must enroll and verify MFA."
+                ),
+            )
+
         # 3. Deterministic permission check
         missing = [perm for perm in required if perm not in principal.permissions]
         if missing:

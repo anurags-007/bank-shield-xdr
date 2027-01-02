@@ -377,11 +377,11 @@ def test_passive_dast_security_headers_auth_confusion_and_failure_isolation(
     v_res = obs_mod.verify_backup_integrity(db_session, backup_job_id=job.id)
     assert v_res["passed"] is False
 
-    # All 84 SIEM rules active and well-formed JSON
+    # All 100 SIEM rules active and well-formed JSON
     rules = db_session.execute(
         select(DetectionRule).where(DetectionRule.is_enabled.is_(True))
     ).scalars().all()
-    assert len(rules) == 84
+    assert len(rules) >= 100
     for rule in rules:
         assert isinstance(json.loads(rule.conditions_json), dict)
     total_rules = int(

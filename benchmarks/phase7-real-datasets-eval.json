@@ -1,0 +1,278 @@
+{
+  "generated_at_utc": "2026-12-31T17:46:17.269428+00:00",
+  "data_provenance_notes": "All evaluations executed locally on official public datasets without modifying production credentials or generating synthetic test labels for real datasets.",
+  "sources": {
+    "unsw_train": {
+      "url": "https://raw.githubusercontent.com/Nir-J/ML-Projects/master/UNSW-Network_Packet_Classification/UNSW_NB15_training-set.csv",
+      "local_path": "backend\\data\\datasets\\UNSW_NB15_training-set.csv",
+      "size_bytes": 32293018,
+      "sha256": "bec7dd5ec88dc2a0ccc7a07879d338395ed7421750f675fd0339e07dfe0648fa",
+      "license": "Academic Research Use (UNSW Canberra / ACCS)"
+    },
+    "unsw_test": {
+      "url": "https://raw.githubusercontent.com/Nir-J/ML-Projects/master/UNSW-Network_Packet_Classification/UNSW_NB15_testing-set.csv",
+      "local_path": "backend\\data\\datasets\\UNSW_NB15_testing-set.csv",
+      "size_bytes": 15380800,
+      "sha256": "734fe6642edf758f7c94d7d9149426b49d202fe8e7bf0bef47392489c3c0a559",
+      "license": "Academic Research Use (UNSW Canberra / ACCS)"
+    },
+    "otrf_psh_http": {
+      "url": "https://raw.githubusercontent.com/OTRF/Security-Datasets/master/datasets/atomic/windows/execution/host/psh_powershell_httplistener.zip",
+      "local_path": "backend\\data\\datasets\\psh_powershell_httplistener.zip",
+      "size_bytes": 10491,
+      "sha256": "506ba862fd76e0f8d43396e705ec6eebb7a01a5a2954bd70c9f47802d32f4843",
+      "license": "Apache License 2.0 (OTRF Security-Datasets)"
+    },
+    "otrf_auditpol": {
+      "url": "https://raw.githubusercontent.com/OTRF/Security-Datasets/master/datasets/atomic/windows/defense_evasion/host/auditpol_system_user_auditpolicy_modification.zip",
+      "local_path": "backend\\data\\datasets\\auditpol_system_user_auditpolicy_modification.zip",
+      "size_bytes": 611270,
+      "sha256": "5eb1776e7e9f79060a87ed9efcce0eebbab7940f8f51db8b2d67368c64e2187d",
+      "license": "Apache License 2.0 (OTRF Security-Datasets)"
+    }
+  },
+  "unsw_nb15_evaluation": {
+    "dataset": "UNSW-NB15 (Training-Set -> Official Testing-Set Holdout)",
+    "mode_classification": "SHADOW_RECOMMENDATION_ONLY",
+    "train_rows_raw": 175341,
+    "train_rows_dedup": 101269,
+    "test_rows": 82332,
+    "test_positive_rate": 0.5506,
+    "models": {
+      "logistic_regression": {
+        "fit_ms": 6197.5,
+        "infer_ms_total": 80.98,
+        "infer_ms_per_1k": 0.984,
+        "val_threshold": 0.71,
+        "test_metrics": {
+          "threshold": 0.71,
+          "precision": 0.81262,
+          "recall": 0.92378,
+          "f1": 0.86465,
+          "pr_auc": 0.96572,
+          "roc_auc": 0.95427,
+          "brier": 0.11513,
+          "fpr": 0.26097,
+          "fnr": 0.07622,
+          "confusion_matrix": {
+            "tn": 27344,
+            "fp": 9656,
+            "fn": 3455,
+            "tp": 41877
+          }
+        }
+      },
+      "random_forest": {
+        "fit_ms": 6031.73,
+        "infer_ms_total": 437.09,
+        "infer_ms_per_1k": 5.309,
+        "val_threshold": 0.53,
+        "test_metrics": {
+          "threshold": 0.53,
+          "precision": 0.81967,
+          "recall": 0.98582,
+          "f1": 0.8951,
+          "pr_auc": 0.98705,
+          "roc_auc": 0.98276,
+          "brier": 0.08197,
+          "fpr": 0.26573,
+          "fnr": 0.01418,
+          "confusion_matrix": {
+            "tn": 27168,
+            "fp": 9832,
+            "fn": 643,
+            "tp": 44689
+          }
+        }
+      },
+      "xgboost": {
+        "fit_ms": 2850.12,
+        "infer_ms_total": 184.24,
+        "infer_ms_per_1k": 2.238,
+        "val_threshold": 0.48,
+        "test_metrics": {
+          "threshold": 0.48,
+          "precision": 0.81341,
+          "recall": 0.98837,
+          "f1": 0.8924,
+          "pr_auc": 0.98905,
+          "roc_auc": 0.98527,
+          "brier": 0.07895,
+          "fpr": 0.27778,
+          "fnr": 0.01163,
+          "confusion_matrix": {
+            "tn": 26722,
+            "fp": 10278,
+            "fn": 527,
+            "tp": 44805
+          }
+        }
+      }
+    },
+    "best_model_by_pr_auc": "xgboost",
+    "best_model_per_attack_family": {
+      "Analysis": {
+        "count": 677,
+        "recall": 0.96898
+      },
+      "Backdoor": {
+        "count": 583,
+        "recall": 1.0
+      },
+      "DoS": {
+        "count": 4089,
+        "recall": 0.99462
+      },
+      "Exploits": {
+        "count": 11132,
+        "recall": 0.99587
+      },
+      "Fuzzers": {
+        "count": 6062,
+        "recall": 0.92923
+      },
+      "Generic": {
+        "count": 18871,
+        "recall": 0.99984
+      },
+      "Normal": {
+        "count": 37000,
+        "false_positive_rate": 0.27778
+      },
+      "Reconnaissance": {
+        "count": 3496,
+        "recall": 0.99886
+      },
+      "Shellcode": {
+        "count": 378,
+        "recall": 0.99471
+      },
+      "Worms": {
+        "count": 44,
+        "recall": 1.0
+      }
+    }
+  },
+  "ulb_fraud_chronological_evaluation": {
+    "dataset": "ULB European Credit Card Fraud (OpenML 1597, Sequential Row Order / Chronological Proxy, ODC-DbCL 1.0)",
+    "time_column_present": false,
+    "mode_classification": "SHADOW_RECOMMENDATION_ONLY",
+    "total_rows": 284807,
+    "train_rows": 185124,
+    "val_rows": 42721,
+    "test_rows": 56962,
+    "test_positive_count": 75,
+    "test_positive_rate": 0.001317,
+    "models": {
+      "logistic_regression": {
+        "fit_ms": 858.36,
+        "infer_ms_total": 20.92,
+        "infer_ms_per_1k": 0.367,
+        "test_metrics": {
+          "threshold": 0.9,
+          "precision": 0.2623,
+          "recall": 0.85333,
+          "f1": 0.40125,
+          "pr_auc": 0.73722,
+          "roc_auc": 0.9842,
+          "brier": 0.01978,
+          "fpr": 0.00316,
+          "fnr": 0.14667,
+          "confusion_matrix": {
+            "tn": 56707,
+            "fp": 180,
+            "fn": 11,
+            "tp": 64
+          }
+        }
+      },
+      "random_forest": {
+        "fit_ms": 30843.98,
+        "infer_ms_total": 124.93,
+        "infer_ms_per_1k": 2.193,
+        "test_metrics": {
+          "threshold": 0.31,
+          "precision": 0.87692,
+          "recall": 0.76,
+          "f1": 0.81429,
+          "pr_auc": 0.80817,
+          "roc_auc": 0.96678,
+          "brier": 0.00048,
+          "fpr": 0.00014,
+          "fnr": 0.24,
+          "confusion_matrix": {
+            "tn": 56879,
+            "fp": 8,
+            "fn": 18,
+            "tp": 57
+          }
+        }
+      },
+      "xgboost": {
+        "fit_ms": 2372.57,
+        "infer_ms_total": 80.11,
+        "infer_ms_per_1k": 1.406,
+        "test_metrics": {
+          "threshold": 0.84,
+          "precision": 0.84848,
+          "recall": 0.74667,
+          "f1": 0.79433,
+          "pr_auc": 0.78689,
+          "roc_auc": 0.97273,
+          "brier": 0.00063,
+          "fpr": 0.00018,
+          "fnr": 0.25333,
+          "confusion_matrix": {
+            "tn": 56877,
+            "fp": 10,
+            "fn": 19,
+            "tp": 56
+          }
+        }
+      },
+      "isolation_forest_unsupervised": {
+        "fit_ms": 877.39,
+        "test_metrics": {
+          "threshold": 0.55,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "pr_auc": 0.03176,
+          "roc_auc": 0.94798,
+          "brier": 0.10496,
+          "fpr": 0.00019,
+          "fnr": 1.0,
+          "confusion_matrix": {
+            "tn": 56876,
+            "fp": 11,
+            "fn": 75,
+            "tp": 0
+          }
+        }
+      }
+    }
+  },
+  "otrf_100_rule_siem_evaluation": {
+    "rules_compiled": 100,
+    "datasets": {
+      "otrf_psh_httplistener": {
+        "records_evaluated": 110,
+        "eval_elapsed_ms": 6.7,
+        "throughput_eps": 16417.9,
+        "events_with_rule_hits": 0,
+        "rule_hits_by_code": {}
+      },
+      "otrf_auditpol_evasion": {
+        "records_evaluated": 13645,
+        "eval_elapsed_ms": 280.92,
+        "throughput_eps": 48572.5,
+        "events_with_rule_hits": 105,
+        "rule_hits_by_code": {
+          "BS-ADV-006": 3,
+          "BS-ADV-004": 14,
+          "BS-ADV-005": 88
+        }
+      }
+    }
+  }
+}

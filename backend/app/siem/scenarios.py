@@ -20,6 +20,9 @@ def run_lab_scenario(
     correlation_id: str = "lab-scenario",
 ) -> dict:
     """Generate controlled benign test fixtures for Scenarios 1-7 and run SIEM detection."""
+    from app.core.config import get_settings
+
+    get_settings().assert_synthetic_allowed("SIEM lab scenario simulation")
     tag = uuid.uuid4().hex[:6].upper()
     now = utc_now()
     raw_batch: list[dict] = []

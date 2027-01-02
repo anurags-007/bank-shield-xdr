@@ -14,6 +14,36 @@ export interface TokenResponse {
   expires_in_seconds: number;
   session_id: string;
   mfa_verified: boolean;
+  must_rotate_password?: boolean;
+  mfa_enrollment_required?: boolean;
+}
+
+export interface BootstrapStatusResponse {
+  requires_setup: boolean;
+  setup_completed: boolean;
+  operating_mode: string;
+  simulation_mode: boolean;
+  user_count: number;
+  local_setup_only: boolean;
+  setup_token_ready: boolean;
+  setup_token_path_hint: string;
+  legacy_seeded_users_detected: boolean;
+}
+
+export interface BootstrapStartResponse {
+  bootstrap_challenge: string;
+  totp_secret: string;
+  provisioning_uri: string;
+  issuer: string;
+}
+
+export interface BootstrapCompleteResponse {
+  initialized: boolean;
+  admin_user_id: string;
+  email: string;
+  mfa_enabled: boolean;
+  recovery_codes: string[];
+  setup_disabled_permanently: boolean;
 }
 
 export interface UserSummary {
@@ -24,6 +54,8 @@ export interface UserSummary {
   is_locked: boolean;
   mfa_enabled: boolean;
   is_synthetic: boolean;
+  must_rotate_password?: boolean;
+  is_bootstrap_admin?: boolean;
   roles: string[];
   permissions: string[];
   created_at: string;
@@ -85,6 +117,10 @@ export interface OperationsStatusResponse {
   go_collector: {
     status: string;
     details: Record<string, unknown>;
+  };
+  agents_summary?: {
+    total: number;
+    online: number;
   };
   database_status: string;
   telemetry: {
@@ -1065,6 +1101,163 @@ export interface RecoveryDrillItem {
   rto_measured_seconds: number;
   findings: string;
 }
+
+export interface EndpointAgentSummary {
+  agent_id: string;
+  hostname: string;
+  os_family: string;
+  os_version: string;
+  arch: string;
+  agent_version: string;
+  ip_address: string;
+  status: "ONLINE" | "STALE" | "OFFLINE" | "REVOKED" | string;
+  is_revoked?: boolean;
+  credential_version?: number;
+  credential_expires_at?: string | null;
+  uptime_seconds: number;
+  queue_depth: number;
+  forwarded_total: number;
+  dlq_total: number;
+  capabilities: Array<{ channel: string; status: string; access_mode?: string }>;
+  security_posture: Record<string, unknown>;
+  resources: Record<string, unknown>;
+  software_count: number;
+  last_heartbeat_at: string;
+  last_inventory_at: string | null;
+}
+
+export interface AgentEnrollmentTokenSummary {
+  id: string;
+  agent_id_hint: string | null;
+  status: "ACTIVE" | "USED" | "EXPIRED" | "REVOKED" | string;
+  used_by_agent_id: string | null;
+  expires_at: string;
+  used_at: string | null;
+  created_at: string;
+}
+
+export interface CreateEnrollmentTokenResponse {
+  id: string;
+  enrollment_token: string;
+  agent_id_hint: string | null;
+  expires_at: string;
+}
+
+export interface AgentsListResponse {
+  summary: {
+    total: number;
+    online: number;
+    stale: number;
+    offline: number;
+  };
+  agents: EndpointAgentSummary[];
+}
+
+export interface FimOverviewResponse {
+  summary: {
+    policies_total: number;
+    baseline_files_total: number;
+    baseline_approved: number;
+    open_change_events: number;
+  };
+  policies: Array<{
+    id: string;
+    policy_name: string;
+    os_target: string;
+    watch_paths: string[];
+    exclusions: string[];
+    debounce_seconds: number;
+    require_baseline_approval: boolean;
+    is_enabled: boolean;
+  }>;
+  events: Array<{
+    id: string;
+    policy_id: string;
+    hostname: string;
+    file_path: string;
+    change_type: string;
+    prev_sha256: string | null;
+    new_sha256: string | null;
+    prev_mode: string | null;
+    new_mode: string | null;
+    severity: string;
+    status: string;
+    occurrence_count: number;
+    first_seen_at: string;
+    last_seen_at: string;
+  }>;
+}
+
+export interface AssetsVulnOverviewResponse {
+  summary: {
+    assets_total: number;
+    advisories_total: number;
+    findings_total: number;
+    open_kev_findings: number;
+  };
+  assets: Array<{
+    hostname: string;
+    agent_id: string | null;
+    os_family: string;
+    os_version: string;
+    asset_criticality: string;
+    exposure_tier: string;
+    business_unit: string;
+    owner: string;
+    sbom_sha256: string | null;
+    sbom_components_count: number;
+    software_count: number;
+  }>;
+  advisories: Array<{
+    id: string;
+    cve_id: string;
+    cwe_id: string | null;
+    ecosystem: string;
+    package_name: string;
+    fixed_version: string | null;
+    cvss_score: number;
+    epss_score: number;
+    is_kev: boolean;
+    source_feed: string;
+    summary: string;
+    remediation: string;
+  }>;
+  findings: Array<{
+    id: string;
+    hostname: string;
+    cve_id: string;
+    package_name: string;
+    installed_version: string;
+    fixed_version: string | null;
+    asset_criticality: string;
+    priority_score: number;
+    lifecycle_status: string;
+    remediation_note: string | null;
+    detected_at: string;
+  }>;
+}
+
+export interface DetectionRuleAnalyticsResponse {
+  rules_count: number;
+  analytics: Array<{
+    rule_code: string;
+    name: string;
+    severity: string;
+    category: string;
+    current_version: number;
+    is_enabled: boolean;
+    executions: number;
+    matches_found: number;
+    avg_execution_ms: number;
+    alerts_total: number;
+    true_positives: number;
+    false_positives: number;
+    empirical_precision: number | null;
+    empirical_fp_rate: number | null;
+    avg_confidence: number;
+  }>;
+}
+
 
 
 

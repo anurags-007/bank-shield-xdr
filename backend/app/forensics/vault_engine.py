@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit_log
+from app.core.config import get_settings
 from app.core.security import canonical_sha256, utc_now
 from app.models.correlation import InvestigationTimeline
 from app.models.soar_forensics import (
@@ -28,7 +29,8 @@ from app.models.soar_forensics import (
 )
 from app.soar.incidents_engine import emit_notification
 
-VAULT_ROOT = (Path(__file__).resolve().parents[2] / "data" / "forensic_vault").resolve()
+_DEFAULT_VAULT_ROOT = (Path(__file__).resolve().parents[2] / "data" / "forensic_vault").resolve()
+VAULT_ROOT = _DEFAULT_VAULT_ROOT
 MAX_EVIDENCE_BYTES = 5 * 1024 * 1024  # 5 MiB size limit per evidence object
 GENESIS_HASH = "0" * 64
 
@@ -40,9 +42,16 @@ SAFE_PATTERN_RULES: list[tuple[str, str, bytes]] = [
 ]
 
 
+def _resolved_vault_root() -> Path:
+    if VAULT_ROOT != _DEFAULT_VAULT_ROOT:
+        return VAULT_ROOT.resolve()
+    return get_settings().mode_data_dir("forensic_vault").resolve()
+
+
 def _ensure_vault_dir() -> Path:
-    VAULT_ROOT.mkdir(parents=True, exist_ok=True)
-    return VAULT_ROOT
+    root = _resolved_vault_root()
+    root.mkdir(parents=True, exist_ok=True)
+    return root
 
 
 def atomic_write_restricted(dest: Path, data: bytes) -> None:
@@ -60,9 +69,9 @@ def resolve_safe_vault_path(storage_key: str) -> Path:
     """Prevent path traversal outside VAULT_ROOT."""
     if not storage_key or "/" in storage_key or "\\" in storage_key or ".." in storage_key:
         raise ValueError("Invalid evidence storage key (path traversal blocked).")
-    _ensure_vault_dir()
-    candidate = (VAULT_ROOT / storage_key).resolve()
-    if not candidate.is_relative_to(VAULT_ROOT):
+    root = _ensure_vault_dir()
+    candidate = (root / storage_key).resolve()
+    if not candidate.is_relative_to(root):
         raise ValueError("Resolved evidence path escapes restricted vault directory.")
     return candidate
 

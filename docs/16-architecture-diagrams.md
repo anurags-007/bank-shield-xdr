@@ -1,26 +1,26 @@
-# BANK-SHIELD XDR (`v1.3.1-profile-a-lab`) — Architecture & Security Diagrams
+# BANK-SHIELD XDR (`v2.1.0-live-lab-rc.1`) — Architecture & Security Diagrams
 
-This document contains 18 architecture, data-flow, security-control, and operational diagrams covering Phases 1 through 10 plus Phase 15/16 hardening (Pure ASGI CSP/body caps, single-use SSE stream tickets, authenticated `/metrics`, DNS-pinned SSRF guards, and atomic forensic vault encryption) of BANK-SHIELD XDR.
+This document contains 18 architecture, data-flow, security-control, and operational diagrams covering Phases 1 through 10 plus Phase 15/16/17A/18/v2.1 LIVE-first hardening (Alembic `0001–0018`, loopback single-use bootstrap + 8 recovery codes, isolated per-mode namespaces, single-use Go agent enrollment with `bsxag_...` credentials, Rust `2.1.0-rust` SIEM/correlator/FIM engine, blocking ZAP CI, and AES-256-GCM MFA/Vault encryption) of BANK-SHIELD XDR.
 
 ## 1. Platform Logical Architecture
 
 ```mermaid
 flowchart TB
-    VB["Virtual Banking Simulator (Customer, Account, Beneficiary, UPI/IMPS/NEFT/RTGS)"] --> LEDGER["Double-Entry Ledger (Paise Precision, Atomic Tx)"]
-    VB --> TELEM["Security Event Producer"]
-    TELEM --> SIEM["SIEM Engine (84 Rules, Sigma Subset, 6 Correlation Rules)"]
-    LEDGER --> FRAUD["Fraud ML Engine (XGBoost / Random Forest / SHAP)"]
-    LEDGER --> GRAPH["Graph Intelligence (NetworkX / Experimental Shadow ML)"]
-    SIEM --> ANALYTICS["Phase 6 Security Analytics (ATO, UEBA, Insider, API, TI)"]
-    SIEM --> CORR["Phase 7 Unified Correlation Engine (28 Cross-Domain Rules)"]
+    WIN["Go Telemetry Collector (WinLog / LinuxLog / SysInv / FIM, Single-Use Enroll)"] --> INGEST["Authenticated FastAPI Control Plane (LIVE / SIMULATION / REPLAY / TEST Isolated)"]
+    VB["Opt-In Simulation Generator (SIMULATION / TEST Only — Blocked 403 in LIVE)"] --> LEDGER["Double-Entry Ledger (Paise Precision, Atomic Tx, DELTA_PAISE=0)"]
+    INGEST --> SIEM["Rust 2.1.0-rust SIEM + Stateful Correlator (100 Rules, Sigma Parser, RE2)"]
+    LEDGER --> FRAUD["Fraud ML Engine (XGBoost / Random Forest / SHAP, Shadow Only)"]
+    LEDGER --> GRAPH["Graph Intelligence (NetworkX, Shadow Only)"]
+    SIEM --> ANALYTICS["Security Analytics (ATO, UEBA, Insider, API, FIM, Asset CVE/SBOM, TI)"]
+    SIEM --> CORR["Unified Correlation Engine (28 Cross-Domain Rules)"]
     FRAUD --> CORR
     GRAPH --> CORR
     ANALYTICS --> CORR
     CORR --> INC["Incident Management & Evidence Graphs"]
-    INC --> SOAR["Phase 8 SOAR & Dual-Control TOTP Response"]
+    INC --> SOAR["SOAR & Dual-Control TOTP Response"]
     SOAR --> VAULT["Digital Forensics Vault (AES-256-GCM + Custody)"]
-    VAULT --> GRC["Phase 9/10 GRC, Ed25519 Audit, Zero Trust & 13-Stage DR"]
-    GRC --> UI["SOC Command Center (React + TypeScript + Vite)"]
+    VAULT --> GRC["GRC, Ed25519 Audit, Zero Trust & 13-Stage DR"]
+    GRC --> UI["SOC Command Center (React + TypeScript + Vite, First-Run LIVE Bootstrap)"]
 ```
 
 ## 2. Deployment Topology (Profiles A, B, and C)
@@ -298,4 +298,34 @@ flowchart LR
     PR --> PG["Service Containers: Live PostgreSQL 16 + Valkey 8 App Checks"]
     PR --> DAST["Semgrep (Py/TS/Go/Rust) + OWASP ZAP Baseline"]
     PY & RS & GO & FE & PG & DAST --> REL["SHA256SUMS + CycloneDX SBOM (375 Components) + Secret Guard"]
+```
+
+---
+
+## 22. Live Endpoint Agents, FIM & Strict Vulnerability Lifecycle (`v2.1`)
+
+```mermaid
+flowchart TB
+    AGT["Go Collector (TLS/mTLS Optional, SysInv, WinLog, Linux Logs)"] -->|"Register + Heartbeat + Inventory"| API["/api/v1/agents/*"]
+    API --> ST["Truthful State (ONLINE <=90s / STALE >90s / OFFLINE >300s)"]
+    API --> INV["Software Inventory + Process + Network Socket Snapshots"]
+    INV --> VULN["Strict SemVer / PEP440 + Ecosystem CVE/KEV/EPSS Matcher"]
+    VULN --> SBOM["Per-Asset CycloneDX SBOM & Lifecycle (OPEN->PATCHED)"]
+    FIM["FIM Watch Policies + Exclusions"] -->|"Rust Streaming SHA-256 + Debounce"| EVT["FIM Change Events"]
+    EVT -->|"Separation of Duties (config:approve -> soc_manager)"| BASE["Approved Baseline"]
+```
+
+## 23. Profile B Distributed Valkey Rate Limiter & PG16 Concurrency Flow (`v2.1`)
+
+```mermaid
+flowchart LR
+    REQ["HTTP Request (/api/v1/*)"] --> MW["Pure ASGI Middleware"]
+    MW --> CHECK{"VALKEY_URL Set?"}
+    CHECK -- Yes --> VK["Bounded Valkey Pipeline (INCR + EXPIRE 65s, 0.4s Timeout)"]
+    VK -- OK --> ALLOW{"Count <= Limit?"}
+    ALLOW -- No --> HTTP429["HTTP 429 + Retry-After: 60"]
+    ALLOW -- Yes --> APP["FastAPI + PostgreSQL 16 / SQLite WAL"]
+    VK -- "Outage / Timeout" --> FALLBACK["Graceful Fallback -> Bounded Local Deque"]
+    CHECK -- No --> FALLBACK
+    FALLBACK --> APP
 ```

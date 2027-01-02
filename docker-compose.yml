@@ -49,6 +49,8 @@ services:
     env_file:
       - .env
     environment:
+      OPERATING_MODE: ${OPERATING_MODE:-LIVE}
+      SIMULATION_MODE: ${SIMULATION_MODE:-false}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-bankshield}:${POSTGRES_PASSWORD:-CHANGE_ME_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-bankshield_xdr}
       VALKEY_URL: valkey://valkey:6379/0
     depends_on:

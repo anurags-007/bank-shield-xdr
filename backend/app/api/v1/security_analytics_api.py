@@ -904,16 +904,57 @@ def endpoint_security_overview(
         .scalars()
         .all()
     )
+    from app.core.config import get_settings
+    from app.models.endpoint_telemetry import EndpointAgent
+    from app.models.vuln_management import VulnerabilityAdvisory
+
+    settings = get_settings()
+    win_agents = int(
+        db.execute(
+            select(func.count(EndpointAgent.id)).where(EndpointAgent.os_family == "windows")
+        ).scalar_one()
+    )
+    lin_agents = int(
+        db.execute(
+            select(func.count(EndpointAgent.id)).where(EndpointAgent.os_family == "linux")
+        ).scalar_one()
+    )
+    kev_adv = int(
+        db.execute(
+            select(func.count(VulnerabilityAdvisory.id)).where(
+                VulnerabilityAdvisory.is_kev.is_(True)
+            )
+        ).scalar_one()
+    )
+    win_status = (
+        f"LIVE_VERIFIED ({win_agents} registered Go collector agent(s))"
+        if win_agents > 0 and settings.operating_mode == "LIVE"
+        else (
+            f"AGENT_REGISTERED ({win_agents} Go agent(s); mode={settings.operating_mode})"
+            if win_agents > 0
+            else "READY_OPTIONAL (Start Go collector in LIVE mode)"
+        )
+    )
+    lin_status = (
+        f"AGENT_REPORTING ({lin_agents} Linux agent(s) registered)"
+        if lin_agents > 0
+        else "FIXTURE_VERIFIED (Linux collector supported; none registered)"
+    )
+    cve_status = (
+        f"DB_CATALOG_ACTIVE ({kev_adv} KEV advisories indexed)"
+        if kev_adv > 0
+        else "LOCAL_SCHEMA_READY (Run KEV sync or ingest OSV advisories)"
+    )
     return {
         "categories_catalog": [
             {"code": c, "category": cat, "name": n, "severity": s, "mitre": m}
             for c, cat, n, s, m in ENDPOINT_CATEGORIES_15
         ],
         "adapter_status": {
-            "windows_event_log": "FIXTURE_VERIFIED (Live WEF collector optional)",
-            "linux_auditd": "FIXTURE_VERIFIED (Live auditd daemon optional)",
-            "wazuh_endpoint": "FIXTURE_VERIFIED (Live Wazuh agent manager optional)",
-            "cve_kev_epss": "LOCAL_FIXTURE_CACHE (Live NVD/KEV API disabled in offline mode)",
+            "windows_event_log": win_status,
+            "linux_auditd": lin_status,
+            "wazuh_endpoint": "FIXTURE_VERIFIED (Optional Profile B Wazuh container)",
+            "cve_kev_epss": cve_status,
         },
         "endpoints": [
             {

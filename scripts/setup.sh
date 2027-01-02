@@ -5,13 +5,15 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 START_SERVICES=0
+SIMULATION_MODE_FLAG=0
 for arg in "$@"; do
   case "$arg" in
     --start) START_SERVICES=1 ;;
+    --simulation) SIMULATION_MODE_FLAG=1 ;;
   esac
 done
 
-echo "[setup] BANK-SHIELD XDR v1.3 — Detect. Correlate. Investigate. Protect."
+echo "[setup] BANK-SHIELD XDR v2.1 — Detect. Correlate. Investigate. Protect."
 
 command -v python3 >/dev/null 2>&1 || { echo "Error: python3 (3.12+) is required."; exit 1; }
 command -v node >/dev/null 2>&1 || { echo "Error: Node.js 20+ is required."; exit 1; }
@@ -35,16 +37,37 @@ fi
 .venv/bin/python -m pip check
 
 if [ ! -f ".env" ]; then
-  echo "[setup] Generating safe local .env with random JWT and synthetic lab secrets..."
+  echo "[setup] Generating safe local LIVE .env with random JWT and KEK secrets..."
   RAND_JWT="$(.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-  RAND_PASS="$(.venv/bin/python -c 'import secrets; print("Lab!" + secrets.token_urlsafe(12) + "#26")')"
-  sed -e "s|^DATABASE_URL=.*|DATABASE_URL=sqlite:///./data/bankshield_xdr.db|" \
-      -e "s|CHANGE_ME_GENERATE_AT_LEAST_64_RANDOM_CHARACTERS_HERE|${RAND_JWT}|" \
-      -e "s|CHANGE_ME_SYNTHETIC_DEV_PASSWORD|${RAND_PASS}|" \
-      .env.example > .env
+  RAND_KEK="$(.venv/bin/python -c 'import base64, os; print(base64.b64encode(os.urandom(32)).decode())')"
+  if [ "$SIMULATION_MODE_FLAG" -eq 1 ]; then
+    sed -e "s|^OPERATING_MODE=.*|OPERATING_MODE=SIMULATION|" \
+        -e "s|^SIMULATION_MODE=.*|SIMULATION_MODE=true|" \
+        -e "s|^DATABASE_URL=.*|DATABASE_URL=sqlite:///./data/simulation/bankshield_simulation.db|" \
+        -e "s|^VALKEY_URL=.*|VALKEY_URL=|" \
+        -e "s|CHANGE_ME_GENERATE_AT_LEAST_64_RANDOM_CHARACTERS_HERE|${RAND_JWT}|" \
+        .env.example > .env
+  else
+    sed -e "s|^OPERATING_MODE=.*|OPERATING_MODE=LIVE|" \
+        -e "s|^SIMULATION_MODE=.*|SIMULATION_MODE=false|" \
+        -e "s|^DATABASE_URL=.*|DATABASE_URL=sqlite:///./data/live/bankshield_live.db|" \
+        -e "s|^VALKEY_URL=.*|VALKEY_URL=|" \
+        -e "s|CHANGE_ME_GENERATE_AT_LEAST_64_RANDOM_CHARACTERS_HERE|${RAND_JWT}|" \
+        .env.example > .env
+  fi
+  printf "\nBANKSHIELD_MASTER_KEK_B64=%s\n" "$RAND_KEK" >> .env
   chmod 600 .env
 else
   echo "[setup] Preserving existing .env configuration."
+fi
+
+if command -v cargo >/dev/null 2>&1 && [ -x ".venv/bin/maturin" ]; then
+  echo "[setup] Building Rust Security Engine (bsx-py)..."
+  (cd services/rust-security-engine && ../../.venv/bin/maturin build --release -m crates/bsx-py/Cargo.toml && ../../.venv/bin/pip install --force-reinstall target/wheels/*.whl)
+fi
+if command -v go >/dev/null 2>&1; then
+  echo "[setup] Building Go Telemetry Collector..."
+  (cd services/go-telemetry && go build -o collector ./cmd/collector)
 fi
 
 if [ -f "frontend/package.json" ]; then
@@ -52,35 +75,20 @@ if [ -f "frontend/package.json" ]; then
   (cd frontend && ([ -d node_modules ] || npm ci) && npm run build)
 fi
 
-mkdir -p backend/data
+mkdir -p backend/data/live backend/data/simulation
+if [ -f "backend/data/bankshield_xdr.db" ] && [ ! -f "backend/data/live/bankshield_live.db" ] && [ "$SIMULATION_MODE_FLAG" -eq 0 ]; then
+  echo "[setup] Legacy database detected at backend/data/bankshield_xdr.db (preserved untouched)."
+  echo "[setup] Migrate safely with: .venv/bin/python scripts/migrate_legacy_db_to_live.py --flag-seeded-rotation"
+fi
 (
   cd backend
-  ../.venv/bin/alembic upgrade head
-  ../.venv/bin/python -c "
-import os, secrets
-from sqlalchemy import select, func
-from app.core.database import SessionLocal
-from app.core.seed import seed_rbac_and_users
-from app.banking.synthetic_generator import generate_synthetic_dataset
-from app.fraud.model_lifecycle import train_and_evaluate_suite
-from app.siem.rules_catalog import ensure_default_rules
-from app.siem.rule_engine import run_detection_pipeline
-from app.models.iam import User
-
-with SessionLocal() as db:
-    cnt = db.execute(select(func.count(User.id))).scalar_one()
-    if cnt == 0:
-        pw = os.environ.get('SEED_DEFAULT_PASSWORD') or ('Lab!' + secrets.token_urlsafe(12) + '#26')
-        seed_rbac_and_users(db, demo_password=pw)
-        ensure_default_rules(db)
-        generate_synthetic_dataset(db, profile_name='micro', seed=20261301)
-        run_detection_pipeline(db, mode='LIVE', batch_limit=2000)
-        train_and_evaluate_suite(db, profile='micro', seed=20261301, fraud_prevalence=0.02)
-        db.commit()
-        print('[setup] Seeded synthetic micro dataset + ML model for empty DB.')
-    else:
-        print(f'[setup] Existing database preserved ({cnt} users).')
-"
+  if [ "$SIMULATION_MODE_FLAG" -eq 1 ]; then
+    OPERATING_MODE=SIMULATION SIMULATION_MODE=true DATABASE_URL="sqlite:///./data/simulation/bankshield_simulation.db" ../.venv/bin/alembic upgrade head
+    OPERATING_MODE=SIMULATION SIMULATION_MODE=true DATABASE_URL="sqlite:///./data/simulation/bankshield_simulation.db" ../.venv/bin/python -m app.core.seed --simulation
+  else
+    ../.venv/bin/alembic upgrade head
+    ../.venv/bin/python -m app.core.seed
+  fi
 )
 
 if [ "$START_SERVICES" -eq 1 ]; then

@@ -28,6 +28,8 @@ def main() -> None:
 
         env = dict(os.environ)
         env["APP_ENV"] = "development"
+        env["OPERATING_MODE"] = "SIMULATION"
+        env["SIMULATION_MODE"] = "true"
         env["DATABASE_URL"] = f"sqlite:///{clean_db}"
         env["JWT_SECRET_KEY"] = "clean-install-ephemeral-signing-key-32-chars"
         env["MLFLOW_TRACKING_URI"] = str((Path(td) / "mlruns").as_uri())

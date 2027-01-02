@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -15,41 +17,78 @@ var cgnatCIDR = func() *net.IPNet {
 
 // Config holds bounded, fail-closed settings for the Go telemetry collector.
 type Config struct {
-	ListenAddr       string
-	ForwardURL       string
-	IngestToken      string
-	ForwardToken     string
-	SpoolDir         string
-	MaxBodyBytes     int64
-	QueueCapacity    int
-	WorkerCount      int
-	RateLimitPerMin  int
-	ReadTimeout      time.Duration
-	WriteTimeout     time.Duration
-	ForwardTimeout   time.Duration
-	MaxRetries       int
-	AllowLoopbackURL bool
+	ListenAddr            string
+	ForwardURL            string
+	EnrollURL             string
+	RotateURL             string
+	RegisterURL           string
+	HeartbeatURL          string
+	InventoryURL          string
+	IngestToken           string
+	ForwardToken          string
+	ForwardTokenFile      string
+	EnrollmentToken       string
+	AgentCredentialFile   string
+	SpoolDir              string
+	AgentID               string
+	AgentVersion          string
+	MaxBodyBytes          int64
+	QueueCapacity         int
+	WorkerCount           int
+	RateLimitPerMin       int
+	ReadTimeout           time.Duration
+	WriteTimeout          time.Duration
+	ForwardTimeout        time.Duration
+	HeartbeatInterval     time.Duration
+	InventoryInterval     time.Duration
+	MaxRetries            int
+	MaxMemoryMB           int64
+	MaxSnapshotItems      int
+	AllowLoopbackURL      bool
+	EnableEndpointAgent   bool
+	CollectProcesses      bool
+	CollectServices       bool
+	CollectSoftware       bool
+	CollectNetwork        bool
+	CollectSecurityStatus bool
+	EnableLinuxJournald   bool
+	EnableLinuxAuthLog    bool
+	EnableLinuxAuditd     bool
+	TLSCertFile           string
+	TLSKeyFile            string
+	TLSClientCAFile       string
+	BackendCAFile         string
 }
 
 // DefaultConfig returns safe Profile A defaults bound to localhost.
 func DefaultConfig() Config {
 	return Config{
-		ListenAddr:       "127.0.0.1:8090",
-		ForwardURL:       "http://127.0.0.1:8000/api/v1/security-events/ingest/batch",
-		SpoolDir:         "./data/go_spool",
-		MaxBodyBytes:     1 << 20, // 1 MiB
-		QueueCapacity:    4096,
-		WorkerCount:      4,
-		RateLimitPerMin:  600,
-		ReadTimeout:      5 * time.Second,
-		WriteTimeout:     10 * time.Second,
-		ForwardTimeout:   5 * time.Second,
-		MaxRetries:       3,
-		AllowLoopbackURL: true,
+		ListenAddr:            "127.0.0.1:8090",
+		ForwardURL:            "http://127.0.0.1:8000/api/v1/security-events/ingest/batch",
+		SpoolDir:              "./data/go_spool",
+		AgentVersion:          "2.1.0-go",
+		MaxBodyBytes:          1 << 20, // 1 MiB
+		QueueCapacity:         4096,
+		WorkerCount:           4,
+		RateLimitPerMin:       600,
+		ReadTimeout:           5 * time.Second,
+		WriteTimeout:          10 * time.Second,
+		ForwardTimeout:        5 * time.Second,
+		HeartbeatInterval:     30 * time.Second,
+		InventoryInterval:     5 * time.Minute,
+		MaxRetries:            3,
+		MaxMemoryMB:           256,
+		MaxSnapshotItems:      120,
+		AllowLoopbackURL:      true,
+		CollectProcesses:      true,
+		CollectServices:       true,
+		CollectSoftware:       true,
+		CollectNetwork:        true,
+		CollectSecurityStatus: true,
 	}
 }
 
-// Validate checks SSRF, token, and resource bounds.
+// Validate checks SSRF, token, TLS, and resource bounds.
 func (c Config) Validate() error {
 	if strings.TrimSpace(c.IngestToken) == "" || len(c.IngestToken) < 16 {
 		return errors.New("IngestToken must be at least 16 characters")
@@ -63,12 +102,41 @@ func (c Config) Validate() error {
 	if c.MaxRetries < 0 || c.MaxRetries > 20 {
 		return errors.New("MaxRetries must be between 0 and 20")
 	}
-	if c.ForwardURL != "" {
-		if err := ValidateForwardURL(c.ForwardURL, c.AllowLoopbackURL); err != nil {
-			return err
+	if c.MaxMemoryMB < 0 || c.MaxMemoryMB > 4096 {
+		return errors.New("MaxMemoryMB must be between 0 and 4096")
+	}
+	if c.MaxSnapshotItems <= 0 || c.MaxSnapshotItems > 500 {
+		return errors.New("MaxSnapshotItems must be between 1 and 500")
+	}
+	if (c.TLSCertFile != "" && c.TLSKeyFile == "") || (c.TLSCertFile == "" && c.TLSKeyFile != "") {
+		return errors.New("both TLSCertFile and TLSKeyFile must be set when TLS is enabled")
+	}
+	for _, rawURL := range []string{c.ForwardURL, c.EnrollURL, c.RotateURL, c.RegisterURL, c.HeartbeatURL, c.InventoryURL} {
+		if rawURL != "" {
+			if err := ValidateForwardURL(rawURL, c.AllowLoopbackURL); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+// ResolveBearerToken reads an explicitly configured non-symlink token file (<= 8 KiB)
+// so long-running collectors pick up rotated short-lived JWTs without disk-stored refresh secrets.
+func ResolveBearerToken(staticToken, tokenFile string) string {
+	cleaned := strings.TrimSpace(tokenFile)
+	if cleaned != "" {
+		cleanPath := filepath.Clean(cleaned)
+		if info, err := os.Lstat(cleanPath); err == nil && info.Mode().IsRegular() && info.Size() > 0 && info.Size() <= 8192 {
+			// #nosec G304 -- operator-configured regular token file <= 8 KiB
+			if raw, rErr := os.ReadFile(cleanPath); rErr == nil {
+				if tok := strings.TrimSpace(string(raw)); tok != "" {
+					return tok
+				}
+			}
+		}
+	}
+	return strings.TrimSpace(staticToken)
 }
 
 // ValidateForwardURL blocks SSRF targets (cloud metadata, credentials in URL, non-HTTP(S)).

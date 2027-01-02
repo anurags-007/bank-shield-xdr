@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Lock, Shield, Unlock, UserPlus } from "lucide-react";
+import { Ban, CheckCircle2, KeyRound, Lock, LogOut, RefreshCw, Shield, Unlock, UserPlus } from "lucide-react";
 import {
   DashboardPanel,
   DataTable,
   PageHeader,
   PermissionGuard,
-  SimulationIndicator,
+  RuntimeModeBadge,
   StatusBadge,
   type DataColumn,
 } from "../../components/soc";
@@ -27,7 +27,12 @@ export function AdminUsersView({ currentUser }: AdminUsersViewProps) {
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [selectedRole, setSelectedRole] = useState("soc_analyst_l1");
+  const [requireRotation, setRequireRotation] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
+  const [actionBanner, setActionBanner] = useState<string | null>(null);
+
+  const [resetTarget, setResetTarget] = useState<UserSummary | null>(null);
+  const [resetPasswordVal, setResetPasswordVal] = useState("");
 
   const usersQuery = useQuery({
     queryKey: ["users", 1],
@@ -43,11 +48,12 @@ export function AdminUsersView({ currentUser }: AdminUsersViewProps) {
 
   const createMutation = useMutation({
     mutationFn: api.createUser,
-    onSuccess: () => {
+    onSuccess: (created) => {
       setEmail("");
       setFullName("");
       setPassword("");
       setFormError(null);
+      setActionBanner(`Operator account created: ${created.email}`);
       qc.invalidateQueries({ queryKey: ["users"] });
       qc.invalidateQueries({ queryKey: ["system-health-deep"] });
     },
@@ -58,6 +64,48 @@ export function AdminUsersView({ currentUser }: AdminUsersViewProps) {
     mutationFn: ({ id, lock }: { id: string; lock: boolean }) =>
       lock ? api.lockUser(id) : api.unlockUser(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+
+  const activeMutation = useMutation({
+    mutationFn: ({ id, enable }: { id: string; enable: boolean }) =>
+      enable ? api.enableUser(id) : api.disableUser(id),
+    onSuccess: (u) => {
+      setActionBanner(`Account ${u.email} ${u.is_active ? "enabled" : "disabled"}.`);
+      qc.invalidateQueries({ queryKey: ["users"] });
+    },
+  });
+
+  const revokeSessionsMutation = useMutation({
+    mutationFn: (id: string) => api.revokeUserSessions(id),
+    onSuccess: (res) => {
+      setActionBanner(`Revoked ${res.sessions_revoked} active session(s).`);
+      qc.invalidateQueries({ queryKey: ["users"] });
+    },
+  });
+
+  const adminResetMutation = useMutation({
+    mutationFn: ({ id, pwd }: { id: string; pwd: string }) =>
+      api.adminResetPassword(id, pwd, true),
+    onSuccess: (u) => {
+      setActionBanner(
+        `Password reset for ${u.email}. Rotation required on next login and prior sessions revoked.`,
+      );
+      setResetTarget(null);
+      setResetPasswordVal("");
+      setFormError(null);
+      qc.invalidateQueries({ queryKey: ["users"] });
+    },
+    onError: (err: Error) => setFormError(err.message),
+  });
+
+  const legacyRotationMutation = useMutation({
+    mutationFn: api.enforceLegacySeededRotation,
+    onSuccess: (res) => {
+      setActionBanner(
+        `Flagged ${res.flagged_users} legacy seeded account(s) for rotation and revoked ${res.revoked_sessions} session(s).`,
+      );
+      qc.invalidateQueries({ queryKey: ["users"] });
+    },
   });
 
   if (!canReadUsers && !canReadRoles) {
@@ -76,6 +124,8 @@ export function AdminUsersView({ currentUser }: AdminUsersViewProps) {
       full_name: fullName,
       password,
       role_names: [selectedRole],
+      is_synthetic: false,
+      require_password_rotation: requireRotation,
     });
   }
 
@@ -91,7 +141,18 @@ export function AdminUsersView({ currentUser }: AdminUsersViewProps) {
     {
       key: "status",
       header: "Status",
-      render: (u) => <StatusBadge status={u.is_locked ? "BLOCKED" : "ACTIVE"} />,
+      render: (u) => (
+        <div className="flex flex-wrap items-center gap-1">
+          <StatusBadge
+            status={!u.is_active ? "REJECTED" : u.is_locked ? "BLOCKED" : "ACTIVE"}
+          />
+          {u.must_rotate_password && (
+            <span className="rounded border border-bs-high/40 bg-bs-high/10 px-1.5 py-0.5 font-mono text-[10px] text-bs-high">
+              ROTATE PWD
+            </span>
+          )}
+        </div>
+      ),
     },
     ...(canWriteUsers
       ? [
@@ -101,21 +162,52 @@ export function AdminUsersView({ currentUser }: AdminUsersViewProps) {
             align: "right" as const,
             render: (u: UserSummary) =>
               u.id !== currentUser.id ? (
-                <button
-                  type="button"
-                  onClick={() => lockMutation.mutate({ id: u.id, lock: !u.is_locked })}
-                  className="inline-flex items-center gap-1 rounded border border-bs-border bg-bs-elevated px-2 py-0.5 text-[11px] hover:bg-bs-hover"
-                >
-                  {u.is_locked ? (
-                    <>
-                      <Unlock className="w-3 h-3 text-bs-success" /> Unlock
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-3 h-3 text-bs-high" /> Lock
-                    </>
-                  )}
-                </button>
+                <div className="inline-flex flex-wrap items-center justify-end gap-1">
+                  <button
+                    type="button"
+                    onClick={() => lockMutation.mutate({ id: u.id, lock: !u.is_locked })}
+                    className="inline-flex items-center gap-1 rounded border border-bs-border bg-bs-elevated px-2 py-0.5 text-[11px] hover:bg-bs-hover"
+                  >
+                    {u.is_locked ? (
+                      <>
+                        <Unlock className="w-3 h-3 text-bs-success" /> Unlock
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3 h-3 text-bs-high" /> Lock
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => activeMutation.mutate({ id: u.id, enable: !u.is_active })}
+                    className="inline-flex items-center gap-1 rounded border border-bs-border bg-bs-elevated px-2 py-0.5 text-[11px] hover:bg-bs-hover"
+                  >
+                    {u.is_active ? (
+                      <>
+                        <Ban className="w-3 h-3 text-bs-critical" /> Disable
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-3 h-3 text-bs-success" /> Enable
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResetTarget(u)}
+                    className="inline-flex items-center gap-1 rounded border border-bs-border bg-bs-elevated px-2 py-0.5 text-[11px] hover:bg-bs-hover"
+                  >
+                    <KeyRound className="w-3 h-3 text-bs-accent" /> Reset Pwd
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => revokeSessionsMutation.mutate(u.id)}
+                    className="inline-flex items-center gap-1 rounded border border-bs-border bg-bs-elevated px-2 py-0.5 text-[11px] hover:bg-bs-hover"
+                  >
+                    <LogOut className="w-3 h-3 text-bs-secondary" /> Revoke
+                  </button>
+                </div>
               ) : null,
           },
         ]
@@ -126,13 +218,74 @@ export function AdminUsersView({ currentUser }: AdminUsersViewProps) {
     <div className="space-y-4">
       <PageHeader
         title="Administration — Identity & 12-Role RBAC"
-        subtitle="Least-privilege governance with server-side Maker/Checker separation of duties and automatic RBAC cache invalidation."
-        badge={<SimulationIndicator />}
+        subtitle="Individual operator credentials, server-side Maker/Checker separation of duties, MFA enforcement, and session lifecycle governance."
+        badge={<RuntimeModeBadge />}
+        actions={
+          canWriteUsers ? (
+            <button
+              type="button"
+              onClick={() => legacyRotationMutation.mutate()}
+              disabled={legacyRotationMutation.isPending}
+              className="inline-flex items-center gap-1.5 rounded border border-bs-high/40 bg-bs-high/10 px-3 py-1.5 text-xs font-medium text-bs-high hover:bg-bs-high/20"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Flag Legacy Seeded Passwords for Rotation
+            </button>
+          ) : undefined
+        }
       />
+
+      {actionBanner && (
+        <div className="rounded border border-bs-accent/40 bg-bs-accent/10 px-3 py-2 text-xs text-bs-primary">
+          {actionBanner}
+        </div>
+      )}
+
+      {canWriteUsers && resetTarget && (
+        <DashboardPanel
+          title={`Reset Password — ${resetTarget.email}`}
+          subtitle="Revokes all active sessions for the user and marks the account for rotation on next sign-in."
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              adminResetMutation.mutate({ id: resetTarget.id, pwd: resetPasswordVal });
+            }}
+            className="flex flex-wrap items-center gap-2 text-xs"
+          >
+            <input
+              type="password"
+              required
+              minLength={12}
+              placeholder="New temporary password (min 12 chars)"
+              value={resetPasswordVal}
+              onChange={(e) => setResetPasswordVal(e.target.value)}
+              className="flex-1 min-w-[240px] rounded border border-bs-border bg-bs-elevated px-3 py-1.5 font-mono text-bs-primary"
+            />
+            <button
+              type="submit"
+              disabled={adminResetMutation.isPending}
+              className="rounded bg-bs-accent hover:opacity-90 px-4 py-1.5 font-semibold text-white"
+            >
+              Apply Reset
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResetTarget(null);
+                setResetPasswordVal("");
+              }}
+              className="rounded border border-bs-border bg-bs-elevated px-3 py-1.5 text-bs-secondary"
+            >
+              Cancel
+            </button>
+          </form>
+        </DashboardPanel>
+      )}
 
       {canWriteUsers && (
         <DashboardPanel
-          title="Create Synthetic Lab User"
+          title="Create Individual Operator Account"
           headerActions={<UserPlus className="w-4 h-4 text-bs-accent" />}
         >
           <form onSubmit={handleCreate} className="space-y-3 text-xs">
@@ -157,7 +310,7 @@ export function AdminUsersView({ currentUser }: AdminUsersViewProps) {
                 type="password"
                 required
                 minLength={12}
-                placeholder="Min 12 chars password"
+                placeholder="Strong password (min 12 chars)"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="rounded border border-bs-border bg-bs-elevated px-3 py-1.5 font-mono text-bs-primary"
@@ -174,21 +327,31 @@ export function AdminUsersView({ currentUser }: AdminUsersViewProps) {
                 ))}
               </select>
             </div>
+            <label className="inline-flex items-center gap-2 text-xs text-bs-secondary">
+              <input
+                type="checkbox"
+                checked={requireRotation}
+                onChange={(e) => setRequireRotation(e.target.checked)}
+              />
+              Require operator password rotation on first login
+            </label>
             {formError && <p className="text-xs text-bs-critical">{formError}</p>}
-            <button
-              type="submit"
-              disabled={createMutation.isPending}
-              className="rounded bg-bs-accent hover:opacity-90 px-4 py-1.5 font-semibold text-white"
-            >
-              {createMutation.isPending ? "Creating..." : "Create User"}
-            </button>
+            <div>
+              <button
+                type="submit"
+                disabled={createMutation.isPending}
+                className="rounded bg-bs-accent hover:opacity-90 px-4 py-1.5 font-semibold text-white"
+              >
+                {createMutation.isPending ? "Creating..." : "Create Operator"}
+              </button>
+            </div>
           </form>
         </DashboardPanel>
       )}
 
       {canReadUsers && (
         <DashboardPanel
-          title={`Registered Lab Accounts (${usersQuery.data?.total ?? 0})`}
+          title={`Registered Operator Accounts (${usersQuery.data?.total ?? 0})`}
           noPadding
         >
           <DataTable

@@ -222,13 +222,13 @@ def test_full_13_stage_application_recovery_drill_and_84_siem_rules(
     assert dj["complete_application_rto_seconds"] >= dj["db_restore_only_seconds"]
     assert len(dj["stages_ms"]) == 13
 
-    # All 84 enabled SIEM detection rules evaluate deterministically on negative baseline
+    # All 100 enabled SIEM detection rules evaluate deterministically on negative baseline
     rules = (
         db_session.execute(select(DetectionRule).where(DetectionRule.is_enabled.is_(True)))
         .scalars()
         .all()
     )
-    assert len(rules) == 84
+    assert len(rules) >= 100
     benign_event = {
         "event_action": "HEALTH_PING",
         "event_category": "SYSTEM",

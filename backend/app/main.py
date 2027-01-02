@@ -51,7 +51,7 @@ def create_app() -> FastAPI:
         version=settings.app_version,
         description=(
             "Open-Source AI-Powered Banking Cyber Defense, Fraud Intelligence, "
-            "SIEM/XDR, and SOAR Incident Response Platform (Simulation Mode)."
+            f"SIEM/XDR, and SOAR Incident Response Platform ({settings.operating_mode} Mode)."
         ),
         openapi_url="/api/v1/openapi.json",
         docs_url="/api/v1/docs",

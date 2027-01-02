@@ -1,0 +1,171 @@
+{
+  "generated_at_utc": "2027-01-01T07:11:00.781077+00:00",
+  "status": "LIVE_VERIFIED",
+  "operating_mode": "LIVE",
+  "measured_duration_seconds": 128.8,
+  "bootstrap_and_agent_enrollment": {
+    "loopback_bootstrap_completed": true,
+    "agent_enrolled_via_single_use_token": true,
+    "credential_persisted": true
+  },
+  "queue_backpressure_saturation": {
+    "configured_queue_capacity": 16,
+    "concurrent_burst_requests": 400,
+    "accepted_202": 400,
+    "rejected_backpressure_429_503": 0,
+    "spool_pending_peak_during_outage": 0,
+    "spool_pending_after_drain": 0
+  },
+  "cpu_sampling_fixed_cache": {
+    "sample_count": 15,
+    "backend_cpu_pct_nonzero_samples": 14,
+    "backend_cpu_pct_min_max": [
+      0.0,
+      16.7
+    ],
+    "collector_cpu_pct_nonzero_samples": 14,
+    "collector_cpu_pct_min_max": [
+      0.0,
+      3.5
+    ]
+  },
+  "ledger_balanced": true,
+  "ledger_delta_paise": 0,
+  "samples": [
+    {
+      "elapsed_sec": 10.2,
+      "backend_tree_rss_mb": 380.09,
+      "backend_tree_cpu_pct": 0.0,
+      "collector_rss_mb": 59.23,
+      "collector_cpu_pct": 3.5,
+      "total_events": 12,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 20.4,
+      "backend_tree_rss_mb": 381.08,
+      "backend_tree_cpu_pct": 15.1,
+      "collector_rss_mb": 59.3,
+      "collector_cpu_pct": 0.2,
+      "total_events": 17,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 30.2,
+      "backend_tree_rss_mb": 381.16,
+      "backend_tree_cpu_pct": 16.7,
+      "collector_rss_mb": 59.36,
+      "collector_cpu_pct": 1.1,
+      "total_events": 22,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 40.2,
+      "backend_tree_rss_mb": 381.2,
+      "backend_tree_cpu_pct": 14.0,
+      "collector_rss_mb": 59.7,
+      "collector_cpu_pct": 0.3,
+      "total_events": 27,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 50.2,
+      "backend_tree_rss_mb": 381.33,
+      "backend_tree_cpu_pct": 13.8,
+      "collector_rss_mb": 59.35,
+      "collector_cpu_pct": 0.2,
+      "total_events": 32,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 60.0,
+      "backend_tree_rss_mb": 381.52,
+      "backend_tree_cpu_pct": 15.1,
+      "collector_rss_mb": 59.8,
+      "collector_cpu_pct": 0.3,
+      "total_events": 37,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 68.3,
+      "backend_tree_rss_mb": 381.71,
+      "backend_tree_cpu_pct": 13.6,
+      "collector_rss_mb": 59.5,
+      "collector_cpu_pct": 0.4,
+      "total_events": 42,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 75.8,
+      "backend_tree_rss_mb": 381.74,
+      "backend_tree_cpu_pct": 11.4,
+      "collector_rss_mb": 59.38,
+      "collector_cpu_pct": 0.4,
+      "total_events": 47,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 83.3,
+      "backend_tree_rss_mb": 381.76,
+      "backend_tree_cpu_pct": 12.0,
+      "collector_rss_mb": 59.83,
+      "collector_cpu_pct": 0.4,
+      "total_events": 52,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 90.8,
+      "backend_tree_rss_mb": 383.24,
+      "backend_tree_cpu_pct": 12.4,
+      "collector_rss_mb": 59.65,
+      "collector_cpu_pct": 0.4,
+      "total_events": 57,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 98.3,
+      "backend_tree_rss_mb": 383.9,
+      "backend_tree_cpu_pct": 11.2,
+      "collector_rss_mb": 59.47,
+      "collector_cpu_pct": 0.2,
+      "total_events": 62,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 105.9,
+      "backend_tree_rss_mb": 383.95,
+      "backend_tree_cpu_pct": 11.9,
+      "collector_rss_mb": 59.63,
+      "collector_cpu_pct": 0.4,
+      "total_events": 67,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 113.4,
+      "backend_tree_rss_mb": 384.18,
+      "backend_tree_cpu_pct": 11.5,
+      "collector_rss_mb": 59.91,
+      "collector_cpu_pct": 0.2,
+      "total_events": 72,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 121.0,
+      "backend_tree_rss_mb": 384.4,
+      "backend_tree_cpu_pct": 11.6,
+      "collector_rss_mb": 59.95,
+      "collector_cpu_pct": 0.4,
+      "total_events": 77,
+      "spool_pending": 0
+    },
+    {
+      "elapsed_sec": 128.5,
+      "backend_tree_rss_mb": 384.76,
+      "backend_tree_cpu_pct": 10.7,
+      "collector_rss_mb": 60.04,
+      "collector_cpu_pct": 0.0,
+      "total_events": 82,
+      "spool_pending": 0
+    }
+  ]
+}

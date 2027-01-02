@@ -49,6 +49,16 @@ export function DetectionRulesView({ currentUser }: Props) {
     enabled: canRead,
   });
 
+  const analyticsQ = useQuery({
+    queryKey: ["detection-rule-analytics"],
+    queryFn: api.getDetectionRuleAnalytics,
+    enabled: canRead,
+  });
+
+  const analyticsByCode = new Map(
+    (analyticsQ.data?.analytics ?? []).map((a) => [a.rule_code, a]),
+  );
+
   const toggleMut = useMutation({
     mutationFn: ({ id, enable }: { id: string; enable: boolean }) =>
       api.toggleDetectionRule(id, enable),
@@ -123,6 +133,17 @@ export function DetectionRulesView({ currentUser }: Props) {
       header: "MITRE ATT&CK",
       mono: true,
       render: (r) => r.mitre_techniques.join(", ") || "—",
+    },
+    {
+      key: "analytics",
+      header: "Executions / Precision / FP",
+      mono: true,
+      render: (r) => {
+        const st = analyticsByCode.get(r.rule_code);
+        if (!st) return "—";
+        const prec = st.empirical_precision != null ? `${(st.empirical_precision * 100).toFixed(0)}%` : "unlabeled";
+        return `${st.executions}x · ${st.alerts_total} alerts · ${prec}`;
+      },
     },
     {
       key: "actions",
@@ -242,7 +263,15 @@ export function DetectionRulesView({ currentUser }: Props) {
             "INSIDER",
             "API",
             "NETWORK",
+            "ENDPOINT",
+            "FIM",
+            "MALWARE",
+            "CREDENTIAL_ACCESS",
+            "PRIVILEGE_ESCALATION",
+            "DNS",
+            "EXFILTRATION",
             "THREAT_INTEL",
+            "CUSTOM",
           ].map((c) => (
             <option key={c} value={c}>
               {c}

@@ -22,6 +22,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 os.environ.setdefault("APP_ENV", "testing")
+os.environ["OPERATING_MODE"] = "SIMULATION"
+os.environ["SIMULATION_MODE"] = "true"
 os.environ.setdefault("JWT_SECRET_KEY", "phase13-scenarios-ephemeral-key-32-chars-minimum")
 
 ROOT = Path(__file__).resolve().parents[1]

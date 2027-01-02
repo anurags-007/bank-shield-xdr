@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session
 from app.core.audit import record_audit_log
 from app.core.security import utc_now
 from app.forensics.vault_engine import (
-    VAULT_ROOT,
     build_incident_forensic_timeline,
     read_evidence_plaintext_bytes,
     resolve_safe_vault_path,
@@ -346,10 +345,7 @@ def build_evidence_export_package(
 
     pkg_code = f"PKG-{uuid.uuid4().hex[:8].upper()}"
     zip_key = f"pkg-{uuid.uuid4().hex}.zip"
-    zip_path = (VAULT_ROOT / zip_key).resolve()
-    VAULT_ROOT.mkdir(parents=True, exist_ok=True)
-    if not zip_path.is_relative_to(VAULT_ROOT):
-        raise ValueError("Unsafe export package path.")
+    zip_path = resolve_safe_vault_path(zip_key)
 
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         root_dir = "incident-evidence-package"

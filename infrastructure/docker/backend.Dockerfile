@@ -11,7 +11,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
-RUN chown -R bankshield:bankshield /app
+RUN mkdir -p /app/data/live /app/data/simulation /app/data/replay /app/data/test && \
+    chown -R bankshield:bankshield /app
 
 USER bankshield
 

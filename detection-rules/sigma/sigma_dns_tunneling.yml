@@ -1,0 +1,21 @@
+title: High-Entropy DNS Tunneling Anomaly
+id: BS-SIGMA-DNS-001
+status: test
+description: Detects Suricata or Zeek DNS tunneling events excluding health probe domains.
+author: BANK-SHIELD Detection Engineering
+level: high
+tags:
+  - attack.command_and_control
+  - attack.t1071.004
+logsource:
+  category: network
+detection:
+  selection:
+    source_type:
+      - suricata_eve
+      - zeek_json
+      - dns_log
+    event_type: DNS_TUNNELING_DETECTED
+  filter_local:
+    summary|endswith: .internal.health
+  condition: selection and not filter_local

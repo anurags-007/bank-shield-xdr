@@ -129,6 +129,70 @@ def compute_merkle_root_rust(leaves: list[str]) -> str | None:
         return None
 
 
+def normalize_events_batch_rust(
+    events: list[dict[str, Any]], *, default_source_name: str, default_ts_iso: str
+) -> list[dict[str, Any]] | None:
+    """Normalize a batch of raw events via Rust ECS engine; returns None for fallback."""
+    if not is_rust_engine_active() or _rust_ext is None or not hasattr(
+        _rust_ext, "normalize_events_batch_json"
+    ):
+        return None
+    try:
+        out_json = _rust_ext.normalize_events_batch_json(
+            json.dumps(events), default_source_name, default_ts_iso
+        )
+        parsed = json.loads(out_json)
+        return parsed if isinstance(parsed, list) else None
+    except Exception as exc:
+        logger.warning("rust_normalize_fallback_to_python", error=sanitize_exception_message(exc))
+        return None
+
+
+def correlate_events_batch_rust(
+    events: list[dict[str, Any]], *, window_seconds: int = 1800
+) -> dict[str, Any] | None:
+    """Run bounded-memory sliding-window correlation in Rust; returns None if unavailable."""
+    if not is_rust_engine_active() or _rust_ext is None or not hasattr(
+        _rust_ext, "correlate_events_batch_json"
+    ):
+        return None
+    try:
+        out_json = _rust_ext.correlate_events_batch_json(json.dumps(events), window_seconds)
+        parsed = json.loads(out_json)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception as exc:
+        logger.warning("rust_correlate_fallback_to_python", error=sanitize_exception_message(exc))
+        return None
+
+
+def verify_audit_chain_full_rust(entries: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Verify hash links + full canonical SHA-256 audit payloads in Rust."""
+    if not is_rust_engine_active() or _rust_ext is None or not hasattr(
+        _rust_ext, "verify_audit_chain_full_json"
+    ):
+        return None
+    try:
+        out_json = _rust_ext.verify_audit_chain_full_json(json.dumps(entries))
+        parsed = json.loads(out_json)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception as exc:
+        logger.warning("rust_audit_verify_fallback", error=sanitize_exception_message(exc))
+        return None
+
+
+def sha256_file_rust(file_path: str, *, max_bytes: int = 64 * 1024 * 1024) -> str | None:
+    """Stream-hash a file via Rust without loading whole contents in Python memory."""
+    if not is_rust_engine_active() or _rust_ext is None or not hasattr(
+        _rust_ext, "sha256_file_hex"
+    ):
+        return None
+    try:
+        return str(_rust_ext.sha256_file_hex(file_path, max_bytes))
+    except Exception as exc:
+        logger.warning("rust_sha256_file_fallback", error=sanitize_exception_message(exc))
+        return None
+
+
 def verify_ed25519_sig_rust(pub_pem: str, message: bytes, sig_b64: str) -> bool | None:
     """Verify Ed25519 signature in Rust; returns None if unavailable."""
     if not is_rust_engine_active() or _rust_ext is None:

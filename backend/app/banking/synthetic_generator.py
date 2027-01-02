@@ -78,6 +78,9 @@ def generate_synthetic_dataset(
     correlation_id: str = "synthetic-gen",
 ) -> dict:
     """Generate a reproducible, ledger-consistent synthetic banking & cyber event dataset."""
+    from app.core.config import get_settings
+
+    get_settings().assert_synthetic_allowed("Synthetic dataset generation")
     if profile_name not in PROFILES:
         raise ValueError(f"Unknown profile '{profile_name}'. Choose from {list(PROFILES)}.")
 

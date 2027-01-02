@@ -4,7 +4,6 @@ package winlog
 
 import (
 	"context"
-	"encoding/xml"
 	"errors"
 	"os/exec"
 	"strconv"
@@ -14,31 +13,37 @@ import (
 	"github.com/anurags-007/bank-shield-xdr/services/go-telemetry/internal/telemetry"
 )
 
-var allowedChannels = map[string]bool{
-	"Application": true,
-	"System":      true,
-	"Security":    true,
-	"Microsoft-Windows-Windows Defender/Operational": true,
-	"Microsoft-Windows-PowerShell/Operational":       true,
+// ProbeChannel checks read-only accessibility of an authorized Windows Event Log channel.
+func ProbeChannel(ctx context.Context, channel string) telemetry.ChannelStatus {
+	if !allowedChannels[channel] {
+		return telemetry.ChannelStatus{Channel: channel, Status: "UNAUTHORIZED"}
+	}
+	qCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	// #nosec G204 -- channel is strictly allowlisted above and args are fixed
+	out, err := exec.CommandContext(qCtx, "wevtutil.exe", "qe", channel, "/c:1", "/rd:true", "/f:xml").CombinedOutput()
+	if err == nil {
+		return telemetry.ChannelStatus{Channel: channel, Status: "AVAILABLE"}
+	}
+	low := strings.ToLower(string(out) + " " + err.Error())
+	switch {
+	case strings.Contains(low, "access is denied"):
+		return telemetry.ChannelStatus{Channel: channel, Status: "ACCESS_DENIED", Detail: "Requires Event Log Readers or local admin permission"}
+	case strings.Contains(low, "could not be found") || strings.Contains(low, "15007"):
+		return telemetry.ChannelStatus{Channel: channel, Status: "NOT_INSTALLED", Detail: "Channel not registered on host"}
+	default:
+		return telemetry.ChannelStatus{Channel: channel, Status: "ERROR", Detail: telemetry.SanitizeText(err.Error(), 120)}
+	}
 }
 
-type xmlEvents struct {
-	Events []xmlEvent `xml:"Event"`
-}
-
-type xmlEvent struct {
-	System struct {
-		Provider struct {
-			Name string `xml:"Name,attr"`
-		} `xml:"Provider"`
-		EventID     int    `xml:"EventID"`
-		Level       int    `xml:"Level"`
-		EventRecord int64  `xml:"EventRecordID"`
-		Computer    string `xml:"Computer"`
-		TimeCreated struct {
-			SystemTime string `xml:"SystemTime,attr"`
-		} `xml:"TimeCreated"`
-	} `xml:"System"`
+// ProbeAllowedChannels returns read-only status across all Windows channels without modifying audit policies.
+func ProbeAllowedChannels(ctx context.Context) []telemetry.ChannelStatus {
+	chs := DefaultProbeChannels()
+	out := make([]telemetry.ChannelStatus, 0, len(chs))
+	for _, ch := range chs {
+		out = append(out, ProbeChannel(ctx, ch))
+	}
+	return out
 }
 
 // ReadChannelEvents queries up to maxCount recent events from an authorized Windows Event Log channel.
@@ -67,57 +72,5 @@ func ReadChannelEvents(ctx context.Context, channel string, minRecordID int64, m
 	if err != nil {
 		return nil, minRecordID, err
 	}
-	wrapped := "<Events>" + strings.TrimSpace(string(out)) + "</Events>"
-	var parsed xmlEvents
-	if err := xml.Unmarshal([]byte(wrapped), &parsed); err != nil {
-		return nil, minRecordID, err
-	}
-
-	var result []telemetry.Event
-	maxSeen := minRecordID
-	if len(parsed.Events) > 0 {
-		newest := parsed.Events[0].System.EventRecord
-		// Handle Windows Event Log clear/rollover where record IDs reset below checkpoint
-		if newest < minRecordID {
-			minRecordID = 0
-			maxSeen = 0
-		}
-	}
-	for _, ev := range parsed.Events {
-		if ev.System.EventRecord <= minRecordID {
-			continue
-		}
-		if ev.System.EventRecord > maxSeen {
-			maxSeen = ev.System.EventRecord
-		}
-		sev := "INFO"
-		switch ev.System.Level {
-		case 1:
-			sev = "CRITICAL"
-		case 2:
-			sev = "HIGH"
-		case 3:
-			sev = "MEDIUM"
-		}
-		te := telemetry.Event{
-			EventID:       "win-" + strings.ToLower(channel) + "-" + strconv.FormatInt(ev.System.EventRecord, 10),
-			SchemaVersion: telemetry.SchemaVersion,
-			SourceType:    "windows_event_log",
-			SourceName:    channel,
-			EventType:     "WIN_EVT_" + strconv.Itoa(ev.System.EventID),
-			Severity:      sev,
-			TimestampUTC:  ev.System.TimeCreated.SystemTime,
-			Summary:       telemetry.SanitizeText(ev.System.Provider.Name+" EventID="+strconv.Itoa(ev.System.EventID), 255),
-			Metadata: map[string]any{
-				"channel":         channel,
-				"event_id":        ev.System.EventID,
-				"event_record_id": ev.System.EventRecord,
-				"host_redacted":   true,
-				"provider":        telemetry.SanitizeText(ev.System.Provider.Name, 120),
-			},
-		}
-		te.NormalizeAndRedact()
-		result = append(result, te)
-	}
-	return result, maxSeen, nil
+	return ParseChannelXML(channel, out, minRecordID)
 }

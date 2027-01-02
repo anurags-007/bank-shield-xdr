@@ -213,10 +213,23 @@ class SecurityEventOut(BaseModel):
     customer_id: str | None
     bank_account_id: str | None
     transaction_id: str | None
+    device_id: str | None = None
     ip_address: str
+    destination_ip: str | None = None
+    employee_id: str | None = None
+    session_id: str | None = None
+    hostname: str | None = None
+    process_name: str | None = None
+    rule_id: str | None = None
     correlation_id: str
     summary: str
     metadata: dict[str, Any]
+    source_type: str = "banking_app"
+    source_name: str = "bankshield-core"
+    event_action: str | None = None
+    event_outcome: str | None = None
+    ingestion_timestamp: datetime | None = None
+    raw_event_reference: str | None = None
     is_synthetic: bool
     synthetic_label: str | None
     occurred_at: datetime

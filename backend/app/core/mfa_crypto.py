@@ -27,7 +27,6 @@ from app.core.kms import (
     wrap_dek_material,
 )
 from app.models.enterprise_grc import EncryptionKeyVersion, SecretMetadata
-from app.models.iam import User
 
 MFA_KEY_PURPOSE = "MFA_SECRET_AES_GCM"
 _SAFE_KEY_ID_RE = re.compile(r"^KEY-[A-Z0-9_-]{4,40}$")
@@ -139,6 +138,10 @@ def decrypt_mfa_secret(
     correlation_id: str = "system",
 ) -> str:
     """Decrypt and authenticate an encrypted MFA secret; never falls back to plaintext."""
+    resolved_actor_id = actor_user_id
+    if resolved_actor_id is None and user_id and user_id != "bootstrap-pending":
+        resolved_actor_id = user_id
+
     if not stored_value or not is_encrypted_mfa_secret(stored_value):
         record_key_audit(
             db,
@@ -146,7 +149,7 @@ def decrypt_mfa_secret(
             key_id="MFA_PLAINTEXT_REJECTED",
             purpose=MFA_KEY_PURPOSE,
             outcome="DENIED",
-            actor_user_id=actor_user_id or user_id,
+            actor_user_id=resolved_actor_id,
             actor_email=actor_email,
             correlation_id=correlation_id,
             details={"reason": "plaintext_or_missing_mfa_envelope"},
@@ -161,7 +164,7 @@ def decrypt_mfa_secret(
             key_id="MFA_MALFORMED_ENVELOPE",
             purpose=MFA_KEY_PURPOSE,
             outcome="DENIED",
-            actor_user_id=actor_user_id or user_id,
+            actor_user_id=resolved_actor_id,
             actor_email=actor_email,
             correlation_id=correlation_id,
             details={"reason": "malformed_mfa_envelope"},
@@ -182,7 +185,7 @@ def decrypt_mfa_secret(
             key_id=safe_key_id,
             purpose=MFA_KEY_PURPOSE,
             outcome="DENIED",
-            actor_user_id=actor_user_id or user_id,
+            actor_user_id=resolved_actor_id,
             actor_email=actor_email,
             correlation_id=correlation_id,
             details={"reason": "key_missing_or_revoked"},
@@ -196,7 +199,7 @@ def decrypt_mfa_secret(
         key_id=db_key_id,
         purpose=MFA_KEY_PURPOSE,
         version=key_row.version,
-        actor_user_id=actor_user_id or user_id,
+        actor_user_id=resolved_actor_id,
         actor_email=actor_email,
         correlation_id=correlation_id,
         audit_access=True,
@@ -213,7 +216,7 @@ def decrypt_mfa_secret(
             key_id=db_key_id,
             purpose=MFA_KEY_PURPOSE,
             outcome="DENIED",
-            actor_user_id=actor_user_id or user_id,
+            actor_user_id=resolved_actor_id,
             actor_email=actor_email,
             correlation_id=correlation_id,
             details={"reason": "mfa_ciphertext_tampered_or_wrong_user"},
@@ -251,28 +254,38 @@ def migrate_legacy_unwrapped_deks(db: Session) -> dict[str, int]:
 
 
 def migrate_plaintext_mfa_secrets(db: Session) -> dict[str, Any]:
-    """Idempotently encrypt all legacy plaintext User.mfa_secret rows and verify decryption."""
-    users = db.execute(select(User).where(User.mfa_secret.is_not(None))).scalars().all()
+    """Idempotently encrypt all legacy plaintext User.mfa_secret rows and verify decryption.
+
+    Uses SQLAlchemy Core table columns so this migration helper remains safe across later revisions
+    that add columns to `users` (for example 0018).
+    """
+    from sqlalchemy import column, table
+
+    users_tbl = table("users", column("id"), column("mfa_secret"))
+    rows = db.execute(
+        select(users_tbl.c.id, users_tbl.c.mfa_secret).where(users_tbl.c.mfa_secret.is_not(None))
+    ).all()
     migrated = 0
     already_encrypted = 0
     verified = 0
-    for user in users:
-        val = user.mfa_secret
+    for uid, val in rows:
         if not val:
             continue
         if is_encrypted_mfa_secret(val):
             already_encrypted += 1
             # Verify existing encrypted secret can still be decrypted
-            decrypt_mfa_secret(db, user_id=user.id, stored_value=val, actor_email="migration")
+            decrypt_mfa_secret(db, user_id=uid, stored_value=val, actor_email="migration")
             verified += 1
             continue
         enc = encrypt_mfa_secret(
-            db, user_id=user.id, plaintext_secret=val, actor_email="migration"
+            db, user_id=uid, plaintext_secret=val, actor_user_id=uid, actor_email="migration"
         )
-        dec = decrypt_mfa_secret(db, user_id=user.id, stored_value=enc, actor_email="migration")
+        dec = decrypt_mfa_secret(
+            db, user_id=uid, stored_value=enc, actor_user_id=uid, actor_email="migration"
+        )
         if dec != val:
-            raise ValueError(f"MFA migration round-trip verification failed for user {user.id}.")
-        user.mfa_secret = enc
+            raise ValueError(f"MFA migration round-trip verification failed for user {uid}.")
+        db.execute(users_tbl.update().where(users_tbl.c.id == uid).values(mfa_secret=enc))
         migrated += 1
         verified += 1
     db.flush()

@@ -236,3 +236,64 @@ func TestGoConfigRetryValidationCGNATAndRecoveryRace(t *testing.T) {
 		t.Fatalf("expected persisted checkpoint after recovery, got id=%q cnt=%d err=%v", lastID, cnt, chkErr)
 	}
 }
+
+type blockingForwarder struct {
+	unblock chan struct{}
+}
+
+func (b *blockingForwarder) Forward(ctx context.Context, _ telemetry.Event) error {
+	select {
+	case <-b.unblock:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestDefaultQueueCapacity4096Backpressure(t *testing.T) {
+	cfg := config.DefaultConfig()
+	if cfg.QueueCapacity != 4096 {
+		t.Fatalf("expected default QueueCapacity 4096, got %d", cfg.QueueCapacity)
+	}
+	cfg.IngestToken = "test-ingest-token-at-least-16-chars"
+	cfg.SpoolDir = t.TempDir()
+	cfg.RateLimitPerMin = 10000
+	cfg.WorkerCount = 1
+
+	sp, err := spool.NewDurableSpool(cfg.SpoolDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fwd := &blockingForwarder{unblock: make(chan struct{})}
+	srv, err := NewServer(cfg, sp, fwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	srv.StartWorkers(ctx)
+	defer func() {
+		close(fwd.unblock)
+		cancel()
+		srv.Shutdown()
+	}()
+
+	h := srv.Handler()
+	var accepted, throttled int
+	for i := 0; i < cfg.QueueCapacity+128; i++ {
+		payload := `{"event_id":"cap4096-` + time.Now().Format("150405") + `-` + string(rune('a'+(i%26))) + string(rune('a'+((i/26)%26))) + string(rune('a'+((i/676)%26))) + `","summary":"queue capacity saturation check"}`
+		req := httptest.NewRequest(http.MethodPost, "/ingest", strings.NewReader(payload))
+		req.RemoteAddr = "127.0.0.1:45000"
+		req.Header.Set("Authorization", "Bearer "+cfg.IngestToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		switch rec.Code {
+		case http.StatusAccepted:
+			accepted++
+		case http.StatusTooManyRequests, http.StatusServiceUnavailable:
+			throttled++
+		}
+	}
+	if accepted == 0 || throttled == 0 {
+		t.Fatalf("expected both accepted (>0) and backpressure-throttled (>0) over %d queue, got accepted=%d throttled=%d", cfg.QueueCapacity, accepted, throttled)
+	}
+}
