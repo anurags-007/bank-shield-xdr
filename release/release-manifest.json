@@ -1,23 +1,24 @@
 {
-  "release_version": "2.2.0-distributed-lab-rc.1",
+  "release_version": "2.2.0-distributed-lab-rc.1+deps.1",
+  "published_release_preserved": "v2.2.0-distributed-lab-rc.1",
   "baseline_stable_release": "v1.3.1-profile-a-lab",
   "prior_prerelease": "v2.1.0-live-lab-rc.1",
-  "source_branch": "feat/v2.2-distributed-platform",
-  "base_main_commit": "ad04d0ef66b7d376e0c848cd7a1ff963f84bb475",
+  "source_branch": "chore/v2.2-supply-chain-sync",
+  "base_main_commit": "5f75f6f898638c76ff190f875adcc274a34f365e",
   "alembic_head": "20270102_0019",
-  "scope_notice": "Laboratory & research platform only; Profile B distributed services (PostgreSQL 16 + RLS, Valkey 8, NATS JetStream, OpenSearch 2.18) verified via Ubuntu 24.04 CI / blocked locally on Docker-less Windows host.",
+  "scope_notice": "Post-dependency-modernization candidate manifest on main; published tags v1.3.1-profile-a-lab through v2.2.0-distributed-lab-rc.1 remain untouched.",
   "sbom": {
     "path": "release/sbom.cdx.json",
     "format": "CycloneDX-1.7-JSON",
-    "components_count": 383,
-    "sha256": "8125a2cd579ba33150f2a528d0a730ff4c3a9532de3cb18a38b19e2bd87ec9d0"
+    "components_count": 384,
+    "sha256": "e2d9bad8b09e1c84eaf11e373244b1ba9ca69db9566592628466cfbd5eac4201"
   },
   "verification_instructions": {
     "checksums_linux": "sha256sum -c release/SHA256SUMS.txt",
-    "checksums_windows": ".\\scripts\\verify-release.ps1",
+    "checksums_windows": ".\\\\scripts\\\\verify-release.ps1",
     "signature_check": "Verify release/release-manifest.json bytes against release/release-manifest.sig.json (Ed25519 public_key_pem + signature_b64)."
   },
-  "file_count": 189,
+  "file_count": 192,
   "files": [
     {
       "bytes": 1032,
@@ -25,9 +26,9 @@
       "sha256": "6bd8e9c7b182383d994c46b5171ea94972e7171a0bae91b9db4c8232d108498e"
     },
     {
-      "bytes": 17769,
+      "bytes": 18846,
       "path": ".github/workflows/devsecops.yml",
-      "sha256": "67c95508780dafe669039f67d7604b82b2ea8f37d33e5342cf9b801e3a761ba0"
+      "sha256": "98dac93321a9e201f4c5a0ff8b4d94c276c413c06c9a46b79ffa85e7c5056cd5"
     },
     {
       "bytes": 1727,
@@ -50,9 +51,9 @@
       "sha256": "c2a94aa7de49ee26dfd1cb16f556fe9baf90269c5f52d724a85d9c9804915857"
     },
     {
-      "bytes": 39575,
+      "bytes": 42638,
       "path": "CHANGELOG.md",
-      "sha256": "9a4515c6d2ec768a1d444025443b04b1afc54ea3df6c0c26e6ba3e60ebead590"
+      "sha256": "50c794b140d6c43eb5abb95e7509b855390471854a2f90eadf73f9768243f5ba"
     },
     {
       "bytes": 1574,
@@ -180,14 +181,14 @@
       "sha256": "67fa91640d637e6006566eb5e419625d33cedbdbe28e7845d36d0bdfd7c7adb3"
     },
     {
-      "bytes": 162,
+      "bytes": 163,
       "path": "backend/requirements-dev.txt",
-      "sha256": "f59ecde91da2ddb8dc79e52113ec1a3f9cb95cd9de7f71951672973ea7782075"
+      "sha256": "8b74456dc0f38d662b12b61299bde4b2d9b87f49610308ab92c97483aabf16ed"
     },
     {
-      "bytes": 543,
+      "bytes": 547,
       "path": "backend/requirements.txt",
-      "sha256": "222bdfceabad5ef7b52cb6ad7e8ee7734362cc8aef6d9d76232c887518107167"
+      "sha256": "248a33cf3fe52b7d436371f7daae84e0a573af9349aeb76823ee61d2bc185936"
     },
     {
       "bytes": 6763,
@@ -647,17 +648,17 @@
     {
       "bytes": 442,
       "path": "infrastructure/docker/frontend.Dockerfile",
-      "sha256": "6e2821b84d7e4bd157ab836f1051d0fabc726c7b08b0c58beea062cf4f4f4001"
+      "sha256": "f4ae8caa6af98d6826132aa4ea76ddb9f2390116ab0582536bce905d5f72c9b5"
     },
     {
       "bytes": 628,
       "path": "infrastructure/docker/gateway.Dockerfile",
-      "sha256": "2aff6fda0e7a8696ffb954329d328c09039d884866053b01e2b287c2390a3acf"
+      "sha256": "79b2d76370cdd48a92393384ba1e493fc00676e0eaa923983071a45252b11cfc"
     },
     {
-      "bytes": 662,
+      "bytes": 663,
       "path": "infrastructure/docker/worker.Dockerfile",
-      "sha256": "c9e8a493c75d96ad06dac4f5d10df1d3fc0dc012ae812bc707ce034352e28b9b"
+      "sha256": "211cd4cb1359fb96d4ff7c3e8701cb09ed75e41e6d2ea2399dca5cfd4d29f0de"
     },
     {
       "bytes": 827,
@@ -750,9 +751,14 @@
       "sha256": "192c738dd01492d299167d20f50afc99df8612e930433460797eabca10d5a55d"
     },
     {
-      "bytes": 250845,
+      "bytes": 33613,
+      "path": "release/release-manifest.json",
+      "sha256": "d0620115508f612f0057b87bdb5301c8f83846ae627c3f7fbd815df2db254047"
+    },
+    {
+      "bytes": 251170,
       "path": "release/sbom.cdx.json",
-      "sha256": "8125a2cd579ba33150f2a528d0a730ff4c3a9532de3cb18a38b19e2bd87ec9d0"
+      "sha256": "e2d9bad8b09e1c84eaf11e373244b1ba9ca69db9566592628466cfbd5eac4201"
     },
     {
       "bytes": 1154,
@@ -925,9 +931,19 @@
       "sha256": "5cf59cae3ace728fc95293d2ce60b61900ea8e18fe16b5b9cce79e8ba8775a59"
     },
     {
+      "bytes": 10109,
+      "path": "security/v2.2-supply-chain-upgrade-report.md",
+      "sha256": "c22fa3bc484110d5cdf537d318b60a103008bd0ba90b1f2c7604580adbfca24f"
+    },
+    {
       "bytes": 4897,
       "path": "services/go-telemetry/cmd/gateway/main.go",
       "sha256": "48c9faf3f95c706b5acdf2efc0e31f53c70b951bd6f24eb53ca03619e9dfa1b8"
+    },
+    {
+      "bytes": 998,
+      "path": "services/go-telemetry/go.sum",
+      "sha256": "ae24798cad2aeaf6f3a9ca28199ec8d01d93b69896620bcaa0dc349409864531"
     },
     {
       "bytes": 4488,

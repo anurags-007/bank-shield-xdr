@@ -72,16 +72,26 @@ updates:
           - "minor"
           - "patch"
     ignore:
-      # Temporary major exclusions: Tailwind v4 requires PostCSS split; Vite/plugin-react/TS7/Vitest5/jest-dom8 require coordinated major migration.
+      # Temporary major exclusions: Vite 8, Tailwind v4, React 19, TS 7, Vitest 5 & jest-dom 8 require coordinated migration (see Issue #52).
       - dependency-name: "tailwindcss"
         versions: [">= 4.0.0"]
       - dependency-name: "@vitejs/plugin-react"
         versions: [">= 5.0.0"]
+      - dependency-name: "vite"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       - dependency-name: "vitest"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@testing-library/jest-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "docker"
