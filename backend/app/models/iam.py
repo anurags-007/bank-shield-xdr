@@ -27,6 +27,20 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+class Organization(Base):
+    __tablename__ = "organizations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    slug: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="ACTIVE", nullable=False)
+    plan_tier: Mapped[str] = mapped_column(String(32), default="ENTERPRISE_LAB", nullable=False)
+    retention_days: Mapped[int] = mapped_column(Integer, default=90, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
@@ -34,6 +48,9 @@ class User(Base):
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    org_id: Mapped[str] = mapped_column(
+        String(36), default="default-org", index=True, nullable=False
+    )
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     full_name: Mapped[str] = mapped_column(String(150), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)

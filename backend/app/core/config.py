@@ -38,6 +38,21 @@ class Settings(BaseSettings):
     bootstrap_token_file: str = "./data/live/.bootstrap_setup_token"  # noqa: S105
     enforce_privileged_mfa_in_live: bool = True
 
+    # v2.2 Optional Distributed Enterprise Stack (Profile B; NOT_CONFIGURED by default in Profile A)
+    default_org_id: str = "default-org"
+    go_gateway_url: str = ""
+    rust_worker_url: str = ""
+    nats_url: str = ""
+    nats_stream_name: str = "BSX_EVENTS"
+    nats_dlq_stream_name: str = "BSX_DLQ"
+    nats_token: str = ""
+    opensearch_url: str = ""
+    opensearch_user: str = ""
+    opensearch_password: str = ""
+    opensearch_ca_cert: str = ""
+    opensearch_index_prefix: str = "bsx-events"
+    otel_exporter_otlp_endpoint: str = ""
+
     # JWT & Auth
     jwt_secret_key: str = Field(default_factory=_default_ephemeral_secret)
     jwt_algorithm: str = "HS256"

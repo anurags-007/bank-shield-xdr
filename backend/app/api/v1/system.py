@@ -22,6 +22,7 @@ from app.core.job_worker import (
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
 from app.core.security import utc_now
 from app.core.telemetry_buffer import get_telemetry_buffer_stats
+from app.core.tenant import resolve_effective_org_id
 from app.models.enterprise_grc import AsyncBackgroundJob
 from app.models.governance import AuditLog, SystemHealth
 from app.models.iam import LoginEvent, Role, User, UserSession
@@ -222,9 +223,18 @@ def list_audit_logs(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
     action: str | None = Query(default=None, max_length=100),
+    request: Request = None,  # type: ignore[assignment]
 ) -> dict:
-    stmt = select(AuditLog)
-    count_stmt = select(func.count(AuditLog.id))
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
+    stmt = select(AuditLog).where(AuditLog.org_id == org_id)
+    count_stmt = select(func.count(AuditLog.id)).where(AuditLog.org_id == org_id)
     if action:
         stmt = stmt.where(AuditLog.action.ilike(f"%{action}%"))
         count_stmt = count_stmt.where(AuditLog.action.ilike(f"%{action}%"))

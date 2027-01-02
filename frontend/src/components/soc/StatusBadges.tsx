@@ -51,6 +51,11 @@ const STATUS_STYLE: Record<string, string> = {
   REJECTED: "border-bs-critical/50 bg-bs-critical/15 text-bs-critical",
   REVERSED: "border-bs-high/50 bg-bs-high/15 text-bs-high",
   NOT_CONFIGURED: "border-bs-border bg-bs-elevated text-bs-muted",
+  OFFLINE: "border-bs-critical/50 bg-bs-critical/15 text-bs-critical",
+  LIVE: "border-bs-success/50 bg-bs-success/15 text-bs-success",
+  REPLAY: "border-bs-info/50 bg-bs-info/15 text-bs-info",
+  OPENSEARCH: "border-bs-success/50 bg-bs-success/15 text-bs-success",
+  LOCAL_SQL_FALLBACK: "border-bs-border bg-bs-elevated text-bs-secondary",
   NOT_CERTIFIED_LAB_ONLY: "border-bs-medium/50 bg-bs-medium/10 text-bs-medium",
 };
 

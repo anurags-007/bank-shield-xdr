@@ -15,8 +15,10 @@ use thiserror::Error;
 
 pub mod correlation;
 pub mod normalization;
+pub mod ocsf;
+pub mod worker;
 
-pub const ENGINE_VERSION: &str = "2.1.0-rust";
+pub const ENGINE_VERSION: &str = "2.2.0-rust";
 pub const MAX_REGEX_LEN: usize = 128;
 pub const MAX_REGEX_INPUT_LEN: usize = 1024;
 pub const MAX_REGEX_CACHE_SIZE: usize = 512;

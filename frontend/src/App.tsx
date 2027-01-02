@@ -146,6 +146,21 @@ const ObservabilityDrView = lazy(() =>
     default: m.ObservabilityDrView,
   })),
 );
+const DistributedPipelineView = lazy(() =>
+  import("./features/distributed/DistributedPipelineView").then((m) => ({
+    default: m.DistributedPipelineView,
+  })),
+);
+const LogExplorerView = lazy(() =>
+  import("./features/distributed/LogExplorerView").then((m) => ({
+    default: m.LogExplorerView,
+  })),
+);
+const OrganizationsView = lazy(() =>
+  import("./features/distributed/OrganizationsView").then((m) => ({
+    default: m.OrganizationsView,
+  })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -303,6 +318,12 @@ function AppShell() {
         return <ResponseApprovalsView currentUser={user} />;
       case "siem-events":
         return <SecurityEventsView />;
+      case "log-explorer":
+        return <LogExplorerView />;
+      case "distributed-pipeline":
+        return <DistributedPipelineView />;
+      case "organizations":
+        return <OrganizationsView currentUser={user} />;
       case "administration":
         return <AdminUsersView currentUser={user} />;
       case "digital-forensics":

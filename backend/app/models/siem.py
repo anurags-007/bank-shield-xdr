@@ -92,6 +92,9 @@ class DetectionRule(Base):
     __tablename__ = "detection_rules"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    org_id: Mapped[str] = mapped_column(
+        String(36), default="default-org", index=True, nullable=False
+    )
     rule_code: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
@@ -171,6 +174,9 @@ class SecurityAlert(Base):
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    org_id: Mapped[str] = mapped_column(
+        String(36), default="default-org", index=True, nullable=False
+    )
     alert_code: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
     rule_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("detection_rules.id", ondelete="SET NULL"), nullable=True
@@ -311,6 +317,9 @@ class ThreatIndicator(Base):
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    org_id: Mapped[str] = mapped_column(
+        String(36), default="default-org", index=True, nullable=False
+    )
     indicator_type: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
     indicator_value: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     threat_tag: Mapped[str] = mapped_column(String(64), nullable=False)

@@ -10,7 +10,10 @@ from app.core.security import canonical_sha256, utc_now
 SUPPORTED_SOURCE_TYPES = frozenset(
     {
         "banking_app",
+        "banking_audit",
         "auth_log",
+        "linux_auth",
+        "identity_provider",
         "transaction_engine",
         "maker_checker",
         "ledger_engine",
@@ -19,6 +22,7 @@ SUPPORTED_SOURCE_TYPES = frozenset(
         "api_gateway",
         "linux_auditd",
         "windows_event_log",
+        "sysmon",
         "wazuh_json",
         "suricata_eve",
         "zeek_json",
@@ -314,9 +318,14 @@ def normalize_event(
     }
     merged_meta = redact_sensitive_dict({**extra_meta, **metadata_raw})
 
+    org_id = sanitize_text(str(raw.get("org_id") or "default-org"), 64) or "default-org"
+    agent_id = (
+        sanitize_text(str(raw["agent_id"]), 64) if raw.get("agent_id") else None
+    )
     raw_hash = canonical_sha256(raw)
     dedup_hash = canonical_sha256(
         {
+            "org_id": org_id,
             "source_type": source_type,
             "source_name": source_name,
             "event_type": event_type,
@@ -329,8 +338,12 @@ def normalize_event(
         }
     )
 
-    return {
-        "schema_version": "2.0",
+    from app.siem.ocsf import enrich_normalized_with_ocsf
+
+    base_out = {
+        "schema_version": "2.2-ocsf",
+        "org_id": org_id,
+        "agent_id": agent_id,
         "event_type": event_type,
         "category": category,
         "severity": severity,
@@ -363,3 +376,4 @@ def normalize_event(
         "dedup_hash": dedup_hash,
         "raw_event_reference": f"sha256:{raw_hash}",
     }
+    return enrich_normalized_with_ocsf(base_out)

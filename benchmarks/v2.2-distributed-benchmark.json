@@ -1,0 +1,88 @@
+{
+  "schema_version": "2.2.0",
+  "generated_at_utc": "2027-01-02T07:54:12.297463+00:00",
+  "hardware": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "logical_cpus": 22,
+    "physical_ram_gb": 15.43
+  },
+  "isolated_rust_worker_benchmark": {
+    "events_10000": {
+      "total_events": 10000,
+      "rules_count": 100,
+      "elapsed_seconds": 0.689,
+      "throughput_eps": 14513.6,
+      "alerts_emitted": 100000,
+      "batch_latency": {
+        "p50_ms": 688.998,
+        "p95_ms": 688.998,
+        "p99_ms": 688.998,
+        "max_ms": 688.998
+      },
+      "process_rss_mb": 146.43
+    },
+    "events_100000": {
+      "total_events": 100000,
+      "rules_count": 100,
+      "elapsed_seconds": 1.4501,
+      "throughput_eps": 68962.9,
+      "alerts_emitted": 100000,
+      "batch_latency": {
+        "p50_ms": 77.191,
+        "p95_ms": 112.671,
+        "p99_ms": 112.671,
+        "max_ms": 726.568
+      },
+      "process_rss_mb": 67.46
+    },
+    "events_1000000": {
+      "total_events": 1000000,
+      "rules_count": 100,
+      "elapsed_seconds": 7.5921,
+      "throughput_eps": 131716.0,
+      "alerts_emitted": 100000,
+      "batch_latency": {
+        "p50_ms": 73.153,
+        "p95_ms": 78.83,
+        "p99_ms": 95.903,
+        "max_ms": 418.73
+      },
+      "process_rss_mb": 99.03
+    }
+  },
+  "end_to_end_gateway_and_soak": {
+    "soak_seconds_actual": 33.55,
+    "burst_batches": 40,
+    "events_accepted_via_gateway": 1014,
+    "events_deduped_idempotent": 0,
+    "gateway_to_queue_latency": {
+      "p50_ms": 418.816,
+      "p95_ms": 465.798,
+      "p99_ms": 468.211,
+      "max_ms": 477.206
+    },
+    "outage_http_status": 202,
+    "spooled_during_outage_metric_present": true,
+    "gateway_metrics_final": "# TYPE bsx_gateway_events_accepted_total counter\nbsx_gateway_events_accepted_total 1015\n# TYPE bsx_gateway_events_rejected_total counter\nbsx_gateway_events_rejected_total 0\n# TYPE bsx_gateway_events_deduplicated_total counter\nbsx_gateway_events_deduplicated_total 0\n# TYPE bsx_gateway_events_spooled_total counter\nbsx_gateway_events_spooled_total 51\n# TYPE bsx_gateway_events_dlq_total counter\nbsx_gateway_events_dlq_total 0\n# TYPE bsx_gateway_downstream_errors_total counter\nbsx_gateway_downstream_errors_total 12\n# TYPE bsx_gateway_queue_depth gauge\nbsx_gateway_queue_depth 0\n# TYPE bsx_gateway_ingest_latency_ms_count counter\nbsx_gateway_ingest_latency_ms_count 55\n# TYPE bsx_gateway_ingest_latency_ms_sum counter\nbsx_gateway_ingest_latency_ms_sum 16\n",
+    "backend_cpu_pct_min_max": [
+      0.0,
+      0.0
+    ],
+    "gateway_cpu_pct_min_max": [
+      0.0,
+      1.2
+    ],
+    "backend_rss_mb_min_max": [
+      4.22,
+      4.25
+    ],
+    "gateway_rss_mb_min_max": [
+      59.41,
+      59.53
+    ],
+    "ledger_http_status": 200,
+    "ledger_balanced": true,
+    "ledger_delta_paise": 0
+  },
+  "limitations_notes": "Executed natively on single Windows workstation (15.44 GB RAM) with Profile A SQLite WAL, live Go Gateway binary, Rust 2.2.0 engine, and FastAPI backend. Multi-node NATS JetStream and OpenSearch remain BLOCKED locally without Docker and are exercised in GitHub Actions Linux CI."
+}

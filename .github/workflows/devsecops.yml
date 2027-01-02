@@ -46,7 +46,7 @@ jobs:
           bandit -r app -q
           pip check
           pip-audit --vulnerability-service osv
-      - name: Verify clean-room database migrations (0001 -> 0018) & ledger parity
+      - name: Verify clean-room database migrations (0001 -> 0019) & ledger parity
         env:
           APP_ENV: testing
           OPERATING_MODE: LIVE
@@ -113,7 +113,7 @@ jobs:
           cd services/rust-security-engine
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
-          cargo test --locked -p bsx-core -p bsx-forensics
+          cargo test --locked -p bsx-core -p bsx-forensics -p bsx-worker
           if command -v cargo-audit >/dev/null 2>&1; then cargo audit; fi
           if command -v cargo-deny >/dev/null 2>&1; then cargo deny check; fi
 
@@ -123,10 +123,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup Go 1.24+
+      - name: Setup Go 1.26+
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version: "1.26"
           cache: false
       - name: Verify gofmt, go vet, and race-enabled tests
         run: |
@@ -135,6 +135,7 @@ jobs:
           go vet ./...
           go test -race ./...
           go build ./cmd/collector
+          go build ./cmd/gateway
 
   postgres-valkey-integration:
     name: Live PostgreSQL 16 & Valkey 8 Integration
@@ -165,6 +166,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Go 1.26+ for live NATS JetStream integration
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26"
+          cache: false
       - name: Setup Python 3.12
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -181,7 +187,7 @@ jobs:
           cd services/rust-security-engine
           maturin build --release -m crates/bsx-py/Cargo.toml
           pip install --force-reinstall target/wheels/*.whl
-      - name: Run Alembic (0001->0018), Seed, App-Level PG16 Concurrent Txns & Behavioral Valkey 8
+      - name: Run Alembic (0001->0019), PG16 RLS, App-Level Concurrent Txns, Valkey 8 & NATS JetStream
         env:
           APP_ENV: testing
           OPERATING_MODE: SIMULATION
@@ -189,12 +195,22 @@ jobs:
           DATABASE_URL: postgresql+psycopg://bankshield:ci_pg_password_not_prod@127.0.0.1:5432/bankshield_ci
           REDIS_URL: redis://127.0.0.1:6379/0
           VALKEY_URL: redis://127.0.0.1:6379/0
+          NATS_URL: nats://127.0.0.1:4222
+          BSX_TEST_NATS_URL: nats://127.0.0.1:4222
           JWT_SECRET_KEY: ci-ephemeral-signing-key-not-used-for-production-32
           BANKSHIELD_EPHEMERAL_TEST_KEYS: "true"
         run: |
-          cd backend
+          docker run -d --rm --name bsx-ci-nats -p 4222:4222 -p 8222:8222 nats:2.10-alpine -js -m 8222
+          trap "docker rm -f bsx-ci-nats >/dev/null 2>&1 || true" EXIT
+          for _ in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8222/healthz >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          cd services/go-telemetry
+          go test -race -v ./internal/broker/... ./internal/gateway/...
+          cd ../../backend
           alembic upgrade head
-          python -m pytest -q tests/test_phase2_endpoint_agents.py tests/test_phase4_fim.py tests/test_phase5_asset_vuln.py tests/test_phase6_detection_engineering.py tests/test_phase9_profile_b_valkey.py tests/test_phase10_security_audit_matrix.py tests/test_phase18_live_bootstrap_agents_isolation.py
+          python -m pytest -q tests/test_phase2_endpoint_agents.py tests/test_phase4_fim.py tests/test_phase5_asset_vuln.py tests/test_phase6_detection_engineering.py tests/test_phase9_profile_b_valkey.py tests/test_phase10_security_audit_matrix.py tests/test_phase18_live_bootstrap_agents_isolation.py tests/test_v22_distributed_platform.py
           python -c "
           import concurrent.futures, secrets, redis
           from fastapi.testclient import TestClient
@@ -230,6 +246,44 @@ jobs:
           assert len(keys) > 0, 'Expected middleware HTTP rate-limit key in Valkey 8'
           print('APP_PG16_CONCURRENT_AND_VALKEY8_OK')
           "
+
+  opensearch-live-integration:
+    name: Live OpenSearch 2.18 Integration
+    runs-on: ubuntu-24.04
+    services:
+      opensearch:
+        image: opensearchproject/opensearch:2.18.0
+        env:
+          discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: "true"
+          OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+        ports:
+          - 9200:9200
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9200/_cluster/health"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements*.txt
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run Live OpenSearch Indexing, Search & Outbox Recovery Verification
+        env:
+          APP_ENV: testing
+          BSX_TEST_OPENSEARCH_URL: http://127.0.0.1:9200
+          JWT_SECRET_KEY: ci-ephemeral-signing-key-not-used-for-production-32
+          BANKSHIELD_EPHEMERAL_TEST_KEYS: "true"
+        run: |
+          cd backend
+          python -m pytest -q tests/test_v22_distributed_platform.py -k test_live_opensearch_and_postgres_rls_when_configured
 
   semgrep-and-zap-ci:
     name: Semgrep SAST & OWASP ZAP Baseline (Linux Runner)

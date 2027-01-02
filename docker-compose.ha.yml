@@ -1,0 +1,52 @@
+# BANK-SHIELD XDR v2.2 High-Availability Profile B Overlay
+# Usage: docker compose -f docker-compose.yml -f docker-compose.ha.yml --profile enterprise-search --profile observability up -d
+# RPO target <= 60s (JetStream file store + PostgreSQL WAL); RTO target <= 15m (automated recovery scripts).
+services:
+  gateway-2:
+    build:
+      context: ./services/go-telemetry
+      dockerfile: ../../infrastructure/docker/gateway.Dockerfile
+    container_name: bankshield-go-gateway-2
+    restart: unless-stopped
+    environment:
+      BSX_GATEWAY_LISTEN_ADDR: "0.0.0.0:8091"
+      BSX_NATS_URL: "nats://nats:4222"
+      BSX_GATEWAY_SPOOL_DIR: "/app/data/go_gateway_spool"
+    depends_on:
+      nats:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8093:8091"
+    networks:
+      - bankshield_internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  worker-2:
+    build:
+      context: ./services/rust-security-engine
+      dockerfile: ../../infrastructure/docker/worker.Dockerfile
+    container_name: bankshield-rust-worker-2
+    restart: unless-stopped
+    environment:
+      BSX_WORKER_LISTEN_ADDR: "0.0.0.0:8092"
+      BSX_WORKER_ID: "bsx-worker-2"
+      BSX_WORKER_CHECKPOINT_FILE: "/app/data/worker2_checkpoint.json"
+    ports:
+      - "127.0.0.1:8094:8092"
+    networks:
+      - bankshield_internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 512M

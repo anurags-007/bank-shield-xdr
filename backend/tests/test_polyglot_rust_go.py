@@ -27,8 +27,8 @@ def test_rust_extension_loaded_and_versioned() -> None:
     info = get_rust_engine_info()
     assert info["available"] is True
     assert info["active"] is True
-    assert info["engine_version"] == "2.1.0-rust"
-    assert info["abi_version"] == 2
+    assert info["engine_version"] == "2.2.0-rust"
+    assert info["abi_version"] == 3
 
 
 def test_differential_all_seeded_siem_rules_and_operators(db_session: Session) -> None:

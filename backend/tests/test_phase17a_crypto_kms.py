@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -518,10 +519,7 @@ def test_alembic_0012_to_0013_populated_legacy_database(
 
     from app.core.kms import is_wrapped_dek
     from app.core.mfa_crypto import is_encrypted_mfa_secret
-    from app.enterprise.zero_trust_crypto_privacy import (
-        create_signed_audit_checkpoint,
-        verify_audit_checkpoint,
-    )
+    from app.enterprise.zero_trust_crypto_privacy import verify_audit_checkpoint
     from app.ledger.service import reconcile_ledger
 
     db_file = tmp_path / "legacy_0012.db"
@@ -542,47 +540,153 @@ def test_alembic_0012_to_0013_populated_legacy_database(
         eng = create_engine(db_url, future=True)
         sm = sessionmaker(bind=eng, autoflush=False, autocommit=False)
         with sm() as s:
+            import uuid
+
+            from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric import ed25519
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
             from sqlalchemy import column, table
 
-            seed_rbac_and_users(s, demo_password=TEST_DEMO_PASSWORD)
-            users_t = table(
-                "users", column("id"), column("email"), column("mfa_secret"), column("mfa_enabled")
-            )
-            adm_id = s.execute(
-                select(users_t.c.id).where(users_t.c.email == "soc.admin@bankshield.local")
-            ).scalar_one()
+            from app.core.security import hash_password, utc_now
+            from app.models.enterprise_grc import AuditCheckpoint
+
+            now = utc_now()
+            adm_id = str(uuid.uuid4())
             raw_totp = pyotp.random_base32()
+            users_t = table(
+                "users",
+                column("id"),
+                column("email"),
+                column("full_name"),
+                column("password_hash"),
+                column("is_active"),
+                column("is_locked"),
+                column("failed_login_attempts"),
+                column("mfa_secret"),
+                column("mfa_enabled"),
+                column("is_synthetic"),
+                column("created_at"),
+                column("updated_at"),
+            )
             s.execute(
-                users_t.update()
-                .where(users_t.c.id == adm_id)
-                .values(mfa_secret=raw_totp, mfa_enabled=True)
+                users_t.insert().values(
+                    id=adm_id,
+                    email="soc.admin@bankshield.local",
+                    full_name="Legacy 0012 Admin",
+                    password_hash=hash_password(TEST_DEMO_PASSWORD),
+                    is_active=True,
+                    is_locked=False,
+                    failed_login_attempts=0,
+                    mfa_secret=raw_totp,
+                    mfa_enabled=True,
+                    is_synthetic=True,
+                    created_at=now,
+                    updated_at=now,
+                )
             )
 
-            # Overwrite existing VAULT_AES_GCM DEK with legacy raw base64 (v1.3.1 format)
+            # Seed legacy unwrapped v1.3.1 VAULT_AES_GCM + AUDIT_SIGNING + AUDIT_ED25519 keys
             legacy_raw = os.urandom(32)
-            existing_vault = s.execute(
-                select(EncryptionKeyVersion).where(
-                    EncryptionKeyVersion.purpose == "VAULT_AES_GCM",
-                    EncryptionKeyVersion.status == "ACTIVE",
+            s.add(
+                EncryptionKeyVersion(
+                    key_id="VAULT-V1-LEGACY",
+                    purpose="VAULT_AES_GCM",
+                    algorithm="AES-256-GCM",
+                    version=1,
+                    status="ACTIVE",
+                    wrapped_key_b64=base64.b64encode(legacy_raw).decode("ascii"),
                 )
-            ).scalar_one()
-            existing_vault.wrapped_key_b64 = base64.b64encode(legacy_raw).decode("ascii")
-            chk = create_signed_audit_checkpoint(
-                s, actor_user_id=adm_id, actor_email="soc.admin@bankshield.local"
             )
+            wrap_key = os.urandom(32)
+            wrap_key_id = "AUDIT-SIGN-V1-LEGACY"
+            s.add(
+                EncryptionKeyVersion(
+                    key_id=wrap_key_id,
+                    purpose="AUDIT_SIGNING",
+                    algorithm="HMAC-SHA256",
+                    version=1,
+                    status="ACTIVE",
+                    wrapped_key_b64=base64.b64encode(wrap_key).decode("ascii"),
+                )
+            )
+            priv = ed25519.Ed25519PrivateKey.generate()
+            priv_pem = priv.private_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PrivateFormat.PKCS8,
+                encryption_algorithm=serialization.NoEncryption(),
+            )
+            pub_pem = (
+                priv.public_key()
+                .public_bytes(
+                    encoding=serialization.Encoding.PEM,
+                    format=serialization.PublicFormat.SubjectPublicKeyInfo,
+                )
+                .decode("ascii")
+            )
+            ed_key_id = f"KEY-ED25-V1-{uuid.uuid4().hex[:6].upper()}"
+            nonce = os.urandom(12)
+            enc_priv = AESGCM(wrap_key).encrypt(nonce, priv_pem, ed_key_id.encode("utf-8"))
+            envelope = json.dumps(
+                {
+                    "wrap_key_id": wrap_key_id,
+                    "nonce_b64": base64.b64encode(nonce).decode("ascii"),
+                    "enc_priv_b64": base64.b64encode(enc_priv).decode("ascii"),
+                    "pub_pem": pub_pem,
+                }
+            )
+            s.add(
+                EncryptionKeyVersion(
+                    key_id=ed_key_id,
+                    purpose="AUDIT_ED25519",
+                    algorithm="Ed25519",
+                    version=1,
+                    wrapped_key_b64=base64.b64encode(envelope.encode("utf-8")).decode("ascii"),
+                    status="ACTIVE",
+                )
+            )
+            code = f"CHK-{uuid.uuid4().hex[:8].upper()}"
+            manifest = {
+                "checkpoint_code": code,
+                "audit_count": 0,
+                "evidence_count": 0,
+                "merkle_root_sha256": "0" * 64,
+                "signing_key_id": ed_key_id,
+                "signature_algorithm": "Ed25519",
+                "generated_at": now.isoformat(),
+            }
+            raw_manifest = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode(
+                "utf-8"
+            )
+            ed_sig_b64 = base64.b64encode(priv.sign(raw_manifest)).decode("ascii")
+            chk = AuditCheckpoint(
+                checkpoint_code=code,
+                audit_count=0,
+                evidence_count=0,
+                merkle_root_sha256="0" * 64,
+                signature_hmac_sha256="0" * 64,
+                signature_algorithm="Ed25519",
+                signature_b64=ed_sig_b64,
+                public_key_pem=pub_pem,
+                signed_at=now,
+                signing_key_id=ed_key_id,
+                manifest_json=raw_manifest.decode("utf-8"),
+                created_by_user_id=adm_id,
+            )
+            s.add(chk)
+            s.flush()
             chk_id = chk.id
-            ed_key_id = chk.signing_key_id
             s.commit()
 
         # Upgrade 0012 -> 0013
         command.upgrade(cfg, "20261230_0013")
-        # Idempotent re-run
+        # Idempotent re-run through v2.2 head (0019)
         command.upgrade(cfg, "head")
 
         with sm() as s:
             adm2 = s.execute(
                 select(User).where(User.email == "soc.admin@bankshield.local")
             ).scalar_one()
+            assert adm2.org_id == "default-org"
             assert adm2.mfa_enabled is True
             assert is_encrypted_mfa_secret(adm2.mfa_secret)
             assert decrypt_mfa_secret(s, user_id=adm2.id, stored_value=adm2.mfa_secret) == raw_totp

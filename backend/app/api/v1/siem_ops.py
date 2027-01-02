@@ -23,6 +23,7 @@ from app.core.rbac import (
     require_permissions,
 )
 from app.core.security import decode_access_token, hash_token, utc_now
+from app.core.tenant import resolve_effective_org_id
 from app.models.iam import User, UserSession
 from app.models.siem import (
     DeadLetterEvent,
@@ -488,11 +489,24 @@ def test_integration(
 
 @router.get("/threat-intelligence/indicators")
 def list_threat_indicators(
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("siem:read"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> list[dict]:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
     rows = (
-        db.execute(select(ThreatIndicator).order_by(ThreatIndicator.last_seen_at.desc()))
+        db.execute(
+            select(ThreatIndicator)
+            .where(ThreatIndicator.org_id.in_(["default-org", org_id]))
+            .order_by(ThreatIndicator.last_seen_at.desc())
+        )
         .scalars()
         .all()
     )
@@ -514,9 +528,18 @@ def list_threat_indicators(
 @router.post("/threat-intelligence/indicators", status_code=status.HTTP_201_CREATED)
 def add_threat_indicator(
     payload: CreateIndicatorRequest,
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("siem:write"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
     existing = db.execute(
         select(ThreatIndicator).where(
             ThreatIndicator.indicator_type == payload.indicator_type,
@@ -527,6 +550,7 @@ def add_threat_indicator(
         raise HTTPException(status_code=409, detail="Indicator already exists.")
     now = utc_now()
     ind = ThreatIndicator(
+        org_id=org_id,
         indicator_type=payload.indicator_type,
         indicator_value=payload.indicator_value.strip(),
         threat_tag=payload.threat_tag.strip(),

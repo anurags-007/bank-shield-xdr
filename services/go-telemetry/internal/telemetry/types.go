@@ -23,11 +23,13 @@ var sensitiveKeys = []string{
 	"session_key", "sas_token", "cookie", "dsn",
 }
 
-// Event is the versioned telemetry envelope shared between Go, Rust, and Python.
+// Event is the versioned OCSF/ECS telemetry envelope shared across Go, Rust, and Python.
 type Event struct {
 	SchemaVersion string         `json:"schema_version"`
 	EventID       string         `json:"event_id"`
 	CorrelationID string         `json:"correlation_id"`
+	OrgID         string         `json:"org_id,omitempty"`
+	AgentID       string         `json:"agent_id,omitempty"`
 	SourceType    string         `json:"source_type"`
 	SourceName    string         `json:"source_name"`
 	EventType     string         `json:"event_type"`
@@ -45,6 +47,8 @@ func (e *Event) NormalizeAndRedact() {
 	if e.TimestampUTC == "" {
 		e.TimestampUTC = time.Now().UTC().Format(time.RFC3339Nano)
 	}
+	e.OrgID = SanitizeText(e.OrgID, 64)
+	e.AgentID = SanitizeText(e.AgentID, 64)
 	e.Summary = SanitizeText(e.Summary, 255)
 	e.SourceType = SanitizeText(e.SourceType, 48)
 	e.SourceName = SanitizeText(e.SourceName, 80)
@@ -64,6 +68,10 @@ func (e *Event) NormalizeAndRedact() {
 // ComputeDedupeID computes a deterministic SHA-256 event identifier for deduplication.
 func (e *Event) ComputeDedupeID() string {
 	h := sha256.New()
+	if e.OrgID != "" {
+		h.Write([]byte(e.OrgID))
+		h.Write([]byte("|"))
+	}
 	h.Write([]byte(e.SourceType))
 	h.Write([]byte("|"))
 	h.Write([]byte(e.EventType))

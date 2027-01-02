@@ -13,6 +13,7 @@ from app.core.audit import record_audit_log
 from app.core.database import get_db
 from app.core.events import emit_security_event
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
+from app.core.tenant import resolve_effective_org_id
 from app.models.siem import (
     DetectionRule,
     DetectionRuleExecution,
@@ -102,6 +103,7 @@ def _rule_out(db: Session, r: DetectionRule) -> dict:
 
 @router.get("")
 def list_detection_rules(
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("siem:read"))],
     db: Annotated[Session, Depends(get_db)],
     category: str | None = Query(default=None),
@@ -111,8 +113,18 @@ def list_detection_rules(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=100),
 ) -> dict:
-    stmt = select(DetectionRule)
-    count_stmt = select(func.count(DetectionRule.id))
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
+    stmt = select(DetectionRule).where(DetectionRule.org_id.in_(["default-org", org_id]))
+    count_stmt = select(func.count(DetectionRule.id)).where(
+        DetectionRule.org_id.in_(["default-org", org_id])
+    )
     if category:
         stmt = stmt.where(DetectionRule.category == category)
         count_stmt = count_stmt.where(DetectionRule.category == category)

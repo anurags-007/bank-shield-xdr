@@ -6,6 +6,9 @@ import { SocLayout } from "../src/components/SocLayout";
 import { DataTable, RiskIndicator, RuntimeModeBadge, SeverityBadge } from "../src/components/soc";
 import { SocWorkspaceProvider } from "../src/contexts/SocWorkspaceContext";
 import { EndpointVulnView } from "../src/features/analytics/EndpointVulnView";
+import { DistributedPipelineView } from "../src/features/distributed/DistributedPipelineView";
+import { LogExplorerView } from "../src/features/distributed/LogExplorerView";
+import { OrganizationsView } from "../src/features/distributed/OrganizationsView";
 import { formatInrFromPaise } from "../src/utils/currency";
 
 describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
@@ -320,5 +323,74 @@ describe("BANK-SHIELD XDR Phase 1-3 UI", () => {
     fireEvent.click(screen.getByRole("button", { name: /Close onboarding modal/i }));
     fireEvent.click(screen.getByRole("button", { name: /Dismiss onboarding guide/i }));
     expect(localStorage.getItem("bankshield_onboarding_dismissed_v13")).toBe("true");
+  });
+
+  it("renders v2.2 Distributed Pipeline, Log Explorer, and Multi-Tenant Organizations views", () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(["distributed-pipeline-health"], {
+      operating_mode: "LIVE",
+      deployment_profile: "profile-a",
+      org_id: "default-org",
+      database_dialect: "sqlite",
+      gateway: { component: "go_ingestion_gateway", state: "NOT_CONFIGURED", detail: "Not configured" },
+      broker: { backend: "DIRECT_PROFILE_A", state: "NOT_CONFIGURED", delivery_semantics: "direct_local_wal_spool", dlq_msgs: 0 },
+      opensearch: { backend: "LOCAL_SQL_FALLBACK", state: "NOT_CONFIGURED", detail: "SQL fallback" },
+      rust_in_process: { active: true, engine_version: "2.2.0-rust", abi_version: 3 },
+      rust_worker_daemon: { component: "rust_worker_daemon", state: "NOT_CONFIGURED", detail: "Not configured" },
+      registered_workers: [],
+      agents_summary: { total: 0, online: 0 },
+      observability: {
+        db_pool: { checked_out: 1, pool_size: 5 },
+        detection_latency: { p50_ms: 0.8, p95_ms: 2.1, p99_ms: 4.5 },
+        indexing_latency: { p50_ms: 1.1, p95_ms: 3.0, p99_ms: 5.2 },
+      },
+      otel_configured: false,
+      checked_at_utc: "2027-01-02T00:00:00Z",
+    });
+    qc.setQueryData(["distributed-log-explorer", "", ""], {
+      search_backend: "SQL_FALLBACK",
+      org_id: "default-org",
+      total: 0,
+      took_ms: 1.2,
+      items: [],
+    });
+    qc.setQueryData(["distributed-saved-searches"], []);
+    qc.setQueryData(["distributed-organizations"], [
+      {
+        id: "default-org",
+        slug: "default-org",
+        name: "Default Banking Organization",
+        status: "ACTIVE",
+        plan_tier: "ENTERPRISE",
+        retention_days: 90,
+        created_at: "2027-01-02T00:00:00Z",
+      },
+    ]);
+    const adminUser = {
+      id: "u8",
+      org_id: "default-org",
+      email: "soc.admin@bankshield.local",
+      full_name: "Admin",
+      is_active: true,
+      is_locked: false,
+      mfa_enabled: true,
+      is_synthetic: false,
+      roles: ["super_admin"],
+      permissions: ["system:read", "siem:read", "users:write"],
+      created_at: "2027-01-02T00:00:00Z",
+    };
+    render(
+      <QueryClientProvider client={qc}>
+        <SocWorkspaceProvider>
+          <DistributedPipelineView />
+          <LogExplorerView />
+          <OrganizationsView currentUser={adminUser} />
+        </SocWorkspaceProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText(/Distributed Pipeline & Broker Health/i)).toBeInTheDocument();
+    expect(screen.getByText(/OCSF Live Log Explorer & Saved Hunts/i)).toBeInTheDocument();
+    expect(screen.getByText(/Multi-Tenant Organizations & Retention Policies/i)).toBeInTheDocument();
+    expect(screen.getByText("Default Banking Organization")).toBeInTheDocument();
   });
 });

@@ -25,7 +25,7 @@ def test_rust_v21_differential_normalization_correlation_and_full_audit(
 ) -> None:
     info = get_rust_engine_info()
     assert info["available"] is True
-    assert info["engine_version"] == "2.1.0-rust"
+    assert info["engine_version"] == "2.2.0-rust"
 
     fixed_ts = utc_now().isoformat()
     samples = [

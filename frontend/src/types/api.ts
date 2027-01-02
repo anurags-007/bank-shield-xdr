@@ -48,6 +48,7 @@ export interface BootstrapCompleteResponse {
 
 export interface UserSummary {
   id: string;
+  org_id?: string;
   email: string;
   full_name: string;
   is_active: boolean;
@@ -1257,6 +1258,105 @@ export interface DetectionRuleAnalyticsResponse {
     avg_confidence: number;
   }>;
 }
+
+export interface DistributedPipelineHealthResponse {
+  operating_mode: string;
+  deployment_profile: string;
+  org_id: string;
+  database_dialect: string;
+  gateway: { component: string; state: string; detail: string };
+  broker: {
+    backend: string;
+    state: string;
+    stream_name: string;
+    stream_msgs: number;
+    stream_bytes: number;
+    consumer_count: number;
+    dlq_msgs: number;
+    delivery_semantics: string;
+    detail: string;
+  };
+  rust_in_process: {
+    available: boolean;
+    active: boolean;
+    engine_version: string | null;
+    abi_version: number | null;
+  };
+  rust_worker_daemon: { component: string; state: string; detail: string };
+  opensearch: {
+    backend: string;
+    state: string;
+    index_prefix: string;
+    pending_outbox: number;
+    docs_count: number;
+    latency_ms: number;
+    detail: string;
+  };
+  registered_workers: Array<{
+    worker_id: string;
+    worker_type: string;
+    status: string;
+    rule_cache_version: number;
+    events_processed: number;
+    alerts_emitted: number;
+    dedup_suppressed: number;
+    watermark_epoch_s: number;
+    queue_depth: number;
+    last_heartbeat_at: string;
+  }>;
+  agents_summary: { total: number; online: number };
+  observability: {
+    otel_initialized: boolean;
+    db_pool: { checked_out: number; pool_size: number };
+    detection_latency: { p50_ms: number; p95_ms: number; p99_ms: number };
+    indexing_latency: { p50_ms: number; p95_ms: number; p99_ms: number };
+  };
+  otel_configured: boolean;
+  checked_at_utc: string;
+}
+
+export interface DistributedLogSearchResponse {
+  search_backend: string;
+  org_id: string;
+  total: number;
+  took_ms: number;
+  items: Array<{
+    event_id: string;
+    org_id: string;
+    schema_version: string;
+    event_type: string;
+    category: string;
+    severity: string;
+    source_type: string;
+    source_name: string;
+    ip_address: string;
+    hostname?: string | null;
+    process_name?: string | null;
+    ocsf_class_uid?: number | null;
+    summary: string;
+    "@timestamp": string;
+  }>;
+}
+
+export interface SavedSearchItem {
+  id: string;
+  org_id: string;
+  name: string;
+  query_params: Record<string, unknown>;
+  created_by_user_id: string;
+  created_at: string;
+}
+
+export interface OrganizationOut {
+  id: string;
+  slug: string;
+  name: string;
+  status: string;
+  plan_tier: string;
+  retention_days: number;
+  created_at: string;
+}
+
 
 
 

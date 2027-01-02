@@ -13,10 +13,12 @@ use bsx_core::{
     decrypt_aes256_gcm_zeroized, evaluate_rules_for_batch, evaluate_rules_for_event,
     match_iocs_batch,
     normalization::normalize_event_value,
+    ocsf::normalize_ocsf_event_value,
     parse_syslog_line, redact_sensitive_value, regex_is_match_bounded, safe_compile_regex,
     sha256_hex as core_sha256_hex, verify_audit_chain_full, verify_audit_chain_links,
-    verify_ed25519_pem_b64, AuditChainEntry, AuditChainFullEntry, CompiledRule, RuleDefinition,
-    ENGINE_VERSION,
+    verify_ed25519_pem_b64,
+    worker::{DetectionWorkerPool, WorkerCheckpoint},
+    AuditChainEntry, AuditChainFullEntry, CompiledRule, RuleDefinition, ENGINE_VERSION,
 };
 use bsx_forensics::{
     analyze_bytes, analyze_bytes_with_iocs, analyze_file_streaming, sha256_file_streaming,
@@ -27,7 +29,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use serde_json::Value;
 
-const ABI_VERSION: u32 = 2;
+const ABI_VERSION: u32 = 3;
 const MAX_PAYLOAD_BYTES: usize = 16 * 1024 * 1024; // 16 MiB bound
 
 fn map_panic<T, F: FnOnce() -> PyResult<T>>(f: F) -> PyResult<T> {
@@ -384,9 +386,128 @@ fn analyze_forensic_bytes_with_iocs_json(
     })
 }
 
+#[pyclass(frozen)]
+pub struct DetectionWorkerHandle {
+    inner: DetectionWorkerPool,
+}
+
+#[pymethods]
+impl DetectionWorkerHandle {
+    #[new]
+    #[pyo3(signature = (worker_id, rules_json, window_seconds=300, allowed_lateness_secs=60))]
+    fn new(
+        worker_id: &str,
+        rules_json: &str,
+        window_seconds: i64,
+        allowed_lateness_secs: i64,
+    ) -> PyResult<Self> {
+        if rules_json.len() > MAX_PAYLOAD_BYTES {
+            return Err(PyValueError::new_err("Rules JSON exceeds 16 MiB bound."));
+        }
+        map_panic(|| {
+            let inner = DetectionWorkerPool::new(
+                worker_id,
+                rules_json,
+                window_seconds,
+                allowed_lateness_secs,
+            )
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            Ok(Self { inner })
+        })
+    }
+
+    fn reload_rules_json(&self, rules_json: &str) -> PyResult<u64> {
+        if rules_json.len() > MAX_PAYLOAD_BYTES {
+            return Err(PyValueError::new_err("Rules JSON exceeds 16 MiB bound."));
+        }
+        map_panic(|| {
+            self.inner
+                .reload_rules(rules_json)
+                .map_err(|e| PyValueError::new_err(e.to_string()))
+        })
+    }
+
+    fn evaluate_batch_json(&self, py: Python<'_>, events_json: &str) -> PyResult<String> {
+        if events_json.len() > MAX_PAYLOAD_BYTES {
+            return Err(PyValueError::new_err("Events JSON exceeds 16 MiB bound."));
+        }
+        map_panic(|| {
+            py.detach(|| {
+                let res = self
+                    .inner
+                    .process_batch_json(events_json)
+                    .map_err(|e| PyValueError::new_err(e.to_string()))?;
+                serde_json::to_string(&res)
+                    .map_err(|e| PyValueError::new_err(format!("Serialization failed: {e}")))
+            })
+        })
+    }
+
+    fn export_checkpoint_json(&self) -> PyResult<String> {
+        map_panic(|| {
+            let chk = self
+                .inner
+                .export_checkpoint()
+                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            serde_json::to_string(&chk)
+                .map_err(|e| PyValueError::new_err(format!("Serialization failed: {e}")))
+        })
+    }
+
+    fn restore_checkpoint_json(&self, checkpoint_json: &str) -> PyResult<()> {
+        map_panic(|| {
+            let chk: WorkerCheckpoint = serde_json::from_str(checkpoint_json)
+                .map_err(|e| PyValueError::new_err(format!("Invalid checkpoint JSON: {e}")))?;
+            self.inner
+                .restore_checkpoint(&chk)
+                .map_err(|e| PyValueError::new_err(e.to_string()))
+        })
+    }
+
+    fn health_metrics_json(&self) -> PyResult<String> {
+        map_panic(|| {
+            let h = self.inner.health_metrics();
+            serde_json::to_string(&h)
+                .map_err(|e| PyValueError::new_err(format!("Serialization failed: {e}")))
+        })
+    }
+
+    fn shutdown(&self) {
+        self.inner.initiate_shutdown();
+    }
+}
+
+#[pyfunction]
+fn normalize_ocsf_events_batch_json(
+    py: Python<'_>,
+    events_json: &str,
+    default_source_name: &str,
+    default_occurred_at_iso: &str,
+) -> PyResult<String> {
+    if events_json.len() > MAX_PAYLOAD_BYTES {
+        return Err(PyValueError::new_err("Events JSON exceeds 16 MiB bound."));
+    }
+    map_panic(|| {
+        py.detach(|| {
+            let items: Vec<Value> = serde_json::from_str(events_json)
+                .map_err(|e| PyValueError::new_err(format!("Invalid JSON array: {e}")))?;
+            let mut out = Vec::with_capacity(items.len());
+            for item in &items {
+                out.push(
+                    normalize_ocsf_event_value(item, default_source_name, default_occurred_at_iso)
+                        .map_err(|e| PyValueError::new_err(e.to_string()))?,
+                );
+            }
+            serde_json::to_string(&out)
+                .map_err(|e| PyValueError::new_err(format!("Serialization failed: {e}")))
+        })
+    })
+}
+
 #[pymodule]
 fn bankshield_rust_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CompiledRuleSet>()?;
+    m.add_class::<DetectionWorkerHandle>()?;
     m.add_function(wrap_pyfunction!(engine_version, m)?)?;
     m.add_function(wrap_pyfunction!(abi_version, m)?)?;
     m.add_function(wrap_pyfunction!(compile_rules_json, m)?)?;
@@ -407,6 +528,7 @@ fn bankshield_rust_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(sha256_hex, m)?)?;
     m.add_function(wrap_pyfunction!(sha256_file_hex, m)?)?;
     m.add_function(wrap_pyfunction!(normalize_events_batch_json, m)?)?;
+    m.add_function(wrap_pyfunction!(normalize_ocsf_events_batch_json, m)?)?;
     m.add_function(wrap_pyfunction!(correlate_events_batch_json, m)?)?;
     m.add_function(wrap_pyfunction!(deduplicate_alerts_batch_json, m)?)?;
     m.add_function(wrap_pyfunction!(compute_alert_fingerprint_hex, m)?)?;

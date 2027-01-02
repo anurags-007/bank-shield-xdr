@@ -106,6 +106,7 @@ class MfaSetupResponse(BaseModel):
 
 class UserSummary(BaseModel):
     id: str
+    org_id: str = "default-org"
     email: str
     full_name: str
     is_active: bool
@@ -124,6 +125,7 @@ class CreateUserRequest(StrictSchema):
     full_name: str = Field(min_length=2, max_length=150)
     password: str = Field(min_length=12, max_length=128)
     role_names: list[str] = Field(min_length=1, max_length=5)
+    org_id: str | None = Field(default=None, max_length=64)
     is_synthetic: bool = False
     require_password_rotation: bool = False
 

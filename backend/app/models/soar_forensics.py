@@ -38,6 +38,9 @@ class Incident(Base):
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    org_id: Mapped[str] = mapped_column(
+        String(36), default="default-org", index=True, nullable=False
+    )
     incident_code: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
     investigation_id: Mapped[str | None] = mapped_column(
         String(36),
@@ -593,6 +596,9 @@ class ForensicEvidence(Base):
     __table_args__ = (Index("ix_forensic_ev_inc_type", "incident_id", "evidence_type"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    org_id: Mapped[str] = mapped_column(
+        String(36), default="default-org", index=True, nullable=False
+    )
     evidence_code: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
     incident_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True, index=True

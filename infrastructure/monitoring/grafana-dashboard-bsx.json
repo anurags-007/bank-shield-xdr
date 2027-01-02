@@ -1,0 +1,37 @@
+{
+  "title": "BANK-SHIELD XDR v2.2 Distributed SOC & Telemetry",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Go Gateway Accepted Events/s",
+      "type": "timeseries",
+      "targets": [{ "expr": "rate(bsx_gateway_events_accepted_total[1m])" }]
+    },
+    {
+      "id": 2,
+      "title": "Go Gateway Queue Depth & WAL Spooled",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "bsx_gateway_queue_depth" },
+        { "expr": "bsx_gateway_events_spooled_total" }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Rust Worker Processed Events & Emitted Alerts",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "bsx_worker_events_processed_total" },
+        { "expr": "bsx_worker_alerts_emitted_total" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Backend DB Pool Checked-Out Connections",
+      "type": "stat",
+      "targets": [{ "expr": "bsx_db_pool_checked_out" }]
+    }
+  ]
+}

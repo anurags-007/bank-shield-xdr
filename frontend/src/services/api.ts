@@ -24,6 +24,8 @@ import type {
   OperationsStatusResponse,
   DetectionRuleAnalyticsResponse,
   DetectionRuleOut,
+  DistributedLogSearchResponse,
+  DistributedPipelineHealthResponse,
   EntityResolutionItem,
   EventSourceOut,
   FimOverviewResponse,
@@ -46,8 +48,10 @@ import type {
   ModelTrainingRunOut,
   ModelVersionOut,
   MuleAccountRiskItem,
+  OrganizationOut,
   PaginatedResponse,
   PendingFraudReview,
+  SavedSearchItem,
   ReconciliationResult,
   RiskPolicyOut,
   RoleSummary,
@@ -1483,4 +1487,43 @@ export const api = {
     }),
   getDetectionRuleAnalytics: () =>
     apiFetch<DetectionRuleAnalyticsResponse>("/api/v1/detection-rules/analytics/summary"),
+  getDistributedPipelineHealth: () =>
+    apiFetch<DistributedPipelineHealthResponse>("/api/v1/distributed/pipeline-health"),
+  exploreDistributedLogs: (params: {
+    q?: string;
+    severity?: string;
+    source_type?: string;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set("q", params.q);
+    if (params.severity) qs.set("severity", params.severity);
+    if (params.source_type) qs.set("source_type", params.source_type);
+    if (params.limit) qs.set("limit", String(params.limit));
+    if (params.offset) qs.set("offset", String(params.offset));
+    return apiFetch<DistributedLogSearchResponse>(
+      `/api/v1/distributed/logs/explore?${qs.toString()}`,
+    );
+  },
+  listSavedSearches: () => apiFetch<SavedSearchItem[]>("/api/v1/distributed/saved-searches"),
+  createSavedSearch: (payload: { name: string; query_params: Record<string, unknown> }) =>
+    apiFetch<{ id: string; org_id: string; name: string }>("/api/v1/distributed/saved-searches", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listOrganizations: () => apiFetch<OrganizationOut[]>("/api/v1/distributed/organizations"),
+  createOrganization: (payload: { slug: string; name: string; retention_days: number }) =>
+    apiFetch<OrganizationOut>("/api/v1/distributed/organizations", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  replayBrokerDlq: (limit = 50) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/distributed/broker/replay?limit=${limit}`, {
+      method: "POST",
+    }),
+  flushOpenSearchOutbox: () =>
+    apiFetch<Record<string, number>>("/api/v1/distributed/search/flush-outbox", {
+      method: "POST",
+    }),
 };

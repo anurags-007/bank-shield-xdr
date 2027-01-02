@@ -645,6 +645,9 @@ class SavedHuntQuery(Base):
     __tablename__ = "saved_hunt_queries"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    org_id: Mapped[str] = mapped_column(
+        String(36), default="default-org", index=True, nullable=False
+    )
     name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
     query_params_json: Mapped[str] = mapped_column(Text, nullable=False)
     created_by_user_id: Mapped[str] = mapped_column(String(36), nullable=False)

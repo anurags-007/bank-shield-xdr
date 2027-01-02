@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
+from app.core.tenant import resolve_effective_org_id
 from app.models.endpoint_telemetry import AssetSoftwarePackage
 from app.models.vuln_management import (
     AssetProfile,
@@ -72,14 +73,31 @@ class UpdateLifecycleRequest(StrictVulnModel):
 
 @router.get("/overview")
 def assets_vuln_overview(
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("endpoint:read"))],
     db: Annotated[Session, Depends(get_db)],
     limit: int = Query(default=100, ge=1, le=500),
 ) -> dict[str, Any]:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
     sync_asset_profiles_from_agents(db)
     db.commit()
 
-    assets = db.execute(select(AssetProfile).order_by(AssetProfile.hostname.asc())).scalars().all()
+    assets = (
+        db.execute(
+            select(AssetProfile)
+            .where(AssetProfile.org_id == org_id)
+            .order_by(AssetProfile.hostname.asc())
+        )
+        .scalars()
+        .all()
+    )
     advisories = (
         db.execute(
             select(VulnerabilityAdvisory)
