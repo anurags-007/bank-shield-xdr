@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 aes-gcm = "0.11"
 aho-corasick = "1.1"
-base64 = "0.22"
+base64 = "0.23"
 ed25519-dalek = { version = "3.0", features = ["pkcs8", "pem"] }
 rayon = "1.10"
 regex = "1.11"
