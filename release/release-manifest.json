@@ -3,7 +3,7 @@
   "baseline_stable_release": "v1.3.1-profile-a-lab",
   "prior_prerelease": "v2.0.0-live-lab-rc.2",
   "source_branch": "feat/v2.1-enterprise-soc-evolution",
-  "base_main_commit": "b8f3bd7a26d44c329610460a2ed2290086e4a08f",
+  "base_main_commit": "2cb772fe2b8b375f53998b1feea951dc0676270f",
   "alembic_head": "20270101_0018",
   "scope_notice": "Laboratory & research platform only; Profile B enterprise containers verified via CI definition / blocked locally on Docker-less Windows host.",
   "sbom": {
@@ -40,14 +40,14 @@
       "sha256": "2a329d3baa1499d4e1f75da7e3764eeaddc163bdc63ab5bf56258e3c2287c4b7"
     },
     {
-      "bytes": 511,
+      "bytes": 675,
       "path": ".zap/rules.tsv",
-      "sha256": "73462d10973f2bfdc5064d4898ec7545b770f7e7116e67432e0ed63434ced7bd"
+      "sha256": "5caf2e44b6906006b407d3f889a68bc9c835c5587584fcc7a97ca16ac0433afd"
     },
     {
-      "bytes": 1216,
+      "bytes": 1455,
       "path": ".zap/zap-baseline-policy.md",
-      "sha256": "163fcbafd07bf3e4135b149561416e84d401ae6a6ce0c997995643f5feb6a670"
+      "sha256": "c2a94aa7de49ee26dfd1cb16f556fe9baf90269c5f52d724a85d9c9804915857"
     },
     {
       "bytes": 35965,
