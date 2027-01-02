@@ -8,6 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import utc_now
+from app.core.telemetry_metrics import (
+    EVENTS_ACCEPTED,
+    EVENTS_REJECTED,
+    record_indexing_timing,
+)
+from app.distributed.opensearch_store import enqueue_or_index_events
 from app.models.siem import DeadLetterEvent, EventIngestionBatch, EventSource
 from app.models.telemetry import SecurityEvent
 from app.siem.normalizer import normalize_event, sanitize_text
@@ -44,6 +50,7 @@ def ingest_events_batch(
     raw_events: list[dict[str, Any]],
     source_name: str = "external-collector",
     correlation_id: str = "ingest",
+    org_id: str = "default-org",
 ) -> dict[str, Any]:
     """Validate, normalize, deduplicate, enrich, and store a batch of security events."""
     t0 = time.perf_counter()
@@ -57,10 +64,13 @@ def ingest_events_batch(
 
     for item in raw_events:
         try:
-            norm = normalize_event(item, default_source_name=source_name)
+            scoped_item = dict(item)
+            scoped_item["org_id"] = org_id
+            norm = normalize_event(scoped_item, default_source_name=source_name)
             norm = enrich_event_dict_with_ti(norm, ti_map)
         except Exception as exc:
             rejected_count += 1
+            EVENTS_REJECTED.labels(reason="normalization_error").inc()
             db.add(
                 DeadLetterEvent(
                     source_name=sanitize_text(source_name, 100),
@@ -86,7 +96,10 @@ def ingest_events_batch(
             chunk = cand_hashes[idx : idx + 500]
             rows = (
                 db.execute(
-                    select(SecurityEvent.dedup_hash).where(SecurityEvent.dedup_hash.in_(chunk))
+                    select(SecurityEvent.dedup_hash).where(
+                        SecurityEvent.org_id == org_id,
+                        SecurityEvent.dedup_hash.in_(chunk),
+                    )
                 )
                 .scalars()
                 .all()
@@ -102,6 +115,7 @@ def ingest_events_batch(
             continue
 
         evt = SecurityEvent(
+            org_id=org_id,
             schema_version=norm["schema_version"],
             event_type=norm["event_type"],
             category=norm["category"],
@@ -131,6 +145,10 @@ def ingest_events_batch(
             synthetic_label=norm["synthetic_label"],
             dedup_hash=norm["dedup_hash"],
             raw_event_reference=norm["raw_event_reference"],
+            ocsf_class_uid=norm.get("ocsf_class_uid"),
+            ocsf_category_uid=norm.get("ocsf_category_uid"),
+            ocsf_version=norm.get("ocsf_version"),
+            ocsf_json=norm.get("ocsf_json"),
         )
         db.add(evt)
         accepted_events.append(evt)
@@ -153,7 +171,12 @@ def ingest_events_batch(
         correlation_id=correlation_id,
     )
     db.add(batch)
+    idx_t0 = time.perf_counter()
+    enqueue_or_index_events(db, accepted_events)
+    record_indexing_timing((time.perf_counter() - idx_t0) * 1000.0)
     db.commit()
+    if accepted_events:
+        EVENTS_ACCEPTED.labels(org_id=org_id).inc(len(accepted_events))
 
     for evt in accepted_events[:10]:
         broadcaster.publish_sync(

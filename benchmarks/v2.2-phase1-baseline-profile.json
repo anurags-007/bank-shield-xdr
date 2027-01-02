@@ -1,0 +1,52 @@
+{
+  "schema_version": "2.2.0",
+  "phase": "phase_1_baseline_assessment",
+  "baseline_tag": "v2.1.0-live-lab-rc.1",
+  "baseline_main_commit": "46ef30342ba34561f6986d646a83d5a8a964c4da",
+  "development_branch": "feat/v2.2-distributed-platform",
+  "hardware": {
+    "model": "LENOVO 83V6",
+    "logical_cpus": 22,
+    "physical_ram_bytes": 16573128704,
+    "physical_ram_gb": 15.44,
+    "os": "Windows"
+  },
+  "verified_runtimes": {
+    "python": "3.12.10",
+    "go": "1.27.5",
+    "rust": "1.101.0",
+    "nodejs": "24.22.1"
+  },
+  "local_enterprise_infrastructure_status": {
+    "docker": "BLOCKED_NOT_INSTALLED",
+    "nats_server": "BLOCKED_NOT_INSTALLED",
+    "postgresql": "BLOCKED_NOT_INSTALLED_LOCALLY_CI_VERIFIED",
+    "valkey": "BLOCKED_NOT_INSTALLED_LOCALLY_CI_VERIFIED",
+    "opensearch": "BLOCKED_NOT_INSTALLED"
+  },
+  "baseline_test_reproduction": {
+    "rust_bsx_core_tests": 9,
+    "rust_bsx_forensics_tests": 4,
+    "go_tested_packages_ok": 8,
+    "frontend_vitest_tests": 11,
+    "prior_backend_pytest": 102
+  },
+  "identified_bottlenecks_and_gaps": [
+    "FastAPI /api/v1/security-events/ingest/batch executes normalization, TI enrichment, dedup SQL queries, detection rules, and correlation synchronously per HTTP request.",
+    "SQLite WAL serializes concurrent multi-writer bursts; horizontal worker scaling requires PostgreSQL + broker decoupling.",
+    "Go collector lacks a dedicated multi-agent HA ingestion gateway service with NATS JetStream producer, per-agent rate limiting, and Prometheus /metrics exposition.",
+    "No durable distributed message broker (NATS JetStream) for consumer groups, replay, bounded redelivery, or DLQ streams.",
+    "Rust engine lacks event-time watermarking for late-arriving out-of-order events, checkpoint serialization, and standalone worker pool daemon mode.",
+    "SecurityEvent lacks OCSF v1.3 class_uid/category_uid/activity_id mapping across all 11+ source domains.",
+    "Search relies on SQL LIKE queries rather than optional OpenSearch time-based indexes and ISM lifecycle policies.",
+    "Database models and APIs lack server-enforced multi-tenant org_id boundaries and PostgreSQL Row-Level Security (RLS)."
+  ],
+  "architecture_decision_records": [
+    "docs/adr/ADR-001-polyglot-distributed-architecture.md",
+    "docs/adr/ADR-002-nats-jetstream-at-least-once-delivery.md",
+    "docs/adr/ADR-003-ocsf-event-normalization.md",
+    "docs/adr/ADR-004-opensearch-tiered-search-and-pg-authority.md",
+    "docs/adr/ADR-005-multi-tenant-org-isolation-and-rls.md",
+    "docs/adr/ADR-006-observability-ha-dr-and-profile-boundaries.md"
+  ]
+}

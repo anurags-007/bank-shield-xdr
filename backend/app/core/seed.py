@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.rbac import PERMISSIONS, ROLE_DEFINITIONS
 from app.core.security import hash_password, utc_now
+from app.core.tenant import ensure_default_organization
 from app.correlation.correlation_engine import ensure_default_correlation_rules
 from app.correlation.unified_risk_engine import ensure_default_unified_risk_policy
 from app.enterprise.compliance_grc import ensure_compliance_catalog
@@ -66,6 +67,8 @@ def ensure_live_catalog(
     is_live = settings.operating_mode.upper() == "LIVE"
     if include_sim_fixtures and is_live and settings.app_env.lower() != "testing":
         raise PermissionError("Synthetic fixture seeding is forbidden in LIVE operating mode.")
+
+    ensure_default_organization(db)
 
     # 1. Permissions
     perm_map: dict[str, Permission] = {}

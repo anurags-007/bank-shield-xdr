@@ -887,6 +887,7 @@ class AuthenticatedPrincipal:
     roles: list[str]
     permissions: set[str]
     mfa_verified: bool
+    org_id: str = "default-org"
 
 
 def get_user_roles_and_permissions(db: Session, user_id: str) -> tuple[list[str], set[str]]:
@@ -993,12 +994,18 @@ def get_current_principal(
         session_row.last_seen_at = now
         db.commit()
 
+    from app.core.tenant import apply_pg_tenant_rls_context
+
+    effective_org = getattr(user, "org_id", None) or "default-org"
+    apply_pg_tenant_rls_context(db, effective_org)
+
     principal = AuthenticatedPrincipal(
         user=user,
         session_id=session_row.id,
         roles=roles,
         permissions=perms,
         mfa_verified=bool(payload.get("mfa_verified", False)),
+        org_id=effective_org,
     )
     request.state.actor_email = user.email
     request.state.actor_user_id = user.id

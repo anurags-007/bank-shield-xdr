@@ -32,6 +32,9 @@ class EndpointAgent(Base):
     __tablename__ = "endpoint_agents"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    org_id: Mapped[str] = mapped_column(
+        String(36), default="default-org", index=True, nullable=False
+    )
     agent_id: Mapped[str] = mapped_column(String(80), unique=True, nullable=False, index=True)
     hostname: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     os_family: Mapped[str] = mapped_column(String(32), nullable=False)

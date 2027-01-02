@@ -1,7 +1,7 @@
-# BANK-SHIELD XDR — Installation, Operations & Profile B Readiness Guide (`v2.1` Live-Lab)
+# BANK-SHIELD XDR — Installation, Operations & Profile B Readiness Guide (`v2.2` Distributed Lab)
 
 **Document ID:** `DOC-28`  
-**Covers:** Windows PowerShell Setup, Linux/macOS Bash Setup, Polyglot Rust/Go Build, Isolated Reporting Deps, & Profile B Readiness
+**Covers:** Windows PowerShell Setup, Linux/macOS Bash Setup, Polyglot Rust/Go Build (incl. `gateway` & `bsx-worker`), Isolated Reporting Deps, & Profile B Distributed Readiness
 
 ---
 
@@ -23,8 +23,9 @@
 ```powershell
 # 1. Inspect runtime prerequisites, create .venv, install pinned requirements,
 #    generate random BOM-free ACL-restricted LIVE .env + KEK (if absent, zero shared passwords),
-#    compile Rust/Go when toolchains exist, apply Alembic 0001 -> 0018, build frontend bundle,
-#    and initialize LIVE catalog + loopback-only single-use .bootstrap_setup_token:
+#    compile Rust (bsx-py + bsx-worker) & Go (collector + gateway) when toolchains exist,
+#    apply Alembic 0001 -> 0019, build frontend bundle, and initialize LIVE catalog +
+#    loopback-only single-use .bootstrap_setup_token:
 .\scripts\setup.ps1
 
 # Optional: start backend (:8000) & frontend (:4173) and check health (complete wizard at 127.0.0.1:4173):
@@ -69,24 +70,23 @@ chmod +x scripts/*.sh
 
 ## 4. Clean-Room Verification Record (`scripts/verify_clean_install.py`)
 Executed in an isolated temporary directory excluding `.venv`, `.venv-reports`, `node_modules`, `.db`, `data/`, and `mlruns/`:
-- Full Alembic `20261225_0001` -> `20270101_0018` upgrade from empty SQLite file succeeded (encrypting MFA secrets with AES-256-GCM and initializing `system_bootstrap_state`).
+- Full Alembic `20261225_0001` -> `20270102_0019` upgrade from empty SQLite file succeeded (encrypting MFA secrets with AES-256-GCM, provisioning `organizations` multi-tenant schema, OCSF v1.3.0 columns, `saved_investigations`, `search_index_outbox`, and `distributed_worker_heartbeats`).
 - `seed_rbac_and_users` (under explicit `OPERATING_MODE=SIMULATION`), `generate_synthetic_dataset("micro")`, `train_and_evaluate_suite`, `create_encrypted_backup`, `run_full_application_recovery_drill`, `reconcile_ledger`, and Ed25519 signature check all succeeded (`dr_passed: true`, `dr_rto_s: 0.247`, `ledger_delta_paise: 0`).
 - **Authenticated Operational Telemetry (`v1.3.1-profile-a-lab`):** Prometheus `GET /metrics` requires `system:read` authentication, and live SIEM streaming uses short-lived single-use `POST /api/v1/siem/stream-ticket` tickets rather than query-string JWTs.
 
 ---
 
-## 5. Profile B Infrastructure Readiness (Exact Linux Setup Sequence)
+## 5. Profile B Distributed Infrastructure Readiness (Exact Linux Setup Sequence)
 
-On this Windows host, `wsl`, `docker`, `docker-compose`, `psql`, and `pg_isready` are absent (`BLOCKED`). On an authorized Linux host with Docker Engine v26+ / Compose v2:
+On this Windows host, `wsl`, `docker`, `docker-compose`, `nats-server`, `psql`, `opensearch`, and `pg_isready` are absent (`BLOCKED`). Live PostgreSQL 16 (with Row-Level Security), Valkey 8, NATS JetStream, and OpenSearch 2.18 are verified via GitHub Actions Linux CI (`CI_VERIFIED`). On an authorized Linux host with Docker Engine v26+ / Compose v2:
 
-1. **PostgreSQL & Valkey First (`core-db`):**
+1. **Core Distributed Stack (`docker-compose.yml`):**
    ```bash
    cp .env.example .env  # Fill strong random passwords
-   docker compose -f docker-compose.enterprise-lab.yml --profile core-db up -d
+   docker compose up -d postgres valkey nats opensearch go-gateway bsx-worker backend frontend
    ```
-2. **SIEM / Search (`siem`) or Graph (`graph`) Selectively:**
+2. **High-Availability / Observability Overlay (`docker-compose.ha.yml`) & Monitoring (`infrastructure/monitoring/`):**
    ```bash
-   docker compose -f docker-compose.enterprise-lab.yml --profile core-db --profile siem up -d
-   docker compose -f docker-compose.enterprise-lab.yml --profile core-db --profile graph up -d
+   docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d
    ```
-3. **Never start all 7 heavy enterprise containers simultaneously on a 16 GB machine.** Refer to [`docs/22-profile-b-deployment.md`](22-profile-b-deployment.md) for memory caps (`core-db` ~3.3 GB, `siem` ~3.6 GB, `graph` ~1.5 GB).
+3. **Never start all heavy enterprise containers simultaneously on a 16 GB machine.** Refer to [`docs/22-profile-b-deployment.md`](22-profile-b-deployment.md) for resource budgets and Profile B/C boundaries.

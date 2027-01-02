@@ -29,6 +29,9 @@ class SecurityEvent(Base):
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    org_id: Mapped[str] = mapped_column(
+        String(36), default="default-org", index=True, nullable=False
+    )
     schema_version: Mapped[str] = mapped_column(String(16), default="2.0", nullable=False)
     event_type: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     category: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
@@ -64,3 +67,7 @@ class SecurityEvent(Base):
     rule_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     dedup_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     raw_event_reference: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    ocsf_class_uid: Mapped[int | None] = mapped_column(nullable=True, index=True)
+    ocsf_category_uid: Mapped[int | None] = mapped_column(nullable=True)
+    ocsf_version: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    ocsf_json: Mapped[str | None] = mapped_column(Text, nullable=True)

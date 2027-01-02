@@ -1,26 +1,22 @@
-# BANK-SHIELD XDR (`v2.1.0-live-lab-rc.1`) — Architecture & Security Diagrams
+# BANK-SHIELD XDR (`v2.2.0-distributed-lab-rc.1`) — Architecture & Security Diagrams
 
-This document contains 18 architecture, data-flow, security-control, and operational diagrams covering Phases 1 through 10 plus Phase 15/16/17A/18/v2.1 LIVE-first hardening (Alembic `0001–0018`, loopback single-use bootstrap + 8 recovery codes, isolated per-mode namespaces, single-use Go agent enrollment with `bsxag_...` credentials, Rust `2.1.0-rust` SIEM/correlator/FIM engine, blocking ZAP CI, and AES-256-GCM MFA/Vault encryption) of BANK-SHIELD XDR.
+This document contains 18+ architecture, data-flow, security-control, and operational diagrams covering Phases 1 through 10 plus Phase 15–18 and v2.2 distributed modernization (Go Ingestion Gateway, optional NATS JetStream at-least-once streaming, Rust `2.2.0-rust` OCSF & parallel worker pool with event-time watermarking, optional OpenSearch time-based indexing with outbox recovery, and multi-tenant PostgreSQL Row-Level Security in Alembic `0001–0019`) of BANK-SHIELD XDR.
 
-## 1. Platform Logical Architecture
+## 1. Platform Logical Architecture (v2.2 Distributed & Profile A Dual-Path)
 
 ```mermaid
 flowchart TB
-    WIN["Go Telemetry Collector (WinLog / LinuxLog / SysInv / FIM, Single-Use Enroll)"] --> INGEST["Authenticated FastAPI Control Plane (LIVE / SIMULATION / REPLAY / TEST Isolated)"]
-    VB["Opt-In Simulation Generator (SIMULATION / TEST Only — Blocked 403 in LIVE)"] --> LEDGER["Double-Entry Ledger (Paise Precision, Atomic Tx, DELTA_PAISE=0)"]
-    INGEST --> SIEM["Rust 2.1.0-rust SIEM + Stateful Correlator (100 Rules, Sigma Parser, RE2)"]
-    LEDGER --> FRAUD["Fraud ML Engine (XGBoost / Random Forest / SHAP, Shadow Only)"]
-    LEDGER --> GRAPH["Graph Intelligence (NetworkX, Shadow Only)"]
-    SIEM --> ANALYTICS["Security Analytics (ATO, UEBA, Insider, API, FIM, Asset CVE/SBOM, TI)"]
-    SIEM --> CORR["Unified Correlation Engine (28 Cross-Domain Rules)"]
-    FRAUD --> CORR
-    GRAPH --> CORR
-    ANALYTICS --> CORR
-    CORR --> INC["Incident Management & Evidence Graphs"]
-    INC --> SOAR["SOAR & Dual-Control TOTP Response"]
-    SOAR --> VAULT["Digital Forensics Vault (AES-256-GCM + Custody)"]
-    VAULT --> GRC["GRC, Ed25519 Audit, Zero Trust & 13-Stage DR"]
-    GRC --> UI["SOC Command Center (React + TypeScript + Vite, First-Run LIVE Bootstrap)"]
+    COL["Go Telemetry Collector (WinLog / LinuxLog / SysInv / FIM)"] --> GW["Go Ingestion Gateway (TLS/mTLS, Scoped Agent Auth, Rate Limit, WAL Spool, /metrics)"]
+    GW -->|"Profile B: At-Least-Once"| NATS["NATS JetStream (BSX_EVENTS & BSX_DLQ, Per-Org Subjects)"]
+    GW -->|"Profile A: Direct"| INGEST["FastAPI Control Plane (Server-Enforced org_id + PG RLS)"]
+    NATS --> WORKER["Rust 2.2.0 Worker Pool (OCSF v1.3, Watermark, Checkpoints)"]
+    WORKER --> INGEST
+    VB["Opt-In Simulation Generator (SIMULATION / TEST Only — Blocked 403 in LIVE)"] --> LEDGER["Authoritative Double-Entry Ledger (PostgreSQL / SQLite, DELTA_PAISE=0)"]
+    INGEST --> OS["Optional OpenSearch (bsx-events-<org>-YYYY.MM.DD + ISM + Search Outbox)"]
+    INGEST --> SIEM["SIEM + Unified Correlation Engine"]
+    LEDGER --> FRAUD["Fraud ML + NetworkX Graph Intelligence (Shadow Only)"]
+    SIEM --> INC["Incidents, SOAR & AES-256-GCM Forensics Vault"]
+    INC --> UI["Enterprise SOC Command Center (Pipeline Health, OCSF Explorer, Org Tenants)"]
 ```
 
 ## 2. Deployment Topology (Profiles A, B, and C)
@@ -28,20 +24,22 @@ flowchart TB
 ```mermaid
 flowchart LR
     subgraph PA["Profile A - Lightweight Lab (LIVE VERIFIED on Windows 11, 16 GB RAM)"]
-        FE["Vite / React UI"] --> API["FastAPI Monolith (Uvicorn)"]
-        API --> SQLITE["SQLite + SQLAlchemy + Alembic"]
-        API --> NX["In-Process NetworkX & Scikit-Learn / XGBoost"]
-        API -->FS["Local Encrypted Vault & Backups"]
+        FE["Vite / React UI"] --> API["FastAPI Control Plane (Uvicorn)"]
+        GW1["Optional Go Gateway :8091"] --> API
+        API --> SQLITE["SQLite WAL (0001-0019, Multi-Tenant)"]
+        API --> RUST["In-Process Rust 2.2.0 bsx-py (OCSF + Worker Pool)"]
+        API --> FS["Local Encrypted Vault & Backups"]
     end
-    subgraph PB["Profile B - Docker Enterprise Lab (CONFIGURED / NOT LIVE ON HOST)"]
-        NGINX["Nginx Reverse Proxy"] --> PAPI["FastAPI Container"]
-        PAPI --> PG["PostgreSQL 16"]
-        PAPI --> VK["Valkey"]
-        PAPI --> PROM["Prometheus & Grafana"]
-        PAPI --> OPT["Optional Wazuh / OpenSearch / Neo4j / Shuffle"]
+    subgraph PB["Profile B - Distributed Enterprise Lab (docker-compose.yml + docker-compose.ha.yml)"]
+        LB["Go Gateways x2 (:8091/:8093)"] --> NATSJS["NATS JetStream (:4222)"]
+        NATSJS --> RWORK["Rust Workers x2 (:8092/:8094)"]
+        PAPI["FastAPI Backend (:8000)"] --> PG["PostgreSQL 16 (Row-Level Security)"]
+        PAPI --> VK["Valkey 8 Cache / Rate Limit"]
+        PAPI --> OS2["OpenSearch 2.18 (ISM Retention)"]
+        PAPI --> PROM["Prometheus + Grafana + OTel"]
     end
     subgraph PC["Profile C - Production HA Target (REFERENCE DESIGN ONLY)"]
-        HA["Multi-AZ Load Balancer"] --> WORK["Distributed Workers + Kafka + HA Postgres"]
+        HA["Multi-AZ Load Balancer"] --> WORK["3-Node NATS + Multi-AZ Postgres + OpenSearch Cluster"]
     end
 ```
 

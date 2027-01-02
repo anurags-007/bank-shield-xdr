@@ -22,6 +22,7 @@ from app.core.rbac import (
     require_permissions,
 )
 from app.core.security import hash_password, utc_now, validate_strong_password
+from app.core.tenant import resolve_effective_org_id
 from app.models.iam import Role, User, UserRole, UserSession
 
 router = APIRouter(prefix="/users", tags=["Users & Identity"])
@@ -31,6 +32,7 @@ def _to_summary(db: Session, user: User) -> UserSummary:
     roles, perms = get_user_roles_and_permissions(db, user.id)
     return UserSummary(
         id=user.id,
+        org_id=getattr(user, "org_id", "default-org") or "default-org",
         email=user.email,
         full_name=user.full_name,
         is_active=user.is_active,
@@ -47,15 +49,25 @@ def _to_summary(db: Session, user: User) -> UserSummary:
 
 @router.get("")
 def list_users(
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("users:read"))],
     db: Annotated[Session, Depends(get_db)],
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
 ) -> dict:
-    total = db.execute(select(func.count(User.id))).scalar_one()
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
+    total = db.execute(select(func.count(User.id)).where(User.org_id == org_id)).scalar_one()
     users = (
         db.execute(
             select(User)
+            .where(User.org_id == org_id)
             .order_by(User.created_at.desc())
             .offset((page - 1) * page_size)
             .limit(page_size)
@@ -108,7 +120,18 @@ def create_user(
     if len(role_rows) != len(set(payload.role_names)):
         raise HTTPException(status_code=400, detail="One or more role names do not exist.")
 
+    target_org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+        requested_org_id=payload.org_id,
+    )
+
     user = User(
+        org_id=target_org_id,
         email=email_norm,
         full_name=payload.full_name.strip(),
         password_hash=hash_password(payload.password),

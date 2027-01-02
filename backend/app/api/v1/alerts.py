@@ -14,6 +14,7 @@ from app.core.audit import record_audit_log
 from app.core.database import get_db
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
 from app.core.security import utc_now
+from app.core.tenant import resolve_effective_org_id
 from app.models.siem import (
     AlertEvidence,
     AlertNote,
@@ -70,6 +71,7 @@ def _req_meta(request: Request) -> tuple[str, str]:
 def _alert_out(a: SecurityAlert) -> dict:
     return {
         "id": a.id,
+        "org_id": a.org_id,
         "alert_code": a.alert_code,
         "rule_id": a.rule_id,
         "rule_code": a.rule_code,
@@ -100,6 +102,7 @@ def _alert_out(a: SecurityAlert) -> dict:
 
 @router.get("")
 def list_alerts(
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("alerts:read"))],
     db: Annotated[Session, Depends(get_db)],
     severity: str | None = Query(default=None),
@@ -110,8 +113,16 @@ def list_alerts(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
 ) -> dict:
-    stmt = select(SecurityAlert)
-    count_stmt = select(func.count(SecurityAlert.id))
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
+    stmt = select(SecurityAlert).where(SecurityAlert.org_id == org_id)
+    count_stmt = select(func.count(SecurityAlert.id)).where(SecurityAlert.org_id == org_id)
     if not include_suppressed:
         stmt = stmt.where(SecurityAlert.is_suppressed.is_(False))
         count_stmt = count_stmt.where(SecurityAlert.is_suppressed.is_(False))
@@ -242,11 +253,20 @@ def deactivate_suppression(
 @router.get("/{alert_id}")
 def get_alert_detail(
     alert_id: str,
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("alerts:read"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
     alert = db.get(SecurityAlert, alert_id)
-    if alert is None:
+    if alert is None or alert.org_id != org_id:
         raise HTTPException(status_code=404, detail="Security alert not found.")
     notes = (
         db.execute(

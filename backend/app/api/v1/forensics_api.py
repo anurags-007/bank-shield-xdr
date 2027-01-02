@@ -4,13 +4,14 @@ import base64
 import json
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
+from app.core.tenant import resolve_effective_org_id
 from app.forensics.reports_and_export import (
     build_evidence_export_package,
     generate_incident_report,
@@ -28,6 +29,7 @@ from app.models.soar_forensics import (
     EvidenceCustodyRecord,
     EvidenceExportPackage,
     ForensicEvidence,
+    Incident,
     IncidentReport,
 )
 
@@ -71,12 +73,25 @@ class GenerateReportRequest(StrictModel):
 
 @router.get("/forensics/evidence")
 def list_forensic_evidence(
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("forensics:read"))],
     db: Annotated[Session, Depends(get_db)],
     incident_id: str | None = Query(default=None),
     limit: int = Query(default=60, ge=1, le=200),
 ) -> list[dict]:
-    stmt = select(ForensicEvidence).order_by(ForensicEvidence.acquired_at.desc())
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
+    stmt = (
+        select(ForensicEvidence)
+        .where(ForensicEvidence.org_id == org_id)
+        .order_by(ForensicEvidence.acquired_at.desc())
+    )
     if incident_id:
         stmt = stmt.where(ForensicEvidence.incident_id == incident_id)
     rows = db.execute(stmt.limit(limit)).scalars().all()
@@ -102,9 +117,18 @@ def list_forensic_evidence(
 @router.post("/forensics/evidence", status_code=status.HTTP_201_CREATED)
 def register_evidence_endpoint(
     payload: RegisterEvidenceRequest,
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("forensics:collect"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
     if payload.content_base64 is not None:
         try:
             raw = base64.b64decode(payload.content_base64, validate=True)
@@ -133,6 +157,7 @@ def register_evidence_endpoint(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ev.org_id = org_id
     db.commit()
     return {
         "id": ev.id,
@@ -146,11 +171,20 @@ def register_evidence_endpoint(
 @router.get("/forensics/evidence/{evidence_id}")
 def get_evidence_detail(
     evidence_id: str,
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("forensics:read"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
     ev = db.get(ForensicEvidence, evidence_id)
-    if ev is None:
+    if ev is None or ev.org_id != org_id:
         raise HTTPException(status_code=404, detail="Evidence item not found.")
     return {
         "id": ev.id,
@@ -293,9 +327,22 @@ def dispose_evidence_endpoint(
 @router.post("/forensics/adapters/collect", status_code=status.HTTP_201_CREATED)
 def collect_from_fixture_adapter(
     payload: CollectAdapterRequest,
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("forensics:collect"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
+    if payload.incident_id:
+        inc = db.get(Incident, payload.incident_id)
+        if inc is None or inc.org_id != org_id:
+            raise HTTPException(status_code=404, detail="Incident not found.")
     try:
         ev = collect_fixture_adapter_evidence(
             db,
@@ -306,6 +353,7 @@ def collect_from_fixture_adapter(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ev.org_id = org_id
     db.commit()
     return {"id": ev.id, "evidence_code": ev.evidence_code, "sha256_hash": ev.sha256_hash}
 
@@ -408,9 +456,21 @@ def list_incident_reports(
 @router.post("/reports/generate", status_code=status.HTTP_201_CREATED)
 def generate_report_endpoint(
     payload: GenerateReportRequest,
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("report:generate"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
+    inc = db.get(Incident, payload.incident_id)
+    if inc is None or inc.org_id != org_id:
+        raise HTTPException(status_code=404, detail="Incident not found.")
     try:
         rpt = generate_incident_report(
             db,

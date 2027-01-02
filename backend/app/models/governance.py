@@ -41,6 +41,9 @@ class AuditLog(Base):
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    org_id: Mapped[str] = mapped_column(
+        String(36), default="default-org", index=True, nullable=False
+    )
     sequence_no: Mapped[int] = mapped_column(Integer, unique=True, nullable=False, index=True)
     actor_user_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True

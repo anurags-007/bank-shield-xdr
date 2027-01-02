@@ -1,0 +1,24 @@
+groups:
+  - name: bankshield-distributed-alerts
+    rules:
+      - alert: BankShieldGatewayQueueHighWatermark
+        expr: bsx_gateway_queue_depth > 3600
+        for: 1m
+        labels:
+          severity: high
+        annotations:
+          summary: "Go Ingestion Gateway queue above 88% capacity"
+      - alert: BankShieldGatewayDLQNonZero
+        expr: increase(bsx_gateway_events_dlq_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Dead-letter telemetry events detected in Go Gateway"
+      - alert: BankShieldDownstreamErrors
+        expr: rate(bsx_gateway_downstream_errors_total[2m]) > 0.5
+        for: 2m
+        labels:
+          severity: high
+        annotations:
+          summary: "Sustained downstream delivery errors triggering WAL spooling"

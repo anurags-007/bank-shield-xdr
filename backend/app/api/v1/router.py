@@ -9,6 +9,7 @@ from app.api.v1.beneficiaries import router as beneficiaries_router
 from app.api.v1.correlation_api import router as correlation_router
 from app.api.v1.customers import router as customers_router
 from app.api.v1.detection_rules import router as detection_rules_router
+from app.api.v1.distributed_api import router as distributed_router
 from app.api.v1.enterprise_api import router as enterprise_router
 from app.api.v1.fim_api import router as fim_router
 from app.api.v1.forensics_api import router as forensics_router
@@ -56,3 +57,4 @@ api_v1_router.include_router(forensics_router)
 api_v1_router.include_router(simulation_router)
 api_v1_router.include_router(enterprise_router)
 api_v1_router.include_router(resilience_router)
+api_v1_router.include_router(distributed_router)

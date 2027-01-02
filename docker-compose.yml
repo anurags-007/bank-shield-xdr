@@ -40,6 +40,134 @@ services:
         limits:
           memory: 256M
 
+  nats:
+    image: nats:2.10-alpine
+    container_name: bankshield-nats
+    restart: unless-stopped
+    command: ["-c", "/etc/nats/nats-server.conf"]
+    volumes:
+      - ./infrastructure/nats/nats-server.conf:/etc/nats/nats-server.conf:ro
+      - nats_data:/data/jetstream
+    ports:
+      - "127.0.0.1:4222:4222"
+      - "127.0.0.1:8222:8222"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bankshield_internal
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  opensearch:
+    image: opensearchproject/opensearch:2.18.0
+    container_name: bankshield-opensearch
+    restart: unless-stopped
+    profiles: ["enterprise-search"]
+    environment:
+      discovery.type: single-node
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_PASSWORD:-ChangeMe_OpenSearch_Lab1!}
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    ports:
+      - "127.0.0.1:9200:9200"
+    networks:
+      - bankshield_internal
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+
+  gateway:
+    build:
+      context: ./services/go-telemetry
+      dockerfile: ../../infrastructure/docker/gateway.Dockerfile
+    container_name: bankshield-go-gateway
+    restart: unless-stopped
+    environment:
+      BSX_GATEWAY_LISTEN_ADDR: "0.0.0.0:8091"
+      BSX_NATS_URL: "nats://nats:4222"
+      BSX_GATEWAY_SPOOL_DIR: "/app/data/go_gateway_spool"
+    volumes:
+      - gateway_spool:/app/data/go_gateway_spool
+    depends_on:
+      nats:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8091:8091"
+    networks:
+      - bankshield_internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  worker:
+    build:
+      context: ./services/rust-security-engine
+      dockerfile: ../../infrastructure/docker/worker.Dockerfile
+    container_name: bankshield-rust-worker
+    restart: unless-stopped
+    environment:
+      BSX_WORKER_LISTEN_ADDR: "0.0.0.0:8092"
+      BSX_WORKER_ID: "bsx-worker-1"
+      BSX_WORKER_CHECKPOINT_FILE: "/app/data/worker_checkpoint.json"
+    volumes:
+      - worker_state:/app/data
+    ports:
+      - "127.0.0.1:8092:8092"
+    networks:
+      - bankshield_internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: bankshield-prometheus
+    restart: unless-stopped
+    profiles: ["observability"]
+    volumes:
+      - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/monitoring/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - bankshield_internal
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: bankshield-grafana
+    restart: unless-stopped
+    profiles: ["observability"]
+    ports:
+      - "127.0.0.1:3001:3000"
+    networks:
+      - bankshield_internal
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
   backend:
     build:
       context: ./backend
@@ -53,10 +181,15 @@ services:
       SIMULATION_MODE: ${SIMULATION_MODE:-false}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-bankshield}:${POSTGRES_PASSWORD:-CHANGE_ME_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-bankshield_xdr}
       VALKEY_URL: valkey://valkey:6379/0
+      NATS_URL: nats://nats:4222
+      GO_GATEWAY_URL: http://gateway:8091
+      RUST_WORKER_URL: http://worker:8092
     depends_on:
       postgres:
         condition: service_healthy
       valkey:
+        condition: service_healthy
+      nats:
         condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
@@ -99,3 +232,7 @@ networks:
 volumes:
   postgres_data:
   valkey_data:
+  nats_data:
+  opensearch_data:
+  gateway_spool:
+  worker_state:

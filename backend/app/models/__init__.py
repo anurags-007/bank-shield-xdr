@@ -45,6 +45,11 @@ from app.models.correlation import (
     UnifiedRiskPolicyVersion,
     UnifiedSecuritySignal,
 )
+from app.models.distributed import (
+    DistributedWorkerHeartbeat,
+    SavedInvestigation,
+    SearchIndexOutbox,
+)
 from app.models.endpoint_telemetry import (
     AgentEnrollmentToken,
     AgentHeartbeat,
@@ -162,6 +167,7 @@ from app.models.graph import (
 )
 from app.models.iam import (
     LoginEvent,
+    Organization,
     Permission,
     Role,
     RolePermission,
@@ -415,7 +421,11 @@ __all__ = [
     "RiskPolicy",
     "RiskPolicyVersion",
     "RiskScore",
+    "Organization",
     "Role",
+    "DistributedWorkerHeartbeat",
+    "SavedInvestigation",
+    "SearchIndexOutbox",
     "RolePermission",
     "RuleMitreMapping",
     "SecurityAlert",

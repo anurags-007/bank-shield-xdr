@@ -68,3 +68,5 @@ All endpoints are versioned under `/api/v1`, emit/propagate `X-Correlation-ID`, 
 | Compliance | `/api/v1/compliance` | `GET /controls`, `PATCH /controls/{id}`, `GET /gaps`, `GET /export` | Phase 9 |
 | Reports | `/api/v1/reports` | `GET /soc-summary`, `POST /generate`, `GET /{id}/download` | Phase 9 |
 | Live Stream | `/api/v1/stream` | `GET /events` (SSE with JWT auth) | Phase 1 / 3 |
+| Endpoint Agents, FIM & Vuln | `/api/v1/agents`, `/fim`, `/assets` | `POST /agents/enrollment-tokens`, `POST /agents/enroll`, `POST /agents/register`, `POST /agents/heartbeat`, `POST /agents/inventory`, `POST /fim/policies`, `POST /fim/baselines/approve`, `GET /assets/{id}/sbom` | v2.1 (`0014`–`0018`) |
+| Distributed Pipeline, OCSF Search & Multi-Tenancy | `/api/v1/distributed` | `GET /pipeline-health`, `POST /search/events`, `GET /search/explorer`, `GET /saved-searches`, `POST /saved-searches`, `POST /broker/dlq-replay`, `POST /opensearch/flush-outbox`, `POST /ocsf/normalize`, `GET /organizations`, `POST /organizations`, `GET /worker/checkpoint`, `POST /worker/heartbeat` | v2.2 (`0019`) |

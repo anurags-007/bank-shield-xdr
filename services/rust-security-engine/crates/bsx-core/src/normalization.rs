@@ -13,8 +13,10 @@ pub fn supported_source_types() -> HashSet<&'static str> {
         "employee_activity",
         "admin_audit",
         "api_gateway",
+        "linux_auth",
         "linux_auditd",
         "windows_event_log",
+        "sysmon",
         "wazuh_json",
         "suricata_eve",
         "zeek_json",
@@ -23,6 +25,8 @@ pub fn supported_source_types() -> HashSet<&'static str> {
         "network_ids",
         "dns_log",
         "firewall_log",
+        "identity_provider",
+        "banking_audit",
     ]
     .into_iter()
     .collect()
@@ -304,6 +308,62 @@ pub fn normalize_event_value(
                 .filter(|s| !s.is_empty());
             mapped_rule = Some(sanitize_text(&rid, 64));
         }
+        "sysmon" => {
+            let eid = obj
+                .get("EventID")
+                .or_else(|| obj.get("event_id"))
+                .map(|v| match v {
+                    Value::String(s) => s.clone(),
+                    _ => v.to_string(),
+                })
+                .unwrap_or_else(|| "1".into());
+            mapped_evt_type = Some(sanitize_text(
+                val_str(obj, "event_type").unwrap_or(&format!("SYSMON_EVENT_{eid}")),
+                80,
+            ));
+            mapped_cat = Some(sanitize_text(
+                &val_str(obj, "category")
+                    .unwrap_or("ENDPOINT")
+                    .to_uppercase(),
+                32,
+            ));
+            mapped_proc = val_str(obj, "Image")
+                .or_else(|| val_str(obj, "process_name"))
+                .map(|s| sanitize_text(s, 120));
+            mapped_host = val_str(obj, "Computer")
+                .or_else(|| val_str(obj, "hostname"))
+                .map(|s| sanitize_text(s, 120));
+            mapped_sum = Some(sanitize_text(
+                val_str(obj, "summary").unwrap_or(&format!("Sysmon EventID {eid}")),
+                255,
+            ));
+        }
+        "linux_auth" | "identity_provider" => {
+            mapped_cat = Some("AUTH".into());
+            mapped_evt_type = Some(sanitize_text(
+                val_str(obj, "event_type").unwrap_or(if source_type == "identity_provider" {
+                    "IDP_AUTH_EVENT"
+                } else {
+                    "LINUX_AUTH_EVENT"
+                }),
+                80,
+            ));
+            mapped_sum = Some(sanitize_text(
+                val_str(obj, "summary").unwrap_or("Authentication telemetry event"),
+                255,
+            ));
+        }
+        "banking_audit" => {
+            mapped_cat = Some("BANKING_AUDIT".into());
+            mapped_evt_type = Some(sanitize_text(
+                val_str(obj, "event_type").unwrap_or("BANKING_AUDIT_EVENT"),
+                80,
+            ));
+            mapped_sum = Some(sanitize_text(
+                val_str(obj, "summary").unwrap_or("Banking audit log event"),
+                255,
+            ));
+        }
         _ => {}
     }
 
@@ -372,11 +432,17 @@ pub fn normalize_event_value(
     });
     let correlation_id = sanitize_text(val_str(obj, "correlation_id").unwrap_or("ingested"), 64);
 
+    let org_id = sanitize_text(val_str(obj, "org_id").unwrap_or("default-org"), 64);
+    let agent_id = val_str(obj, "agent_id")
+        .map(|s| sanitize_text(s, 64))
+        .filter(|s| !s.is_empty());
+
     let meta_in = obj.get("metadata").cloned().unwrap_or_else(|| json!({}));
     let metadata = redact_sensitive_value(&meta_in, 0);
 
     let dedup_input = format!(
-        "{}|{}|{}|{}|{}|{}",
+        "{}|{}|{}|{}|{}|{}|{}",
+        org_id,
         source_type,
         event_type,
         ip_address,
@@ -388,6 +454,8 @@ pub fn normalize_event_value(
 
     Ok(json!({
         "schema_version": "2.0",
+        "org_id": org_id,
+        "agent_id": agent_id,
         "source_type": source_type,
         "source_name": source_name,
         "event_type": event_type,

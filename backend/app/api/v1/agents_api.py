@@ -24,6 +24,7 @@ from app.core.rbac import (
     require_permissions,
 )
 from app.core.security import hash_token, utc_now
+from app.core.tenant import apply_pg_tenant_rls_context, resolve_effective_org_id
 from app.models.endpoint_telemetry import (
     AgentEnrollmentToken,
     AgentHeartbeat,
@@ -32,6 +33,7 @@ from app.models.endpoint_telemetry import (
     AssetSoftwarePackage,
     EndpointAgent,
 )
+from app.models.iam import User
 from app.models.security_analytics import EndpointInventory
 from app.siem.normalizer import redact_sensitive_dict, sanitize_text
 
@@ -46,6 +48,7 @@ class IngestActor:
     user_email: str
     roles: list[str]
     agent: EndpointAgent | None = None
+    org_id: str = "default-org"
 
 
 def resolve_ingest_actor(required_permission: str):
@@ -94,11 +97,14 @@ def resolve_ingest_actor(required_permission: str):
                     )
             request.state.actor_email = f"agent:{ag.agent_id}"
             request.state.actor_user_id = ag.registered_by_user_id or ag.agent_id
+            agent_org = getattr(ag, "org_id", None) or "default-org"
+            apply_pg_tenant_rls_context(db, agent_org)
             return IngestActor(
                 user_id=ag.registered_by_user_id,
                 user_email=f"agent:{ag.agent_id}",
                 roles=["endpoint_agent"],
                 agent=ag,
+                org_id=agent_org,
             )
 
         principal = get_current_principal(request, credentials, db)
@@ -109,6 +115,7 @@ def resolve_ingest_actor(required_permission: str):
             user_email=principal.user.email,
             roles=principal.roles,
             agent=None,
+            org_id=principal.org_id,
         )
 
     return _resolver
@@ -589,8 +596,11 @@ def enroll_endpoint_agent(
     row = db.execute(
         select(EndpointAgent).where(EndpointAgent.agent_id == clean_agent_id)
     ).scalar_one_or_none()
+    issuer = db.get(User, tok_row.created_by_user_id)
+    issuer_org = (getattr(issuer, "org_id", None) if issuer is not None else None) or "default-org"
     if row is None:
         row = EndpointAgent(
+            org_id=issuer_org,
             agent_id=clean_agent_id,
             hostname=clean_host,
             os_family=clean_os,
@@ -1102,11 +1112,24 @@ def ingest_agent_inventory(
 
 @router.get("")
 def list_registered_agents(
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("endpoint:read"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, Any]:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
     rows = (
-        db.execute(select(EndpointAgent).order_by(EndpointAgent.last_heartbeat_at.desc()))
+        db.execute(
+            select(EndpointAgent)
+            .where(EndpointAgent.org_id == org_id)
+            .order_by(EndpointAgent.last_heartbeat_at.desc())
+        )
         .scalars()
         .all()
     )
@@ -1174,14 +1197,23 @@ def list_registered_agents(
 @router.get("/{agent_id}")
 def get_agent_detail(
     agent_id: str,
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("endpoint:read"))],
     db: Annotated[Session, Depends(get_db)],
     limit: int = Query(default=60, ge=1, le=200),
 ) -> dict[str, Any]:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
     row = db.execute(
         select(EndpointAgent).where(EndpointAgent.agent_id == agent_id)
     ).scalar_one_or_none()
-    if row is None:
+    if row is None or row.org_id != org_id:
         raise HTTPException(status_code=404, detail="Endpoint agent not found.")
     hbs = (
         db.execute(

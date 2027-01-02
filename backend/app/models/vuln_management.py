@@ -31,6 +31,9 @@ class AssetProfile(Base):
     __tablename__ = "asset_profiles"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    org_id: Mapped[str] = mapped_column(
+        String(36), default="default-org", index=True, nullable=False
+    )
     hostname: Mapped[str] = mapped_column(String(128), unique=True, nullable=False, index=True)
     agent_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     os_family: Mapped[str] = mapped_column(String(32), default="UNKNOWN", nullable=False)
@@ -83,6 +86,9 @@ class AssetVulnerabilityFinding(Base):
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    org_id: Mapped[str] = mapped_column(
+        String(36), default="default-org", index=True, nullable=False
+    )
     hostname: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     agent_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     advisory_id: Mapped[str] = mapped_column(

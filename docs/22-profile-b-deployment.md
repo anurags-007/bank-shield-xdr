@@ -2,16 +2,16 @@
 
 **Document ID:** `DOC-22`  
 **Phase:** 12 — Enterprise Infrastructure Blueprint & Resource-Capped Compose Topology  
-**Release Target:** `v1.2.0-profile-a-lab`
+**Release Target:** `v2.2.0-distributed-lab-rc.1`
 
 ---
 
 ## 1. Deployment Profiles Overview
 
-BANK-SHIELD XDR intentionally separates lightweight self-contained evaluation (**Profile A**) from multi-container enterprise infrastructure (**Profile B**):
+BANK-SHIELD XDR intentionally separates lightweight self-contained evaluation (**Profile A**) from multi-container distributed enterprise infrastructure (**Profile B**):
 
-- **Profile A (Default Verified Local Profile — `v1.2.0-profile-a-lab`):** FastAPI, SQLite WAL (with PostgreSQL dialect parity), React + TypeScript, NetworkX, Scikit-learn, XGBoost, SHAP, durable DB-backed job worker, and native Python SOAR/SIEM engines. Runs cleanly on a single ~16 GB RAM host without Docker or WSL2.
-- **Profile B (Modular Enterprise Lab — [`docker-compose.enterprise-lab.yml`](../docker-compose.enterprise-lab.yml)):** Defines 7 selectable Docker Compose `--profile` groups with explicit CPU/RAM caps, isolated internal networks, non-root/hardened container settings, pinned images, healthchecks, and environment-injected credentials (`${VAR:?required}`).
+- **Profile A (Default Verified Local Profile — Bare Metal Windows/Linux):** FastAPI, SQLite WAL (`0001–0019`), Rust `2.2.0-rust` (`bsx-py`), Go Collector & optional Go Gateway binary (`bsx-gateway`), React + TypeScript, NetworkX, Scikit-learn, XGBoost, SHAP. Runs cleanly on a single ~16 GB RAM host without Docker, NATS, PostgreSQL, or OpenSearch.
+- **Profile B (Distributed Enterprise Lab — [`docker-compose.yml`](../docker-compose.yml) & [`docker-compose.ha.yml`](../docker-compose.ha.yml)):** Adds PostgreSQL 16 (with Row-Level Security), Valkey 8, NATS JetStream (`nats:2.10-alpine`), optional OpenSearch `2.18.0`, Prometheus/Grafana/OTel, Go Ingestion Gateways (`:8091`, `:8093`), and standalone Rust Detection Workers (`:8092`, `:8094`). PostgreSQL 16 RLS, Valkey 8, NATS JetStream, and OpenSearch 2.18 are **CI_VERIFIED** on Ubuntu 24.04 GitHub Runners; multi-container clustering remains **BLOCKED** locally on hosts without Docker.
 
 ---
 

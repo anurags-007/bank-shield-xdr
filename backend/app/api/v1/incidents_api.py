@@ -3,13 +3,14 @@
 import json
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
+from app.core.tenant import resolve_effective_org_id
 from app.forensics.vault_engine import build_incident_forensic_timeline
 from app.models.soar_forensics import (
     CorrectiveActionItem,
@@ -142,12 +143,25 @@ def _inc_summary(i: Incident) -> dict:
 
 @router.get("/incidents")
 def list_incidents(
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("incidents:read"))],
     db: Annotated[Session, Depends(get_db)],
     limit: int = Query(default=60, ge=1, le=200),
     status_filter: str | None = Query(default=None),
 ) -> list[dict]:
-    stmt = select(Incident).order_by(Incident.priority_score.desc(), Incident.created_at.desc())
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
+    stmt = (
+        select(Incident)
+        .where(Incident.org_id == org_id)
+        .order_by(Incident.priority_score.desc(), Incident.created_at.desc())
+    )
     if status_filter:
         stmt = stmt.where(Incident.status == status_filter.upper())
     rows = db.execute(stmt.limit(limit)).scalars().all()
@@ -157,9 +171,18 @@ def list_incidents(
 @router.post("/incidents", status_code=status.HTTP_201_CREATED)
 def create_new_incident(
     payload: CreateIncidentRequest,
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("incidents:write"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
     inc = create_incident(
         db,
         title=payload.title,
@@ -176,6 +199,7 @@ def create_new_incident(
         deterministic_control_locked=payload.deterministic_control_locked,
         disposition=payload.disposition,
     )
+    inc.org_id = org_id
     db.commit()
     return _inc_summary(inc)
 
@@ -252,11 +276,20 @@ def list_incident_notifications(
 @router.get("/incidents/{incident_id}")
 def get_incident_detail(
     incident_id: str,
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("incidents:read"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
     inc = db.get(Incident, incident_id)
-    if inc is None:
+    if inc is None or inc.org_id != org_id:
         raise HTTPException(status_code=404, detail="Incident not found.")
     hist = (
         db.execute(

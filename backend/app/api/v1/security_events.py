@@ -15,6 +15,7 @@ from app.auth.schemas import StrictSchema
 from app.banking.schemas import SecurityEventOut
 from app.core.database import get_db
 from app.core.rbac import AuthenticatedPrincipal, require_permissions
+from app.core.tenant import apply_pg_tenant_rls_context, resolve_effective_org_id
 from app.models.telemetry import SecurityEvent
 from app.siem.alerts_service import export_events_csv
 from app.siem.correlation import run_correlation_engine
@@ -39,7 +40,10 @@ class BatchEventIngestRequest(StrictSchema):
 def _serialize_event(r: SecurityEvent) -> dict[str, Any]:
     return {
         "id": r.id,
+        "org_id": r.org_id,
         "schema_version": r.schema_version,
+        "ocsf_class_uid": r.ocsf_class_uid,
+        "ocsf_version": r.ocsf_version,
         "event_type": r.event_type,
         "category": r.category,
         "severity": r.severity,
@@ -78,11 +82,21 @@ def ingest_single_event(
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
     corr_id = getattr(request.state, "correlation_id", "ingest")
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+        requested_org_id=str(payload.event.get("org_id") or "") or None,
+    )
     res = ingest_events_batch(
         db,
         raw_events=[payload.event],
         source_name=payload.source_name,
         correlation_id=corr_id,
+        org_id=org_id,
     )
     det_res = None
     corr_res = None
@@ -122,12 +136,24 @@ def ingest_batch_events(
                     outcome="DENIED",
                     correlation_id=corr_id,
                     details={"authenticated_agent_id": actor.agent.agent_id},
+                    org_id=actor.org_id,
                 )
                 db.commit()
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Agent credential cannot ingest events on behalf of another agent_id.",
                 )
+            claimed_org = ev_raw.get("org_id") or meta.get("org_id")
+            if claimed_org and str(claimed_org).strip() != actor.org_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=(
+                        "TENANT_BOUNDARY_VIOLATION: "
+                        "agent cannot ingest for another organization."
+                    ),
+                )
+    effective_org = actor.org_id
+    apply_pg_tenant_rls_context(db, effective_org)
     effective_source = (
         f"agent:{actor.agent.agent_id}" if actor.agent is not None else payload.source_name
     )
@@ -136,6 +162,7 @@ def ingest_batch_events(
         raw_events=payload.events,
         source_name=effective_source,
         correlation_id=corr_id,
+        org_id=effective_org,
     )
     det_res = None
     corr_res = None
@@ -152,6 +179,7 @@ def ingest_batch_events(
 
 @router.get("")
 def list_security_events(
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("system:read"))],
     db: Annotated[Session, Depends(get_db)],
     page: int = Query(default=1, ge=1),
@@ -164,8 +192,16 @@ def list_security_events(
     date_from: datetime | None = Query(default=None),
     date_to: datetime | None = Query(default=None),
 ) -> dict:
-    stmt = select(SecurityEvent)
-    count_stmt = select(func.count(SecurityEvent.id))
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
+    stmt = select(SecurityEvent).where(SecurityEvent.org_id == org_id)
+    count_stmt = select(func.count(SecurityEvent.id)).where(SecurityEvent.org_id == org_id)
 
     if severity:
         stmt = stmt.where(SecurityEvent.severity == severity)
@@ -248,23 +284,32 @@ def list_security_events(
 
 @router.get("/stats")
 def security_event_stats(
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("system:read"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
     by_sev = db.execute(
-        select(SecurityEvent.severity, func.count(SecurityEvent.id)).group_by(
-            SecurityEvent.severity
-        )
+        select(SecurityEvent.severity, func.count(SecurityEvent.id))
+        .where(SecurityEvent.org_id == org_id)
+        .group_by(SecurityEvent.severity)
     ).all()
     by_cat = db.execute(
-        select(SecurityEvent.category, func.count(SecurityEvent.id)).group_by(
-            SecurityEvent.category
-        )
+        select(SecurityEvent.category, func.count(SecurityEvent.id))
+        .where(SecurityEvent.org_id == org_id)
+        .group_by(SecurityEvent.category)
     ).all()
     by_src = db.execute(
-        select(SecurityEvent.source_type, func.count(SecurityEvent.id)).group_by(
-            SecurityEvent.source_type
-        )
+        select(SecurityEvent.source_type, func.count(SecurityEvent.id))
+        .where(SecurityEvent.org_id == org_id)
+        .group_by(SecurityEvent.source_type)
     ).all()
     return {
         "by_severity": {k: int(v) for k, v in by_sev},
@@ -275,12 +320,21 @@ def security_event_stats(
 
 @router.get("/export")
 def export_security_events(
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("siem:read"))],
     db: Annotated[Session, Depends(get_db)],
     severity: str | None = Query(default=None),
     limit: int = Query(default=500, ge=1, le=2000),
 ) -> PlainTextResponse:
-    stmt = select(SecurityEvent)
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
+    stmt = select(SecurityEvent).where(SecurityEvent.org_id == org_id)
     if severity:
         stmt = stmt.where(SecurityEvent.severity == severity)
     rows = db.execute(stmt.order_by(SecurityEvent.occurred_at.desc()).limit(limit)).scalars().all()
@@ -295,10 +349,19 @@ def export_security_events(
 @router.get("/{event_id}")
 def get_security_event_detail(
     event_id: str,
+    request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permissions("siem:read"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
+    org_id = resolve_effective_org_id(
+        db=db,
+        principal_org_id=principal.org_id,
+        principal_roles=principal.roles,
+        actor_user_id=principal.user.id,
+        actor_email=principal.user.email,
+        request=request,
+    )
     row = db.get(SecurityEvent, event_id)
-    if row is None:
+    if row is None or row.org_id != org_id:
         raise HTTPException(status_code=404, detail="Security event not found.")
     return _serialize_event(row)
